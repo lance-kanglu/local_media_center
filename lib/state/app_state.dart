@@ -10,17 +10,26 @@ import '../services/library_scanner.dart';
 import '../services/mpv_launcher.dart';
 import '../services/settings_store.dart';
 
+/// 全量扫描的函数签名，便于测试替换成不做 isolate 隔离的同步版本。
+typedef LibraryScanHandler =
+    Future<ScanReport> Function(
+      List<LibraryConfig> libraries, {
+      void Function(int index, LibraryScanResult result)? onProgress,
+    });
+
 /// 全局应用状态：配置、扫描结果、筛选条件与播放调度。
 class AppState extends ChangeNotifier {
   AppState({
     SettingsStore? store,
     MpvPlayHandler? playHandler,
     MpvDetectHandler? detectHandler,
+    LibraryScanHandler? scanHandler,
   }) : _store = store ?? const SettingsStore(),
        _playHandler = playHandler ?? MpvLauncher.play,
        _detectHandler =
            detectHandler ??
-           ((String preferred) => MpvLauncher.detect(preferred: preferred));
+           ((String preferred) => MpvLauncher.detect(preferred: preferred)),
+       _scanHandler = scanHandler ?? LibraryScanner.scan;
 
   final SettingsStore _store;
 
@@ -29,6 +38,9 @@ class AppState extends ChangeNotifier {
 
   /// mpv 探测动作，测试里替换成替身以免执行 where.exe。
   final MpvDetectHandler _detectHandler;
+
+  /// 媒体库扫描动作，测试里替换成同步版本。
+  final LibraryScanHandler _scanHandler;
 
   AppSettings _settings = const AppSettings();
   ScanReport? _report;
@@ -173,7 +185,7 @@ class AppState extends ChangeNotifier {
     ];
 
     try {
-      final ScanReport report = await LibraryScanner.scan(
+      final ScanReport report = await _scanHandler(
         _settings.libraries,
         onProgress: (int index, LibraryScanResult result) {
           _scanStatus = '正在扫描 ${result.library.displayName} (${index + 1}/${enabled.length})';

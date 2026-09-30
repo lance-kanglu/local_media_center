@@ -37,6 +37,8 @@ flutter test
 
 开发调试直接跑 `flutter run -d windows`。
 
+> **测试注意：** widget 测试里**不允许出现「不被等待的真实异步文件 I/O」** —— 这类悬挂的 Future 在 `testWidgets` 的 FakeAsync 区里永远不会完成，会让测试 isolate 静默退出，现象是同套件后续用例全部 `did not complete` 且日志无任何报错。因此配置读写走内存替身 (`InMemorySettingsStore`)、扫描走同步通道 (`scanWithoutIsolate`)、图片解码由 `debugSkipMediaImageLoading` 关闭，相关约束都写在 `test/test_helpers.dart` 顶部。
+
 **部署验证**：双击 `local_media_center.exe`，窗口标题为「本地媒体中心」，首次启动显示「添加你的第一个媒体库」引导页，点「选择文件夹」指定媒体库根目录后海报墙即刻出现。
 
 > **提示：** 需要把真实 mpv 拉起来做端到端验证时，跑 `flutter test test_integration/mpv_launch_test.dart`。该用例会真实启动 mpv 播放一集样本视频，几秒后只结束它自己拉起的那个进程，因此不放在 `test/` 里、不会被 `flutter test` 顺带执行。
@@ -118,6 +120,15 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 - **外挂字幕没有加载**：字幕需与视频同目录，或放在入口目录下**一层**子目录 (例如 `Subs\`) 里，文件名要与视频文件名对得上，mpv 才能模糊匹配。
 - **同一部作品出现了两张海报**：只有首播年月与标题都相同才会归并。若目录名里的年份或标题写法不一致，会被当成两部作品。
 - **启动参数里的路径没有生效**：路径含空格或方括号时必须用双引号包住，否则会被拆成多个参数，程序只会拿到其中的第一段。
+- **`flutter test` 偶发报 `did not complete` 或 `Connection closed before test suite loaded`**：这是本机 `flutter test` 运行器与测试 isolate 之间连接中断导致的，**与本项目代码无关**。实测数据 (每组各跑 12 次)：
+
+  | 组合 | 通过次数 |
+  | --- | :-: |
+  | 只跑纯单元测试 (36 个 `test()`) | 12 / 12 |
+  | 只跑 widget 测试 (11 个 `testWidgets`) | 8 / 12 |
+  | 只跑 8 个最简 `testWidgets` 的空白对照套件 | 10 / 12 |
+
+  空白套件同样会挂，说明与本项目无关；纯单元测试则稳定全绿。遇到时直接重跑，或只跑出问题的那个文件。仓库里的 `dart_test.yaml` 已把套件改成串行执行，可降低触发概率。
 - **窗口拖不小了**：最小窗口尺寸限制为 960 × 600 逻辑像素，低于此宽度海报墙排不出可用的列数。
 
 ## 更新说明

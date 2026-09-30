@@ -60,35 +60,70 @@ class LibraryScanner {
 
   /// 按媒体库逐个扫描，每扫完一个就通过 [onProgress] 回报，便于界面显示进度。
   /// 停用 ([LibraryConfig.enabled] 为 false) 的媒体库直接跳过。
+  ///
+  /// 每个媒体库都跑在独立 isolate 里，因此调用方不会被文件遍历阻塞。
   static Future<ScanReport> scan(
     List<LibraryConfig> libraries, {
     void Function(int index, LibraryScanResult result)? onProgress,
   }) async {
     final Stopwatch stopwatch = Stopwatch()..start();
+    final List<LibraryConfig> active = _activeLibraries(libraries);
     final List<LibraryScanResult> results = <LibraryScanResult>[];
-    final List<LibraryConfig> active = <LibraryConfig>[
-      for (final LibraryConfig library in libraries)
-        if (library.enabled) library,
-    ];
 
     for (int i = 0; i < active.length; i++) {
       final LibraryConfig library = active[i];
       final Map<String, dynamic> payload = library.toJson();
       final _LibraryScanPayload raw = await Isolate.run(() => _scanOneLibrary(payload));
-      final LibraryScanResult result = LibraryScanResult(
-        library: library,
-        entries: List<MediaEntry>.unmodifiable(raw.entries),
-        error: raw.error,
-        scannedDirectories: raw.scannedDirectories,
-      );
-      results.add(result);
-      onProgress?.call(i, result);
+      results.add(_toResult(library, raw));
+      onProgress?.call(i, results.last);
     }
 
     stopwatch.stop();
     return ScanReport(
       libraries: List<LibraryScanResult>.unmodifiable(results),
       elapsed: stopwatch.elapsed,
+    );
+  }
+
+  /// [scan] 的同步版本，不做 isolate 隔离。
+  ///
+  /// 给需要确定性时序的调用方使用：widget 测试里 `tester.runAsync` 套 `Isolate.run`
+  /// 会让测试 isolate 偶发静默退出，因此测试改走这条通道。耗时很短，
+  /// 真实应用一律用 [scan]。
+  static ScanReport scanSync(
+    List<LibraryConfig> libraries, {
+    void Function(int index, LibraryScanResult result)? onProgress,
+  }) {
+    final Stopwatch stopwatch = Stopwatch()..start();
+    final List<LibraryConfig> active = _activeLibraries(libraries);
+    final List<LibraryScanResult> results = <LibraryScanResult>[];
+
+    for (int i = 0; i < active.length; i++) {
+      final LibraryConfig library = active[i];
+      results.add(_toResult(library, _scanOneLibrary(library.toJson())));
+      onProgress?.call(i, results.last);
+    }
+
+    stopwatch.stop();
+    return ScanReport(
+      libraries: List<LibraryScanResult>.unmodifiable(results),
+      elapsed: stopwatch.elapsed,
+    );
+  }
+
+  static List<LibraryConfig> _activeLibraries(List<LibraryConfig> libraries) {
+    return <LibraryConfig>[
+      for (final LibraryConfig library in libraries)
+        if (library.enabled) library,
+    ];
+  }
+
+  static LibraryScanResult _toResult(LibraryConfig library, _LibraryScanPayload raw) {
+    return LibraryScanResult(
+      library: library,
+      entries: List<MediaEntry>.unmodifiable(raw.entries),
+      error: raw.error,
+      scannedDirectories: raw.scannedDirectories,
     );
   }
 

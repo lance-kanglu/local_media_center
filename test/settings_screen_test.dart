@@ -10,42 +10,43 @@ import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
 
+import 'test_helpers.dart';
+
 /// 设置页与空状态整屏渲染。
 ///
 /// widget 测试会因为 RenderFlex 溢出直接失败，所以这两个用例同时守住布局不溢出。
 void main() {
   late Directory sandbox;
-  late Directory configDir;
 
   setUp(() {
+    disableRealImageLoading();
     sandbox = Directory.systemTemp.createTempSync('lmc_settings_screen_');
-    configDir = Directory('${sandbox.path}${Platform.pathSeparator}config')..createSync();
   });
 
   tearDown(() {
+    enableRealImageLoading();
     if (sandbox.existsSync()) {
       sandbox.deleteSync(recursive: true);
     }
   });
 
-  /// 注意：`testWidgets` 的函数体跑在 FakeAsync 区里，真实的文件 I/O 必须放进
-  /// `tester.runAsync`，否则相关 Future 永远不会完成，测试会一直挂住。
+  /// 注意：`testWidgets` 的函数体跑在 FakeAsync 区里，真实的异步文件 I/O
+  /// 必须放进 `tester.runAsync`，而「不被等待」的异步文件写入更会让测试 isolate
+  /// 静默退出。因此配置一律用内存替身，这里不出现任何异步文件操作。
   Future<AppState> makeState(
     WidgetTester tester, {
     List<LibraryConfig> libraries = const <LibraryConfig>[],
   }) async {
     final AppState state = AppState(
-      store: SettingsStore(overrideDirectory: configDir),
+      store: InMemorySettingsStore(
+        AppSettings(libraries: libraries, hasCompletedFirstRun: libraries.isNotEmpty),
+      ),
       detectHandler: (String preferred) async => null,
+      scanHandler: scanWithoutIsolate,
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
-    await tester.runAsync(() async {
-      await SettingsStore(overrideDirectory: configDir).save(
-        AppSettings(libraries: libraries, hasCompletedFirstRun: libraries.isNotEmpty),
-      );
-      await state.bootstrap();
-    });
+    await state.bootstrap();
     return state;
   }
 
@@ -55,9 +56,7 @@ void main() {
     Widget screen, {
     Size size = const Size(1600, 1400),
   }) async {
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useLogicalViewSize(tester, size);
     await tester.pumpWidget(
       AppScope(state: state, child: MaterialApp(theme: AppTheme.dark(), home: screen)),
     );
@@ -102,17 +101,24 @@ void main() {
     expect(find.textContaining('还没有媒体库'), findsOneWidget);
   });
 
-  testWidgets('没有 mpv 时能在设置页手动指定路径', (WidgetTester tester) async {
-    final AppState state = await makeState(tester);
+  testWidgets('没有 mpv 时能在设置页手动指定路径并落盘', (WidgetTester tester) async {
+    final InMemorySettingsStore store = InMemorySettingsStore(const AppSettings());
+    final AppState state = AppState(
+      store: store,
+      detectHandler: (String preferred) async => null,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
 
     await tester.enterText(find.byType(TextField), r'C:\tools\mpv.exe');
-    await tester.runAsync(() async {
-      await tester.tap(find.text('应用'));
-      await tester.pump();
-    });
+    await tester.tap(find.text('应用'));
+    await tester.pumpAndSettle();
 
-    // 路径已经进内存状态；落盘往返由 settings_store_test.dart 覆盖。
     expect(state.settings.mpvPath, r'C:\tools\mpv.exe');
+    expect(store.settings.mpvPath, r'C:\tools\mpv.exe');
+    expect(store.saveCount, greaterThan(0));
   });
 }

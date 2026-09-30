@@ -13,6 +13,8 @@ import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
 
+import 'test_helpers.dart';
+
 /// 1×1 的合法 PNG，作为 Thumbs 里的封面，让 Image.file 走真实解码路径。
 const String _coverPngBase64 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
@@ -23,7 +25,7 @@ const String _coverPngBase64 =
 void main() {
   late Directory sandbox;
   late Directory library;
-  late Directory configDir;
+  late InMemorySettingsStore store;
   late List<MpvPlayRequest> playLog;
 
   const String avc =
@@ -37,10 +39,10 @@ void main() {
     file.writeAsBytesSync(bytes);
   }
 
-  setUp(() async {
+  setUp(() {
+    disableRealImageLoading();
     sandbox = Directory.systemTemp.createTempSync('lmc_flow_');
     library = Directory('${sandbox.path}${Platform.pathSeparator}动画')..createSync();
-    configDir = Directory('${sandbox.path}${Platform.pathSeparator}config')..createSync();
     playLog = <MpvPlayRequest>[];
 
     final List<int> cover = base64Decode(_coverPngBase64);
@@ -55,7 +57,8 @@ void main() {
       <int>[0],
     );
 
-    await SettingsStore(overrideDirectory: configDir).save(
+    // 配置放内存，widget 测试里不出现任何异步文件写入。
+    store = InMemorySettingsStore(
       AppSettings(
         libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
         hasCompletedFirstRun: true,
@@ -64,6 +67,7 @@ void main() {
   });
 
   tearDown(() {
+    enableRealImageLoading();
     if (sandbox.existsSync()) {
       sandbox.deleteSync(recursive: true);
     }
@@ -71,23 +75,22 @@ void main() {
 
   Future<AppState> bootState(WidgetTester tester) async {
     final AppState state = AppState(
-      store: SettingsStore(overrideDirectory: configDir),
+      store: store,
       detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
+      scanHandler: scanWithoutIsolate,
       playHandler: (MpvPlayRequest request) async {
         playLog.add(request);
         return MpvLaunchResult.success(request.executable, request.episodes.length);
       },
     );
-    // 扫描与配置读取都是真实 I/O，必须在真实异步环境里跑完。
-    await tester.runAsync(state.bootstrap);
+    // 配置走内存、扫描走同步通道，整个引导过程只有微任务，可以直接 await。
+    await state.bootstrap();
     return state;
   }
 
   Future<void> pumpApp(WidgetTester tester, AppState state) async {
     // 默认测试视口只有 800×600，详情页的选集网格会落在视口之外而不会被构建。
-    tester.view.physicalSize = const Size(1600, 1400);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
+    useLogicalViewSize(tester, const Size(1600, 1400));
 
     await tester.pumpWidget(
       AppScope(
@@ -103,8 +106,10 @@ void main() {
     await pumpApp(tester, state);
 
     expect(state.visibleSeries.length, 1);
+    expect(state.visibleSeries.single.title, 'SSSS.古立特');
     expect(find.byType(PosterCard), findsOneWidget);
-    expect(find.text('SSSS.古立特'), findsOneWidget);
+    // 图片解码在测试里被关掉，占位图也会渲染标题，所以标题文本出现两次。
+    expect(find.text('SSSS.古立特'), findsNWidgets(2));
     expect(find.text('2 版'), findsOneWidget);
     // 两个入口归并成一部作品，但统计里仍算两个海报入口。
     expect(find.textContaining('1 部作品'), findsOneWidget);
@@ -197,14 +202,15 @@ void main() {
 
   testWidgets('未找到 mpv 时播放给出明确提示而不是崩溃', (WidgetTester tester) async {
     final AppState state = AppState(
-      store: SettingsStore(overrideDirectory: configDir),
+      store: store,
       detectHandler: (String preferred) async => null,
+      scanHandler: scanWithoutIsolate,
       playHandler: (MpvPlayRequest request) async {
         playLog.add(request);
         return MpvLaunchResult.success(request.executable, request.episodes.length);
       },
     );
-    await tester.runAsync(state.bootstrap);
+    await state.bootstrap();
     await pumpApp(tester, state);
     await tester.tap(find.byType(PosterCard));
     await tester.pumpAndSettle();
@@ -215,5 +221,9 @@ void main() {
 
     expect(playLog, isEmpty, reason: '没有 mpv 时不应调用播放');
     expect(find.textContaining('未找到 mpv'), findsOneWidget);
+
+    // 让 SnackBar 的自动消失计时器走完，别把它留到测试结束。
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 }
