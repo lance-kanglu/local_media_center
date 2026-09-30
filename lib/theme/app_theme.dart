@@ -4,6 +4,50 @@ import 'package:flutter/material.dart';
 class AppTheme {
   const AppTheme._();
 
+  /// 统一字体族：拉丁字母与数字继续用系统 UI 字体。
+  static const String fontFamily = 'Segoe UI';
+
+  /// 汉字字形回退链：简体 (CN / SC) → 繁体 (TC / HK) → 日文 (JP)。
+  ///
+  /// Flutter 默认不指定汉字字体，交给引擎按系统字符回退去挑，Windows 上会挑中
+  /// 日文字体 (本机实测是 MS Gothic)，于是「海」「画」这类中日字形有别的字都写成
+  /// 日文字形。显式给出回退链后，汉字一律先取简体字库；简体字库里没有的字再依次
+  /// 退到繁体、日文字库。字库名不在本机时会被跳过，因此可以把几个常见的都列上。
+  static const List<String> fontFamilyFallback = <String>[
+    // 简体 (CN / SC)
+    'Microsoft YaHei UI',
+    'Microsoft YaHei',
+    'Noto Sans SC',
+    'Noto Sans CJK SC',
+    'DengXian',
+    'SimHei',
+    'SimSun',
+    // 繁体 (TC / HK)
+    'Microsoft JhengHei UI',
+    'Microsoft JhengHei',
+    'Noto Sans CJK HK',
+    'Noto Sans CJK TC',
+    'MingLiU',
+    'PMingLiU',
+    // 日文 (JP)
+    'Yu Gothic UI',
+    'Yu Gothic',
+    'Meiryo UI',
+    'Meiryo',
+    'MS UI Gothic',
+    'MS Gothic',
+    'Noto Sans CJK JP',
+  ];
+
+  /// 带统一字体与汉字回退链的样式基座，所有自定义 [TextStyle] 都由它派生。
+  ///
+  /// 组件主题里的样式会整份替换掉默认文本样式 (`DefaultTextStyle`)，光靠
+  /// `ThemeData.fontFamily` 覆盖不到，所以这些地方要从这里取字体。
+  static const TextStyle _fontBase = TextStyle(
+    fontFamily: fontFamily,
+    fontFamilyFallback: fontFamilyFallback,
+  );
+
   /// 页面底色。
   static const Color background = Color(0xFF0A0C10);
 
@@ -60,6 +104,8 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
       splashFactory: InkSparkle.splashFactory,
+      fontFamily: fontFamily,
+      fontFamilyFallback: fontFamilyFallback,
     );
 
     return base.copyWith(
@@ -79,7 +125,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(6),
           border: Border.all(color: divider),
         ),
-        textStyle: const TextStyle(color: textPrimary, fontSize: 12),
+        textStyle: _fontBase.copyWith(color: textPrimary, fontSize: 12),
         waitDuration: const Duration(milliseconds: 500),
       ),
       scrollbarTheme: ScrollbarThemeData(
@@ -98,7 +144,10 @@ class AppTheme {
           foregroundColor: const Color(0xFF1A1206),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: _fontBase.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -107,13 +156,19 @@ class AppTheme {
           side: const BorderSide(color: divider),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+          textStyle: _fontBase.copyWith(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: textSecondary,
-          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          textStyle: _fontBase.copyWith(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+          ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -124,7 +179,7 @@ class AppTheme {
           horizontal: 12,
           vertical: 12,
         ),
-        hintStyle: const TextStyle(color: textSecondary, fontSize: 13),
+        hintStyle: _fontBase.copyWith(color: textSecondary, fontSize: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: const BorderSide(color: divider),
@@ -148,7 +203,7 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: surfaceHigh,
-        contentTextStyle: const TextStyle(color: textPrimary, fontSize: 13),
+        contentTextStyle: _fontBase.copyWith(color: textPrimary, fontSize: 13),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
