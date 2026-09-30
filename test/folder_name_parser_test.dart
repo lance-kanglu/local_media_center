@@ -1,10 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_meta.dart';
+import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/folder_name_parser.dart';
 
 /// 用例全部取自真实媒体库的目录名，避免拿臆想的格式自娱自乐。
 void main() {
-  const FolderNameParser parser = FolderNameParser();
+  final FolderNameParser parser = FolderNameParser();
 
   group('首播日期与标题', () {
     test('解析 [YYYY.MM] 前缀与标题', () {
@@ -58,7 +59,9 @@ void main() {
         '[BDRip 1080p HEVC-10bit AAC][zh-Hans & zh-Hant]',
       );
       expect(meta.textsOf(TagKind.studio), <String>['タツノコプロ & GAINAX']);
-      expect(meta.textsOf(TagKind.spec), <String>['BDRip 1080p HEVC-10bit AAC']);
+      expect(meta.textsOf(TagKind.spec), <String>[
+        'BDRip 1080p HEVC-10bit AAC',
+      ]);
       expect(meta.textsOf(TagKind.language), <String>['zh-Hans & zh-Hant']);
     });
 
@@ -72,7 +75,9 @@ void main() {
       final MediaMeta withStudio = parser.parse(
         '[2022.04] 间谍过家家 [WIT STUDIO × CloverWorks][NC-Raws]',
       );
-      expect(withStudio.textsOf(TagKind.studio), <String>['WIT STUDIO × CloverWorks']);
+      expect(withStudio.textsOf(TagKind.studio), <String>[
+        'WIT STUDIO × CloverWorks',
+      ]);
       expect(withStudio.textsOf(TagKind.group), <String>['NC-Raws']);
     });
 
@@ -81,16 +86,39 @@ void main() {
       expect(meta.tags.single.kind, TagKind.group);
     });
 
+    test('设置里的自定义名单参与命中判定', () {
+      final FolderNameParser custom = FolderNameParser(
+        groups: TagKnowledge().normalizedGroups.union(<String>{'mabors-raws'}),
+      );
+      final MediaMeta meta = custom.parse('[2024.07] 某番 [Mabors-Raws]');
+      expect(meta.tags.single.kind, TagKind.group);
+    });
+
+    test('从名单里删掉默认条目后，不再按名单归类而退回关键词推断', () {
+      final FolderNameParser withoutVcb = FolderNameParser(
+        groups: <String>{'mabors-raws'},
+      );
+      final MediaMeta meta = withoutVcb.parse(
+        '[2018.10] SSSS.古立特 [VCB-Studio]',
+      );
+      // 'VCB-Studio' 含特征词 studio，退回关键词规则归入制作公司而不是压制组。
+      expect(meta.tags.single.kind, isNot(TagKind.group));
+    });
+
+    test('命中名单优先于大小写差异', () {
+      final MediaMeta meta = parser.parse('[2018.10] SSSS.古立特 [vcb-studio]');
+      expect(meta.textsOf(TagKind.group), <String>['vcb-studio']);
+    });
+
     test('语言标签要求每一段都是语言代号，规格不会被误判成语言', () {
       final MediaMeta meta = parser.parse(
         '[2021.10] 宿命回响：命运节拍 [MAPPA & MADHOUSE]'
         '[Nekomoe kissaten & LoliHouse][WebRip 1080p AV1-10bit AAC][zh-Hans]',
       );
       expect(meta.textsOf(TagKind.language), <String>['zh-Hans']);
-      expect(
-        meta.textsOf(TagKind.spec),
-        <String>['WebRip 1080p AV1-10bit AAC'],
-      );
+      expect(meta.textsOf(TagKind.spec), <String>[
+        'WebRip 1080p AV1-10bit AAC',
+      ]);
     });
   });
 

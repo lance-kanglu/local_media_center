@@ -4,6 +4,8 @@ import 'dart:isolate';
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
 import '../models/media_library.dart';
+import '../models/tag_knowledge.dart';
+import '../utils/text_collator.dart';
 import 'episode_name_parser.dart';
 import 'folder_name_parser.dart';
 
@@ -39,41 +41,73 @@ class LibraryScanner {
 
   /// 封面候选名 (不含扩展名，小写)，按优先级排列。
   static const List<String> coverNames = <String>[
-    'cover', 'folder', 'poster', 'thumb', 'fanart', '封面', '海报',
+    'cover',
+    'folder',
+    'poster',
+    'thumb',
+    'fanart',
+    '封面',
+    '海报',
   ];
 
   /// 认可的封面扩展名 (小写，不含点)。
   static const Set<String> imageExtensions = <String>{
-    'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', 'avif', 'jfif',
+    'jpg',
+    'jpeg',
+    'png',
+    'webp',
+    'bmp',
+    'gif',
+    'avif',
+    'jfif',
   };
 
   /// 外挂字幕扩展名 (小写，不含点)。
   static const Set<String> subtitleExtensions = <String>{
-    'srt', 'ass', 'ssa', 'sub', 'idx', 'vtt', 'sup', 'smi', 'mks',
+    'srt',
+    'ass',
+    'ssa',
+    'sub',
+    'idx',
+    'vtt',
+    'sup',
+    'smi',
+    'mks',
   };
 
   /// 遍历时跳过的目录名 (小写比较)。
   static const Set<String> skippedDirectoryNames = <String>{
-    'thumbs', r'$recycle.bin', 'system volume information', '@eadir',
-    '#recycle', 'node_modules', 'lost+found',
+    'thumbs',
+    r'$recycle.bin',
+    'system volume information',
+    '@eadir',
+    '#recycle',
+    'node_modules',
+    'lost+found',
   };
 
   /// 按媒体库逐个扫描，每扫完一个就通过 [onProgress] 回报，便于界面显示进度。
   /// 停用 ([LibraryConfig.enabled] 为 false) 的媒体库直接跳过。
   ///
+  /// [knowledge] 是设置里可编辑的标签名单，随扫描一起送进 isolate。
   /// 每个媒体库都跑在独立 isolate 里，因此调用方不会被文件遍历阻塞。
   static Future<ScanReport> scan(
     List<LibraryConfig> libraries, {
     void Function(int index, LibraryScanResult result)? onProgress,
+    TagKnowledge? knowledge,
   }) async {
     final Stopwatch stopwatch = Stopwatch()..start();
     final List<LibraryConfig> active = _activeLibraries(libraries);
     final List<LibraryScanResult> results = <LibraryScanResult>[];
+    final Map<String, dynamic> knowledgeJson =
+        (knowledge ?? const TagKnowledge()).toJson();
 
     for (int i = 0; i < active.length; i++) {
       final LibraryConfig library = active[i];
       final Map<String, dynamic> payload = library.toJson();
-      final _LibraryScanPayload raw = await Isolate.run(() => _scanOneLibrary(payload));
+      final _LibraryScanPayload raw = await Isolate.run(
+        () => _scanOneLibrary(payload, knowledgeJson),
+      );
       results.add(_toResult(library, raw));
       onProgress?.call(i, results.last);
     }
@@ -93,14 +127,21 @@ class LibraryScanner {
   static ScanReport scanSync(
     List<LibraryConfig> libraries, {
     void Function(int index, LibraryScanResult result)? onProgress,
+    TagKnowledge? knowledge,
   }) {
     final Stopwatch stopwatch = Stopwatch()..start();
     final List<LibraryConfig> active = _activeLibraries(libraries);
     final List<LibraryScanResult> results = <LibraryScanResult>[];
+    final TagKnowledge effective = knowledge ?? const TagKnowledge();
 
     for (int i = 0; i < active.length; i++) {
       final LibraryConfig library = active[i];
-      results.add(_toResult(library, _scanOneLibrary(library.toJson())));
+      results.add(
+        _toResult(
+          library,
+          _scanOneLibrary(library.toJson(), effective.toJson()),
+        ),
+      );
       onProgress?.call(i, results.last);
     }
 
@@ -118,7 +159,10 @@ class LibraryScanner {
     ];
   }
 
-  static LibraryScanResult _toResult(LibraryConfig library, _LibraryScanPayload raw) {
+  static LibraryScanResult _toResult(
+    LibraryConfig library,
+    _LibraryScanPayload raw,
+  ) {
     return LibraryScanResult(
       library: library,
       entries: List<MediaEntry>.unmodifiable(raw.entries),
@@ -128,7 +172,10 @@ class LibraryScanner {
   }
 
   /// 扫描单个媒体库，运行在隔离线程里，只能返回可跨线程传输的纯数据对象。
-  static _LibraryScanPayload _scanOneLibrary(Map<String, dynamic> libraryJson) {
+  static _LibraryScanPayload _scanOneLibrary(
+    Map<String, dynamic> libraryJson,
+    Map<String, dynamic> knowledgeJson,
+  ) {
     final LibraryConfig library = LibraryConfig.fromJson(libraryJson);
     final Directory root = Directory(library.path);
 
@@ -140,7 +187,13 @@ class LibraryScanner {
       );
     }
 
-    final _ScanContext context = _ScanContext();
+    final TagKnowledge knowledge = TagKnowledge.fromJson(knowledgeJson);
+    final _ScanContext context = _ScanContext(
+      folderParser: FolderNameParser(
+        groups: knowledge.normalizedGroups,
+        studios: knowledge.normalizedStudios,
+      ),
+    );
     final List<MediaEntry> entries = <MediaEntry>[];
     try {
       context.walk(root, 0, entries);
@@ -152,8 +205,10 @@ class LibraryScanner {
       );
     }
 
+    // 目录名按系统排序规则排，保证扫描结果顺序稳定。
     entries.sort(
-      (MediaEntry a, MediaEntry b) => a.folderName.compareTo(b.folderName),
+      (MediaEntry a, MediaEntry b) =>
+          TextCollator.compare(a.folderName, b.folderName),
     );
     return _LibraryScanPayload(
       entries: entries,
@@ -163,9 +218,13 @@ class LibraryScanner {
 }
 
 /// 扫描过程中的可变计数，避免在递归里到处传引用。
-class _ScanContext {  int scannedDirectories = 0;
+class _ScanContext {
+  _ScanContext({required this.folderParser});
 
-  final FolderNameParser _folderParser = const FolderNameParser();
+  final FolderNameParser folderParser;
+
+  int scannedDirectories = 0;
+
   final EpisodeNameParser _episodeParser = const EpisodeNameParser();
 
   /// 递归遍历目录，命中海报入口即收集并停止深入。
@@ -203,7 +262,7 @@ class _ScanContext {  int scannedDirectories = 0;
         out.add(
           MediaEntry(
             dirPath: dir.path,
-            meta: _folderParser.parse(baseNameOf(dir.path)),
+            meta: folderParser.parse(baseNameOf(dir.path)),
             coverPath: cover,
             episodes: media.episodes,
             modifiedAt: _modifiedAt(dir),
@@ -304,7 +363,9 @@ class _ScanContext {  int scannedDirectories = 0;
       }
     }
 
-    images.sort((File a, File b) => baseNameOf(a.path).compareTo(baseNameOf(b.path)));
+    images.sort(
+      (File a, File b) => baseNameOf(a.path).compareTo(baseNameOf(b.path)),
+    );
     return images.first.path;
   }
 
@@ -313,7 +374,9 @@ class _ScanContext {  int scannedDirectories = 0;
     if (dot <= 0 || dot == path.length - 1) {
       return false;
     }
-    return LibraryScanner.imageExtensions.contains(path.substring(dot + 1).toLowerCase());
+    return LibraryScanner.imageExtensions.contains(
+      path.substring(dot + 1).toLowerCase(),
+    );
   }
 
   static bool _isSubtitle(String path) {
@@ -321,7 +384,9 @@ class _ScanContext {  int scannedDirectories = 0;
     if (dot <= 0 || dot == path.length - 1) {
       return false;
     }
-    return LibraryScanner.subtitleExtensions.contains(path.substring(dot + 1).toLowerCase());
+    return LibraryScanner.subtitleExtensions.contains(
+      path.substring(dot + 1).toLowerCase(),
+    );
   }
 
   static String _stemOf(String path) {

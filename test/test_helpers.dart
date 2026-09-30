@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/library_scanner.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/widgets/media_image.dart';
@@ -26,9 +27,12 @@ void enableRealImageLoading() {
 /// 因此 widget 测试里任何 `Future` 形式的文件操作都不允许存在。
 /// 只读的同步文件操作 (`listSync`、`statSync`) 不受影响，可以照常使用。
 class InMemorySettingsStore extends SettingsStore {
-  InMemorySettingsStore(this._settings);
+  InMemorySettingsStore(this._settings, {this.loadResult});
 
   AppSettings _settings;
+
+  /// 需要模拟「配置损坏」等异常读取结果时提供，优先于 [_settings] 返回。
+  final SettingsLoadResult? loadResult;
 
   /// `save` 被调用的次数，用来断言「确实落盘过」。
   int saveCount = 0;
@@ -37,7 +41,8 @@ class InMemorySettingsStore extends SettingsStore {
   AppSettings get settings => _settings;
 
   @override
-  Future<AppSettings> load() async => _settings;
+  Future<SettingsLoadResult> load() async =>
+      loadResult ?? SettingsLoadResult(settings: _settings);
 
   @override
   Future<void> save(AppSettings settings) async {
@@ -65,6 +70,11 @@ void useLogicalViewSize(WidgetTester tester, Size logicalSize) {
 Future<ScanReport> scanWithoutIsolate(
   List<LibraryConfig> libraries, {
   void Function(int index, LibraryScanResult result)? onProgress,
+  TagKnowledge? knowledge,
 }) async {
-  return LibraryScanner.scanSync(libraries, onProgress: onProgress);
+  return LibraryScanner.scanSync(
+    libraries,
+    onProgress: onProgress,
+    knowledge: knowledge,
+  );
 }

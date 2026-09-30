@@ -6,16 +6,18 @@ import '../models/media_entry.dart';
 import '../models/media_episode.dart';
 import '../models/media_library.dart';
 import '../models/media_meta.dart';
+import '../models/tag_knowledge.dart';
 import '../services/library_scanner.dart';
 import '../services/mpv_launcher.dart';
 import '../services/settings_store.dart';
+import '../utils/text_collator.dart';
 
 /// 全量扫描的函数签名，便于测试替换成不做 isolate 隔离的同步版本。
-typedef LibraryScanHandler =
-    Future<ScanReport> Function(
-      List<LibraryConfig> libraries, {
-      void Function(int index, LibraryScanResult result)? onProgress,
-    });
+typedef LibraryScanHandler = Future<ScanReport> Function(
+  List<LibraryConfig> libraries, {
+  void Function(int index, LibraryScanResult result)? onProgress,
+  TagKnowledge? knowledge,
+});
 
 /// 全局应用状态：配置、扫描结果、筛选条件与播放调度。
 class AppState extends ChangeNotifier {
@@ -23,12 +25,15 @@ class AppState extends ChangeNotifier {
     SettingsStore? store,
     MpvPlayHandler? playHandler,
     MpvDetectHandler? detectHandler,
+    MpvConsoleCheckHandler? consoleCheckHandler,
     LibraryScanHandler? scanHandler,
   }) : _store = store ?? const SettingsStore(),
        _playHandler = playHandler ?? MpvLauncher.play,
        _detectHandler =
            detectHandler ??
            ((String preferred) => MpvLauncher.detect(preferred: preferred)),
+       _consoleCheckHandler =
+           consoleCheckHandler ?? MpvLauncher.isConsoleSubsystem,
        _scanHandler = scanHandler ?? LibraryScanner.scan;
 
   final SettingsStore _store;
@@ -38,6 +43,9 @@ class AppState extends ChangeNotifier {
 
   /// mpv 探测动作，测试里替换成替身以免执行 where.exe。
   final MpvDetectHandler _detectHandler;
+
+  /// 控制台子系统检查，测试里替换成同步替身（见 [MpvConsoleCheckHandler]）。
+  final MpvConsoleCheckHandler _consoleCheckHandler;
 
   /// 媒体库扫描动作，测试里替换成同步版本。
   final LibraryScanHandler _scanHandler;
@@ -52,6 +60,8 @@ class AppState extends ChangeNotifier {
   String _query = '';
   String? _mpvExecutable;
   bool _mpvConsoleBuild = false;
+  String? _configNotice;
+  Future<void> _persistQueue = Future<void>.value();
 
   List<MediaSeries>? _visibleCache;
   List<MediaSeries>? _allSeriesCache;
@@ -70,6 +80,9 @@ class AppState extends ChangeNotifier {
   String? get scanStatus => _scanStatus;
 
   String? get scanError => _scanError;
+
+  /// 配置文件损坏时的说明 (已恢复或已按默认值启动)，正常时为 null。
+  String? get configNotice => _configNotice;
 
   String get query => _query;
 
@@ -105,7 +118,11 @@ class AppState extends ChangeNotifier {
     _booting = true;
     notifyListeners();
 
-    _settings = await _store.load();
+    final SettingsLoadResult loaded = await _store.load();
+    _settings = loaded.settings;
+    if (loaded.hasNotice) {
+      _configNotice = loaded.notice;
+    }
     await _detectMpv();
     _booting = false;
     notifyListeners();
@@ -141,7 +158,8 @@ class AppState extends ChangeNotifier {
 
     for (final MediaSeries series in _allSeries()) {
       for (final MediaEntry entry in series.versions) {
-        if (entry.dirPath.replaceAll(RegExp(r'[\\/]+$'), '').toLowerCase() == needle) {
+        if (entry.dirPath.replaceAll(RegExp(r'[\\/]+$'), '').toLowerCase() ==
+            needle) {
           return series.id;
         }
         if (baseNameOf(entry.dirPath).toLowerCase() == needle) {
@@ -161,13 +179,16 @@ class AppState extends ChangeNotifier {
   /// 重新探测 mpv。
   Future<void> _detectMpv() async {
     _mpvExecutable = await _detectHandler(_settings.mpvPath);
-    _mpvConsoleBuild =
-        _mpvExecutable != null && MpvLauncher.isConsoleSubsystem(_mpvExecutable!);
+    if (_mpvExecutable != null) {
+      _mpvConsoleBuild = await _consoleCheckHandler(_mpvExecutable!);
+    }
   }
 
   /// 全量重扫所有启用的媒体库。
   Future<void> rescan() async {
-    if (_settings.libraries.every((LibraryConfig library) => !library.enabled)) {
+    if (_settings.libraries.every(
+      (LibraryConfig library) => !library.enabled,
+    )) {
       _report = null;
       _invalidate();
       notifyListeners();
@@ -188,9 +209,11 @@ class AppState extends ChangeNotifier {
       final ScanReport report = await _scanHandler(
         _settings.libraries,
         onProgress: (int index, LibraryScanResult result) {
-          _scanStatus = '正在扫描 ${result.library.displayName} (${index + 1}/${enabled.length})';
+          _scanStatus =
+              '正在扫描 ${result.library.displayName} (${index + 1}/${enabled.length})';
           notifyListeners();
         },
+        knowledge: _settings.tagKnowledge,
       );
       _report = report;
 
@@ -212,7 +235,7 @@ class AppState extends ChangeNotifier {
   /// 添加一个媒体库并立即扫描。
   Future<String?> addLibrary(String path) async {
     final String normalized = _normalizePath(path);
-    final String? invalid = ScanReport.validateLibraryPath(normalized);
+    final String? invalid = await ScanReport.validateLibraryPath(normalized);
     if (invalid != null) {
       return invalid;
     }
@@ -260,7 +283,10 @@ class AppState extends ChangeNotifier {
     _settings = _settings.copyWith(
       libraries: <LibraryConfig>[
         for (final LibraryConfig library in _settings.libraries)
-          if (library.path == path) library.copyWith(enabled: !library.enabled) else library,
+          if (library.path == path)
+            library.copyWith(enabled: !library.enabled)
+          else
+            library,
       ],
     );
     _invalidate();
@@ -276,6 +302,18 @@ class AppState extends ChangeNotifier {
     await _persist();
     await _detectMpv();
     notifyListeners();
+  }
+
+  /// 更新标签名单并重新扫描，让新的归类立刻反映到海报墙。
+  Future<void> updateTagKnowledge(TagKnowledge knowledge) async {
+    if (knowledge == _settings.tagKnowledge) {
+      return;
+    }
+    _settings = _settings.copyWith(tagKnowledge: knowledge);
+    _invalidate();
+    notifyListeners();
+    await _persist();
+    await rescan();
   }
 
   void setActiveLibrary(String? path) {
@@ -381,7 +419,8 @@ class AppState extends ChangeNotifier {
         episodes: episodes,
         title: series.title,
         episodeTitle: episodeLabel,
-        subtitleDirs: _ownerOf(series, episodes)?.subtitleDirs ?? const <String>[],
+        subtitleDirs:
+            _ownerOf(series, episodes)?.subtitleDirs ?? const <String>[],
       ),
     );
     if (result.ok && episodes.length == 1) {
@@ -494,7 +533,7 @@ class AppState extends ChangeNotifier {
   }
 
   static int _byTitle(MediaSeries a, MediaSeries b) =>
-      a.title.toLowerCase().compareTo(b.title.toLowerCase());
+      TextCollator.compare(a.title, b.title);
 
   /// 缺年份的一律排在最后，其次按月，最后按标题。
   static int _byYearAsc(MediaSeries a, MediaSeries b) {
@@ -555,12 +594,19 @@ class AppState extends ChangeNotifier {
     _seriesIndex = null;
   }
 
-  Future<void> _persist() async {
-    try {
-      await _store.save(_settings);
-    } on Object catch (error) {
-      debugPrint('保存配置失败：$error');
-    }
+  /// 把保存动作串成队列，避免两次写入交叠出半个 JSON；
+  /// 排在后面的保存拿到的总是最新快照。
+  Future<void> _persist() {
+    final Future<void> next = _persistQueue.then((_) async {
+      final AppSettings snapshot = _settings;
+      try {
+        await _store.save(snapshot);
+      } on Object catch (error) {
+        debugPrint('保存配置失败：$error');
+      }
+    });
+    _persistQueue = next;
+    return next;
   }
 
   static String _normalizePath(String path) {

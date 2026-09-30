@@ -9,7 +9,7 @@ enum SortMode {
   titleAsc('标题'),
   yearDesc('首播 (新 → 旧)'),
   yearAsc('首播 (旧 → 新)'),
-  recent('最近添加');
+  recent('最近修改');
 
   const SortMode(this.label);
 
@@ -19,7 +19,11 @@ enum SortMode {
 /// 一个媒体库：用户指定的本地文件夹，扫描时遍历其子文件夹找海报入口。
 @immutable
 class LibraryConfig {
-  const LibraryConfig({required this.path, this.customName, this.enabled = true});
+  const LibraryConfig({
+    required this.path,
+    this.customName,
+    this.enabled = true,
+  });
 
   final String path;
 
@@ -119,13 +123,13 @@ class ScanReport {
 
   final Duration elapsed;
 
-  /// 除封面外，判断媒体库路径是否可用。
-  static String? validateLibraryPath(String path) {
+  /// 除封面外，判断媒体库路径是否可用。目录检查走异步 I/O，不阻塞 UI 线程。
+  static Future<String?> validateLibraryPath(String path) async {
     if (path.trim().isEmpty) {
       return '路径不能为空';
     }
     final Directory dir = Directory(path);
-    if (!dir.existsSync()) {
+    if (!await dir.exists()) {
       return '目录不存在';
     }
     return null;
@@ -135,9 +139,12 @@ class ScanReport {
     for (final LibraryScanResult result in libraries) ...result.entries,
   ];
 
-  int get totalEntries =>
-      libraries.fold(0, (int sum, LibraryScanResult r) => sum + r.entries.length);
+  int get totalEntries => libraries.fold(
+    0,
+    (int sum, LibraryScanResult r) => sum + r.entries.length,
+  );
 
   @override
-  String toString() => 'ScanReport(${libraries.length} libraries, $totalEntries entries)';
+  String toString() =>
+      'ScanReport(${libraries.length} libraries, $totalEntries entries)';
 }

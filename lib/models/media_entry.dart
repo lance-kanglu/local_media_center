@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../utils/text_collator.dart';
 import 'media_episode.dart';
 import 'media_meta.dart';
 
@@ -69,7 +70,8 @@ class MediaSeries {
         best = entry;
         continue;
       }
-      if (entryHasCover == bestHasCover && entry.episodeCount > best.episodeCount) {
+      if (entryHasCover == bestHasCover &&
+          entry.episodeCount > best.episodeCount) {
         best = entry;
       }
     }
@@ -89,8 +91,9 @@ class MediaSeries {
   int get versionCount => versions.length;
 
   /// 海报墙上展示的集数：取集数最多的版本。
-  int get episodeCount =>
-      versions.map((MediaEntry e) => e.episodeCount).reduce((int a, int b) => a > b ? a : b);
+  int get episodeCount => versions
+      .map((MediaEntry e) => e.episodeCount)
+      .reduce((int a, int b) => a > b ? a : b);
 
   DateTime? get latestModifiedAt {
     DateTime? latest;
@@ -126,8 +129,10 @@ List<MediaSeries> groupIntoSeries(List<MediaEntry> entries) {
       MediaSeries(
         key: bucket.key,
         versions: List<MediaEntry>.unmodifiable(
-          bucket.value.toList()
-            ..sort((MediaEntry a, MediaEntry b) => a.versionLabel.compareTo(b.versionLabel)),
+          bucket.value.toList()..sort(
+            (MediaEntry a, MediaEntry b) =>
+                TextCollator.compare(a.versionLabel, b.versionLabel),
+          ),
         ),
       ),
   ];

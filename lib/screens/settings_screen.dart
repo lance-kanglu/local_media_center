@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/tag_knowledge.dart';
 import '../models/media_library.dart';
 import '../services/mpv_launcher.dart';
 import '../services/settings_store.dart';
@@ -9,7 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/picker_actions.dart';
 import 'home_screen.dart' show kPagePadding;
 
-/// 设置页：媒体库管理 + mpv 路径 + 关于。
+/// 设置页：媒体库管理 + mpv 路径 + 标签知识 + 关于。
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -24,18 +25,29 @@ class SettingsScreen extends StatelessWidget {
           _SettingsHeader(state: state),
           Expanded(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(kPagePadding, 22, kPagePadding, 40),
+              padding: const EdgeInsets.fromLTRB(
+                kPagePadding,
+                22,
+                kPagePadding,
+                40,
+              ),
               child: Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 900),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: const <Widget>[
-                      _LibrariesSection(),
-                      SizedBox(height: 22),
-                      _PlayerSection(),
-                      SizedBox(height: 22),
-                      _AboutSection(),
+                    children: <Widget>[
+                      if (state.configNotice != null) ...<Widget>[
+                        _WarningText(text: state.configNotice!),
+                        const SizedBox(height: 22),
+                      ],
+                      const _LibrariesSection(),
+                      const SizedBox(height: 22),
+                      const _PlayerSection(),
+                      const SizedBox(height: 22),
+                      const _TagKnowledgeSection(),
+                      const SizedBox(height: 22),
+                      const _AboutSection(),
                     ],
                   ),
                 ),
@@ -70,7 +82,11 @@ class _SettingsHeader extends StatelessWidget {
           const SizedBox(width: 6),
           const Text(
             '设置',
-            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700, letterSpacing: 0.3),
+            style: TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.3,
+            ),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -78,7 +94,10 @@ class _SettingsHeader extends StatelessWidget {
               '配置路径：${SettingsStore().resolveFile().path}',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: AppTheme.textSecondary,
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -95,7 +114,12 @@ class _SettingsHeader extends StatelessWidget {
 
 /// 统一的设置面板外壳。
 class _Panel extends StatelessWidget {
-  const _Panel({required this.title, required this.icon, required this.child, this.trailing});
+  const _Panel({
+    required this.title,
+    required this.icon,
+    required this.child,
+    this.trailing,
+  });
 
   final String title;
   final IconData icon;
@@ -120,7 +144,10 @@ class _Panel extends StatelessWidget {
               const SizedBox(width: 9),
               Text(
                 title,
-                style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+                style: const TextStyle(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               const Spacer(),
               ?trailing,
@@ -158,13 +185,20 @@ class _LibrariesSection extends StatelessWidget {
               padding: EdgeInsets.symmetric(vertical: 12),
               child: Text(
                 '还没有媒体库。添加一个本地文件夹，程序会在其中寻找含 Thumbs 文件夹的目录作为海报入口。',
-                style: TextStyle(fontSize: 12.5, height: 1.7, color: AppTheme.textSecondary),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.7,
+                  color: AppTheme.textSecondary,
+                ),
               ),
             )
           else
             for (int i = 0; i < libraries.length; i++) ...<Widget>[
               if (i > 0) const Divider(height: 20),
-              _LibraryRow(library: libraries[i], entryCount: state.entryCountOf(libraries[i].path)),
+              _LibraryRow(
+                library: libraries[i],
+                entryCount: state.entryCountOf(libraries[i].path),
+              ),
             ],
         ],
       ),
@@ -200,14 +234,19 @@ class _LibraryRow extends StatelessWidget {
                 children: <Widget>[
                   Text(
                     library.displayName,
-                    style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(width: 10),
                   Text(
                     error ?? '$entryCount 个海报入口',
                     style: TextStyle(
                       fontSize: 11.5,
-                      color: error == null ? AppTheme.textSecondary : const Color(0xFFE06C75),
+                      color: error == null
+                          ? AppTheme.textSecondary
+                          : const Color(0xFFE06C75),
                     ),
                   ),
                 ],
@@ -216,7 +255,10 @@ class _LibraryRow extends StatelessWidget {
               SelectableText(
                 library.path,
                 maxLines: 1,
-                style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.textSecondary,
+                ),
               ),
             ],
           ),
@@ -326,13 +368,19 @@ class _PlayerSectionState extends State<_PlayerSection> {
           const Text(
             '本程序不具备任何播放能力，播放视频一律调用本机的 mpv。'
             '留空表示按 PATH 与常见安装位置自动探测。',
-            style: TextStyle(fontSize: 12.5, height: 1.7, color: AppTheme.textSecondary),
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.7,
+              color: AppTheme.textSecondary,
+            ),
           ),
           const SizedBox(height: 14),
           Row(
             children: <Widget>[
               Icon(
-                ready ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
+                ready
+                    ? Icons.check_circle_rounded
+                    : Icons.warning_amber_rounded,
                 size: 15,
                 color: ready ? const Color(0xFF6FCF97) : AppTheme.accent,
               ),
@@ -350,7 +398,8 @@ class _PlayerSectionState extends State<_PlayerSection> {
           if (ready && state.mpvIsConsoleBuild) ...<Widget>[
             const SizedBox(height: 10),
             const _WarningText(
-              text: '当前选中的是控制台子系统程序 (.com 或控制台构建)，'
+              text:
+                  '当前选中的是控制台子系统程序 (.com 或控制台构建)，'
                   '播放时会闪出一个黑色控制台窗口，建议改用同目录下的 mpv.exe。',
             ),
           ],
@@ -359,6 +408,7 @@ class _PlayerSectionState extends State<_PlayerSection> {
             children: <Widget>[
               Expanded(
                 child: TextField(
+                  key: const ValueKey<String>('mpv-path-input'),
                   controller: _controller,
                   style: const TextStyle(fontSize: 12.5),
                   decoration: const InputDecoration(
@@ -447,8 +497,234 @@ class _WarningText extends StatelessWidget {
       ),
       child: Text(
         text,
-        style: const TextStyle(fontSize: 12, height: 1.65, color: AppTheme.accent),
+        style: const TextStyle(
+          fontSize: 12,
+          height: 1.65,
+          color: AppTheme.accent,
+        ),
       ),
+    );
+  }
+}
+
+/// 标签名单的编辑区：压制 / 字幕组与制作公司两张名单，可增删、可恢复默认。
+///
+/// 每次修改都会落盘并触发重新扫描，让新的归类立刻反映到海报墙。
+class _TagKnowledgeSection extends StatefulWidget {
+  const _TagKnowledgeSection();
+
+  @override
+  State<_TagKnowledgeSection> createState() => _TagKnowledgeSectionState();
+}
+
+class _TagKnowledgeSectionState extends State<_TagKnowledgeSection> {
+  final TextEditingController _groupController = TextEditingController();
+  final TextEditingController _studioController = TextEditingController();
+
+  @override
+  void dispose() {
+    _groupController.dispose();
+    _studioController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppState state = AppScope.of(context);
+    final TagKnowledge knowledge = state.settings.tagKnowledge;
+
+    return _Panel(
+      title: '标签知识',
+      icon: Icons.label_outline_rounded,
+      trailing: TextButton.icon(
+        onPressed: knowledge.isDefault
+            ? null
+            : () => state.updateTagKnowledge(const TagKnowledge()),
+        icon: const Icon(Icons.restore_rounded, size: 15),
+        label: const Text('恢复默认名单'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Text(
+            '目录名里方括号标签的归类名单：命中「压制 / 字幕组」的片段按字幕压制组展示，'
+            '命中「制作公司」的按制作公司展示；名单之外的片段仍按常见关键词推断。'
+            '修改后立即保存并重新扫描。',
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.7,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          _KnowledgeList(
+            state: state,
+            heading: '压制 / 字幕组',
+            entries: knowledge.groups,
+            controller: _groupController,
+            inputKey: const ValueKey<String>('tag-group-input'),
+            addButtonKey: const ValueKey<String>('tag-group-add'),
+            onAdded: (String value) => _add(state, isGroup: true, value: value),
+            onRemoved: (String value) =>
+                _remove(state, isGroup: true, value: value),
+          ),
+          const SizedBox(height: 16),
+          _KnowledgeList(
+            state: state,
+            heading: '制作公司',
+            entries: knowledge.studios,
+            controller: _studioController,
+            inputKey: const ValueKey<String>('tag-studio-input'),
+            addButtonKey: const ValueKey<String>('tag-studio-add'),
+            onAdded: (String value) =>
+                _add(state, isGroup: false, value: value),
+            onRemoved: (String value) =>
+                _remove(state, isGroup: false, value: value),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _add(AppState state, {required bool isGroup, required String value}) {
+    final String trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      return;
+    }
+    final TagKnowledge knowledge = state.settings.tagKnowledge;
+    final Set<String> existing = isGroup
+        ? knowledge.normalizedGroups
+        : knowledge.normalizedStudios;
+    if (existing.contains(TagKnowledge.normalize(trimmed))) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('名单里已经有「$trimmed」了')));
+      return;
+    }
+    final TagKnowledge updated = TagKnowledge.sanitized(
+      groups: isGroup
+          ? <String>[...knowledge.groups, trimmed]
+          : knowledge.groups,
+      studios: isGroup
+          ? knowledge.studios
+          : <String>[...knowledge.studios, trimmed],
+    );
+    (isGroup ? _groupController : _studioController).clear();
+    state.updateTagKnowledge(updated);
+  }
+
+  void _remove(AppState state, {required bool isGroup, required String value}) {
+    final TagKnowledge knowledge = state.settings.tagKnowledge;
+    final TagKnowledge updated = TagKnowledge.sanitized(
+      groups: isGroup
+          ? knowledge.groups.where((String item) => item != value).toList()
+          : knowledge.groups,
+      studios: isGroup
+          ? knowledge.studios
+          : knowledge.studios.where((String item) => item != value).toList(),
+    );
+    state.updateTagKnowledge(updated);
+  }
+}
+
+/// 单张名单：标题 + 词条 + 添加行。
+class _KnowledgeList extends StatelessWidget {
+  const _KnowledgeList({
+    required this.state,
+    required this.heading,
+    required this.entries,
+    required this.controller,
+    required this.inputKey,
+    required this.addButtonKey,
+    required this.onAdded,
+    required this.onRemoved,
+  });
+
+  final AppState state;
+  final String heading;
+  final List<String> entries;
+  final TextEditingController controller;
+  final Key inputKey;
+  final Key addButtonKey;
+  final ValueChanged<String> onAdded;
+  final ValueChanged<String> onRemoved;
+
+  @override
+  Widget build(BuildContext context) {
+    final AppState state = this.state;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Row(
+          children: <Widget>[
+            Text(
+              heading,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '${entries.length} 个',
+              style: const TextStyle(
+                fontSize: 11,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (entries.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Text(
+              '名单为空，标签将完全按关键词推断。',
+              style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+            ),
+          )
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 200),
+            child: SingleChildScrollView(
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: <Widget>[
+                  for (final String entry in entries)
+                    InputChip(
+                      label: Text(entry, style: const TextStyle(fontSize: 12)),
+                      tooltip: '从名单移除 $entry',
+                      visualDensity: VisualDensity.compact,
+                      deleteIcon: const Icon(Icons.close_rounded, size: 15),
+                      onDeleted: state.scanning ? null : () => onRemoved(entry),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 10),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: TextField(
+                key: inputKey,
+                controller: controller,
+                style: const TextStyle(fontSize: 12.5),
+                decoration: const InputDecoration(hintText: '输入名称，回车或点「添加」'),
+                onSubmitted: onAdded,
+              ),
+            ),
+            const SizedBox(width: 10),
+            OutlinedButton.icon(
+              key: addButtonKey,
+              onPressed: state.scanning ? null : () => onAdded(controller.text),
+              icon: const Icon(Icons.add_rounded, size: 15),
+              label: const Text('添加'),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }
@@ -466,23 +742,28 @@ class _AboutSection extends StatelessWidget {
         children: <Widget>[
           _AboutLine(text: r'1. 从媒体库根目录开始递归遍历所有子文件夹。'),
           _AboutLine(
-            text: r'2. 某个目录下直接存在 Thumbs 文件夹时，该目录就是一个「海报入口」，'
+            text:
+                r'2. 某个目录下直接存在 Thumbs 文件夹时，该目录就是一个「海报入口」，'
                 r'不再继续往里找。',
           ),
           _AboutLine(
-            text: r'3. 海报取该 Thumbs 文件夹里的 Cover 图片；没有 Cover 时退回 '
+            text:
+                r'3. 海报取该 Thumbs 文件夹里的 Cover 图片；没有 Cover 时退回 '
                 r'folder / poster / thumb 等常见命名，再退回第一张图片。',
           ),
           _AboutLine(
-            text: r'4. 视频取入口目录下的视频文件，并在入口目录下再下探一层，'
+            text:
+                r'4. 视频取入口目录下的视频文件，并在入口目录下再下探一层，'
                 r'兼容 SP/、CD1/ 这类排布。',
           ),
           _AboutLine(
-            text: r'5. 若视频所在目录的子目录 (例如 Subs/) 里存在外挂字幕，'
+            text:
+                r'5. 若视频所在目录的子目录 (例如 Subs/) 里存在外挂字幕，'
                 r'会作为 --sub-file-paths 传给 mpv。',
           ),
           _AboutLine(
-            text: r'6. 元数据全部由目录名与文件名推断：目录名形如 '
+            text:
+                r'6. 元数据全部由目录名与文件名推断：目录名形如 '
                 r'[1995.10] 标题 [制作组][压制组][规格][语言]，'
                 r'完全不做刮削。',
           ),
@@ -505,7 +786,11 @@ class _AboutLine extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 9),
       child: Text(
         text,
-        style: const TextStyle(fontSize: 12.5, height: 1.7, color: AppTheme.textSecondary),
+        style: const TextStyle(
+          fontSize: 12.5,
+          height: 1.7,
+          color: AppTheme.textSecondary,
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
@@ -33,10 +34,17 @@ class MpvPlayRequest {
 }
 
 /// 实际拉起 mpv 的函数签名，便于测试注入替身。
-typedef MpvPlayHandler = Future<MpvLaunchResult> Function(MpvPlayRequest request);
+typedef MpvPlayHandler = Future<MpvLaunchResult> Function(
+  MpvPlayRequest request,
+);
 
 /// 探测 mpv 路径的函数签名，便于测试注入替身。
 typedef MpvDetectHandler = Future<String?> Function(String preferredPath);
+
+/// 控制台子系统检查的函数签名。真实实现读 PE 头且运行在 isolate 里，
+/// widget 测试必须注入同步替身——FakeAsync 区里 isolate 的回复永远不会
+/// 到达，await 它会让测试无限等待（见 test/test_helpers.dart 顶部说明）。
+typedef MpvConsoleCheckHandler = Future<bool> Function(String executablePath);
 
 /// 启动 mpv 的结果。
 class MpvLaunchResult {
@@ -44,7 +52,10 @@ class MpvLaunchResult {
     : ok = true,
       message = null;
 
-  const MpvLaunchResult.failure(this.message) : ok = false, executable = null, playedCount = 0;
+  const MpvLaunchResult.failure(this.message)
+    : ok = false,
+      executable = null,
+      playedCount = 0;
 
   final bool ok;
   final String? message;
@@ -63,7 +74,7 @@ class MpvLauncher {
   static Future<String?> detect({String preferred = ''}) async {
     final String trimmed = preferred.trim();
     if (trimmed.isNotEmpty) {
-      final String? resolved = _resolveCandidate(trimmed);
+      final String? resolved = await _resolveCandidate(trimmed);
       if (resolved != null) {
         return resolved;
       }
@@ -74,14 +85,14 @@ class MpvLauncher {
       if (fromPath == null) {
         continue;
       }
-      final String? resolved = _resolveCandidate(fromPath);
+      final String? resolved = await _resolveCandidate(fromPath);
       if (resolved != null) {
         return resolved;
       }
     }
 
     for (final String candidate in _candidatePaths()) {
-      final String? resolved = _resolveCandidate(candidate);
+      final String? resolved = await _resolveCandidate(candidate);
       if (resolved != null) {
         return resolved;
       }
@@ -92,8 +103,16 @@ class MpvLauncher {
   /// 该可执行文件是否为控制台子系统程序。
   ///
   /// 控制台版 (`mpv.com` 或控制台构建的 `mpv.exe`) 从图形界面启动时会弹出黑窗口，
-  /// 所以设置页要给出提示。
-  static bool isConsoleSubsystem(String path) {
+  /// 所以设置页要给出提示。PE 头的读取放在 isolate 里，不占用 UI 线程。
+  static Future<bool> isConsoleSubsystem(String path) async {
+    if (!Platform.isWindows) {
+      return false;
+    }
+    return Isolate.run(() => _readSubsystem(path));
+  }
+
+  /// 读 PE 头的 Subsystem 字段，只能是同步实现，调用方负责隔离。
+  static bool _readSubsystem(String path) {
     try {
       final RandomAccessFile file = File(path).openSync();
       try {
@@ -134,13 +153,17 @@ class MpvLauncher {
     if (episodes.isEmpty) {
       return const MpvLaunchResult.failure('没有可播放的视频文件');
     }
-    if (!File(executable).existsSync()) {
+    if (!await File(executable).exists()) {
       return MpvLaunchResult.failure('找不到 mpv：$executable');
     }
 
+    // 逐集确认文件还在，几十上百次 stat 并发发出，不阻塞 UI 线程。
+    final List<bool> present = await Future.wait(<Future<bool>>[
+      for (final MediaEpisode episode in episodes) File(episode.path).exists(),
+    ]);
     final List<String> existing = <String>[
-      for (final MediaEpisode episode in episodes)
-        if (File(episode.path).existsSync()) episode.path,
+      for (int i = 0; i < episodes.length; i++)
+        if (present[i]) episodes[i].path,
     ];
     if (existing.isEmpty) {
       return const MpvLaunchResult.failure('视频文件已不存在，请重新扫描媒体库');
@@ -187,7 +210,11 @@ class MpvLauncher {
   }
 
   /// 单集播放时把集数拼进标题，多集播放时只显示系列名。
-  static String _composeMediaTitle(String title, String? episodeTitle, int count) {
+  static String _composeMediaTitle(
+    String title,
+    String? episodeTitle,
+    int count,
+  ) {
     if (count == 1 && episodeTitle != null && episodeTitle.trim().isNotEmpty) {
       return '$title · $episodeTitle';
     }
@@ -205,10 +232,7 @@ class MpvLauncher {
       candidates.add('$root$relative');
     }
 
-    add(
-      env['ProgramData'],
-      r'\chocolatey\lib\mpvio.install\tools\mpv.exe',
-    );
+    add(env['ProgramData'], r'\chocolatey\lib\mpvio.install\tools\mpv.exe');
     add(env['ProgramData'], r'\chocolatey\bin\mpv.exe');
     add(env['ProgramFiles'], r'\mpv\mpv.exe');
     add(env['ProgramFiles(x86)'], r'\mpv\mpv.exe');
@@ -220,17 +244,17 @@ class MpvLauncher {
   }
 
   /// 校验候选路径，并在指向 `mpv.com` 时优先换成同目录的 `mpv.exe`。
-  static String? _resolveCandidate(String path) {
+  static Future<String?> _resolveCandidate(String path) async {
     if (path.isEmpty) {
       return null;
     }
     final File file = File(path);
-    if (!file.existsSync()) {
+    if (!await file.exists()) {
       return null;
     }
     if (path.toLowerCase().endsWith('.com')) {
       final String swapped = '${path.substring(0, path.length - 4)}.exe';
-      if (File(swapped).existsSync()) {
+      if (await File(swapped).exists()) {
         return swapped;
       }
     }
@@ -253,7 +277,7 @@ class MpvLauncher {
       final String output = (result.stdout as String?) ?? '';
       for (final String line in output.split(RegExp(r'\r?\n'))) {
         final String candidate = line.trim();
-        if (candidate.isNotEmpty && File(candidate).existsSync()) {
+        if (candidate.isNotEmpty && await File(candidate).exists()) {
           return candidate;
         }
       }
@@ -273,7 +297,7 @@ class MpvLauncher {
 
   /// 跑一次 `mpv --version` 取首行，用于设置页验证指定的程序确实可用。
   static Future<String?> version(String executable) async {
-    if (!File(executable).existsSync()) {
+    if (!await File(executable).exists()) {
       return null;
     }
     try {

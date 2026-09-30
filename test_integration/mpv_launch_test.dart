@@ -35,7 +35,7 @@ void main() {
     // ignore: avoid_print
     print('检测到 mpv：$executable -> $version');
 
-    expect(MpvLauncher.isConsoleSubsystem(executable), isFalse);
+    expect(await MpvLauncher.isConsoleSubsystem(executable), isFalse);
   });
 
   test('能区分控制台子系统程序 (mpv.com) 与 GUI 程序 (mpv.exe)', () async {
@@ -50,8 +50,8 @@ void main() {
       markTestSkipped('同目录下没有 mpv.com');
       return;
     }
-    expect(MpvLauncher.isConsoleSubsystem(comPath), isTrue);
-    expect(MpvLauncher.isConsoleSubsystem(executable), isFalse);
+    expect(await MpvLauncher.isConsoleSubsystem(comPath), isTrue);
+    expect(await MpvLauncher.isConsoleSubsystem(executable), isFalse);
   });
 
   test('用真实 mpv 播放真实视频，进程确实被拉起', () async {

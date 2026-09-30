@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../models/media_library.dart';
+import '../models/tag_knowledge.dart';
 
 /// 一条播放记录，用于首页的「继续观看」。
 @immutable
@@ -65,6 +66,7 @@ class AppSettings {
     this.recent = const <RecentPlay>[],
     this.sortMode = SortMode.titleAsc,
     this.hasCompletedFirstRun = false,
+    this.tagKnowledge = const TagKnowledge(),
   });
 
   /// 用户指定的媒体库文件夹列表。
@@ -81,6 +83,9 @@ class AppSettings {
   /// 是否已经完成首次引导，用于决定是否自动弹出「添加媒体库」。
   final bool hasCompletedFirstRun;
 
+  /// 目录名标签的归类名单，可在设置里增删。
+  final TagKnowledge tagKnowledge;
+
   static const int maxRecent = 24;
 
   AppSettings copyWith({
@@ -89,6 +94,7 @@ class AppSettings {
     List<RecentPlay>? recent,
     SortMode? sortMode,
     bool? hasCompletedFirstRun,
+    TagKnowledge? tagKnowledge,
   }) {
     return AppSettings(
       libraries: libraries ?? this.libraries,
@@ -96,6 +102,7 @@ class AppSettings {
       recent: recent ?? this.recent,
       sortMode: sortMode ?? this.sortMode,
       hasCompletedFirstRun: hasCompletedFirstRun ?? this.hasCompletedFirstRun,
+      tagKnowledge: tagKnowledge ?? this.tagKnowledge,
     );
   }
 
@@ -113,7 +120,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 1,
+    'version': 2,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
@@ -123,6 +130,7 @@ class AppSettings {
     ],
     'sortMode': sortMode.name,
     'hasCompletedFirstRun': hasCompletedFirstRun,
+    'tagKnowledge': tagKnowledge.toJson(),
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -131,8 +139,9 @@ class AppSettings {
     if (rawLibraries is List) {
       for (final Object? item in rawLibraries) {
         if (item is Map) {
-          final LibraryConfig library =
-              LibraryConfig.fromJson(Map<String, dynamic>.from(item));
+          final LibraryConfig library = LibraryConfig.fromJson(
+            Map<String, dynamic>.from(item),
+          );
           if (library.path.trim().isNotEmpty) {
             libraries.add(library);
           }
@@ -145,8 +154,9 @@ class AppSettings {
     if (rawRecent is List) {
       for (final Object? item in rawRecent) {
         if (item is Map) {
-          final RecentPlay? entry =
-              RecentPlay.fromJson(Map<String, dynamic>.from(item));
+          final RecentPlay? entry = RecentPlay.fromJson(
+            Map<String, dynamic>.from(item),
+          );
           if (entry != null) {
             recent.add(entry);
           }
@@ -165,17 +175,68 @@ class AppSettings {
       }
     }
 
+    TagKnowledge knowledge = const TagKnowledge();
+    final Object? rawKnowledge = json['tagKnowledge'];
+    if (rawKnowledge is Map) {
+      knowledge = TagKnowledge.fromJson(
+        Map<String, dynamic>.from(rawKnowledge),
+      );
+    }
+
     return AppSettings(
       libraries: List<LibraryConfig>.unmodifiable(libraries),
       mpvPath: (json['mpvPath'] as String?) ?? '',
       recent: List<RecentPlay>.unmodifiable(recent),
       sortMode: sortMode,
       hasCompletedFirstRun: (json['hasCompletedFirstRun'] as bool?) ?? false,
+      tagKnowledge: knowledge,
     );
   }
 }
 
+/// 一次配置读取的完整结果：拿到什么、以及主文件出过什么事。
+@immutable
+class SettingsLoadResult {
+  const SettingsLoadResult({
+    required this.settings,
+    this.recoveredFromBackup = false,
+    this.fellBackToDefaults = false,
+    this.detail,
+  });
+
+  final AppSettings settings;
+
+  /// 主文件损坏，但已成功从 `config.json.bak` 恢复。
+  final bool recoveredFromBackup;
+
+  /// 主文件与备份都不可读，已按默认配置启动。
+  final bool fellBackToDefaults;
+
+  /// 损坏原因，供界面提示。
+  final String? detail;
+
+  bool get hasNotice => recoveredFromBackup || fellBackToDefaults;
+
+  String get notice {
+    if (recoveredFromBackup) {
+      return '配置文件损坏，已从备份 (config.json.bak) 恢复。'
+          '${detail == null ? '' : '原因：$detail'}';
+    }
+    if (fellBackToDefaults) {
+      return '配置文件无法读取，已按默认配置启动。'
+          '原文件保留在 ${detail == null ? '配置目录' : '原位置'}，'
+          '确认不再需要后可删除或改名。';
+    }
+    return '';
+  }
+}
+
 /// 配置读写。零第三方依赖，直接落在 `%APPDATA%` 下。
+///
+/// 写入是三步的原子流程：先写 `config.json.tmp`，再把旧主文件挪成
+/// `config.json.bak`，最后把临时文件改名成主文件。任何一步中断，
+/// 主文件要么是旧内容、要么缺失但备份完整，读取时按
+/// 主文件 → 备份的顺序恢复，不会出现「半个 JSON」。
 class SettingsStore {
   const SettingsStore({this.overrideDirectory});
 
@@ -205,31 +266,101 @@ class SettingsStore {
   File resolveFile() =>
       File('${resolveDirectory().path}${Platform.pathSeparator}$_fileName');
 
-  Future<AppSettings> load() async {
-    final File file = resolveFile();
-    try {
-      if (!await file.exists()) {
-        return const AppSettings();
-      }
-      final String text = await file.readAsString();
-      if (text.trim().isEmpty) {
-        return const AppSettings();
-      }
-      final Object? decoded = jsonDecode(text);
-      if (decoded is! Map) {
-        return const AppSettings();
-      }
-      return AppSettings.fromJson(Map<String, dynamic>.from(decoded));
-    } on Object {
-      // 配置损坏时按默认值启动，不阻塞用户。
-      return const AppSettings();
+  /// 上一版配置的备份，写盘成功后自动更新。
+  File resolveBackupFile() => File('${resolveFile().path}.bak');
+
+  /// 读配置：主文件 → 备份。两者都读不出时按默认值启动并说明原因，
+  /// 不再「静默清零」——损坏是重要信息，用户应当知情。
+  Future<SettingsLoadResult> load() async {
+    final _ConfigRead main = await _read(resolveFile());
+    if (main.settings != null) {
+      return SettingsLoadResult(settings: main.settings!);
     }
+
+    final _ConfigRead backup = await _read(resolveBackupFile());
+    if (backup.settings != null) {
+      return SettingsLoadResult(
+        settings: backup.settings!,
+        recoveredFromBackup: true,
+        detail: main.error,
+      );
+    }
+
+    if (main.damaged) {
+      return SettingsLoadResult(
+        settings: const AppSettings(),
+        fellBackToDefaults: true,
+        detail: main.error,
+      );
+    }
+    // 主文件不存在且没有可用备份：正常的首次启动。
+    return SettingsLoadResult(settings: const AppSettings());
   }
 
   Future<void> save(AppSettings settings) async {
+    final Directory dir = resolveDirectory();
+    await dir.create(recursive: true);
     final File file = resolveFile();
-    await file.parent.create(recursive: true);
+    final File backup = resolveBackupFile();
+    final File temp = File('${file.path}.tmp');
+
     const JsonEncoder encoder = JsonEncoder.withIndent('  ');
-    await file.writeAsString(encoder.convert(settings.toJson()), flush: true);
+    await temp.writeAsString(encoder.convert(settings.toJson()), flush: true);
+
+    if (await file.exists()) {
+      try {
+        if (await backup.exists()) {
+          await backup.delete();
+        }
+        await file.rename(backup.path);
+      } on FileSystemException {
+        // 备份失败不阻塞保存，主文件保持原样。
+      }
+    }
+
+    try {
+      await temp.rename(file.path);
+    } on FileSystemException {
+      // 个别文件系统不支持改名覆盖目标，退回先删后改；此时主文件短暂缺失，
+      // 但备份 (或临时文件) 仍在，读取端兜得住。
+      if (await file.exists()) {
+        await file.delete();
+      }
+      await temp.rename(file.path);
+    }
   }
+
+  /// 读单个配置文件。文件不存在或为空不算损坏；存在但读不了、解析不了才损坏。
+  Future<_ConfigRead> _read(File file) async {
+    try {
+      if (!await file.exists()) {
+        return const _ConfigRead();
+      }
+      final String text = await file.readAsString();
+      if (text.trim().isEmpty) {
+        return const _ConfigRead();
+      }
+      final Object? decoded = jsonDecode(text);
+      if (decoded is! Map) {
+        return _ConfigRead(damaged: true, error: '文件内容不是 JSON 对象');
+      }
+      return _ConfigRead(
+        settings: AppSettings.fromJson(Map<String, dynamic>.from(decoded)),
+      );
+    } on Object catch (error) {
+      return _ConfigRead(damaged: true, error: '$error');
+    }
+  }
+}
+
+/// 单个配置文件的读取产物。
+class _ConfigRead {
+  const _ConfigRead({this.settings, this.damaged = false, this.error});
+
+  final AppSettings? settings;
+
+  /// 文件存在但不可读 / 不可解析。
+  final bool damaged;
+
+  final String? error;
 }

@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/settings_store.dart';
 
 void main() {
@@ -19,19 +21,24 @@ void main() {
     }
   });
 
-  test('没有配置文件时返回默认值', () async {
-    final AppSettings settings = await store.load();
-    expect(settings.libraries, isEmpty);
-    expect(settings.mpvPath, '');
-    expect(settings.sortMode, SortMode.titleAsc);
-    expect(settings.recent, isEmpty);
+  test('没有配置文件时返回默认值，且不给任何告警', () async {
+    final SettingsLoadResult result = await store.load();
+    expect(result.settings.libraries, isEmpty);
+    expect(result.settings.mpvPath, '');
+    expect(result.settings.sortMode, SortMode.titleAsc);
+    expect(result.settings.recent, isEmpty);
+    expect(result.hasNotice, isFalse);
   });
 
   test('配置能完整往返', () async {
     final AppSettings saved = AppSettings(
       libraries: const <LibraryConfig>[
         LibraryConfig(path: r'D:\资源\[03] 兴趣\动画'),
-        LibraryConfig(path: r'D:\资源\[03] 兴趣\影视', customName: '影视', enabled: false),
+        LibraryConfig(
+          path: r'D:\资源\[03] 兴趣\影视',
+          customName: '影视',
+          enabled: false,
+        ),
       ],
       mpvPath: r'C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
       sortMode: SortMode.yearDesc,
@@ -45,10 +52,14 @@ void main() {
           playedAt: DateTime.fromMillisecondsSinceEpoch(1700000000000),
         ),
       ],
+      tagKnowledge: const TagKnowledge(
+        groups: <String>['Mabors-Raws'],
+        studios: <String>['8bit'],
+      ),
     );
     await store.save(saved);
 
-    final AppSettings loaded = await store.load();
+    final AppSettings loaded = (await store.load()).settings;
     expect(loaded.libraries.length, 2);
     expect(loaded.libraries.first.path, r'D:\资源\[03] 兴趣\动画');
     expect(loaded.libraries[1].customName, '影视');
@@ -58,12 +69,101 @@ void main() {
     expect(loaded.hasCompletedFirstRun, isTrue);
     expect(loaded.recent.single.title, '片名');
     expect(loaded.recent.single.playedAt.millisecondsSinceEpoch, 1700000000000);
+    expect(loaded.tagKnowledge.groups, <String>['Mabors-Raws']);
+    expect(loaded.tagKnowledge.studios, <String>['8bit']);
   });
 
-  test('配置损坏时按默认值启动而不是抛异常', () async {
+  test('配置里没有 tagKnowledge 键 (旧版配置) 时名单用内置默认', () async {
+    final Map<String, dynamic> legacy = <String, dynamic>{
+      'version': 1,
+      'libraries': <Object?>[],
+      'mpvPath': '',
+      'recent': <Object?>[],
+      'sortMode': 'titleAsc',
+      'hasCompletedFirstRun': true,
+    };
+    await store.resolveFile().writeAsString(jsonEncode(legacy));
+
+    final AppSettings loaded = (await store.load()).settings;
+    expect(loaded.hasCompletedFirstRun, isTrue);
+    expect(loaded.tagKnowledge.groups, TagKnowledge.defaultGroups);
+    expect(loaded.tagKnowledge.studios, TagKnowledge.defaultStudios);
+  });
+
+  test('配置损坏时按默认值启动，并把损坏暴露给调用方而不是静默吞掉', () async {
     await store.resolveFile().writeAsString('{ 这不是 JSON');
-    final AppSettings settings = await store.load();
-    expect(settings.libraries, isEmpty);
+    final SettingsLoadResult result = await store.load();
+    expect(result.settings.libraries, isEmpty);
+    expect(result.fellBackToDefaults, isTrue);
+    expect(result.hasNotice, isTrue);
+  });
+
+  test('保存是原子的：不留临时文件，旧配置自动备份', () async {
+    final AppSettings first = const AppSettings().copyWith(
+      mpvPath: r'C:\a\mpv.exe',
+    );
+    final AppSettings second = const AppSettings().copyWith(
+      mpvPath: r'C:\b\mpv.exe',
+    );
+
+    await store.save(first);
+    await store.save(second);
+
+    final Directory configDir = store.resolveDirectory();
+    expect(
+      configDir.listSync().map((FileSystemEntity e) => e.path.endsWith('.tmp')),
+      everyElement(isFalse),
+    );
+    expect(store.resolveBackupFile().existsSync(), isTrue);
+
+    final Map<String, dynamic> mainJson = jsonDecode(
+      store.resolveFile().readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final Map<String, dynamic> backupJson = jsonDecode(
+      store.resolveBackupFile().readAsStringSync(),
+    ) as Map<String, dynamic>;
+    expect(mainJson['mpvPath'], r'C:\b\mpv.exe');
+    expect(backupJson['mpvPath'], r'C:\a\mpv.exe');
+  });
+
+  test('主文件损坏但备份完好时，从备份恢复并明确告知', () async {
+    // 备份是「上一版」语义：先存两版，破坏的才是有备份的主文件。
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\old\mpv.exe'));
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\keep\mpv.exe'));
+    await store.resolveFile().writeAsString('{ 半个 JSO');
+
+    final SettingsLoadResult result = await store.load();
+    expect(result.recoveredFromBackup, isTrue);
+    // 备份是上一版，恢复出来的是改名前的内容。
+    expect(result.settings.mpvPath, r'C:\old\mpv.exe');
+    expect(result.hasNotice, isTrue);
+  });
+
+  test('主文件缺失但备份完好时 (写盘中断)，从备份恢复', () async {
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\old\mpv.exe'));
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\keep\mpv.exe'));
+    store.resolveFile().deleteSync();
+
+    final SettingsLoadResult result = await store.load();
+    expect(result.recoveredFromBackup, isTrue);
+    expect(result.settings.mpvPath, r'C:\old\mpv.exe');
+  });
+
+  test('主文件与备份都损坏时按默认值启动并明确告知', () async {
+    await store.resolveFile().writeAsString('garbage');
+    await store.resolveBackupFile().writeAsString('also garbage');
+
+    final SettingsLoadResult result = await store.load();
+    expect(result.settings.libraries, isEmpty);
+    expect(result.fellBackToDefaults, isTrue);
+    expect(result.hasNotice, isTrue);
+  });
+
+  test('空配置文件视为没有配置而不是损坏', () async {
+    await store.resolveFile().writeAsString('');
+    final SettingsLoadResult result = await store.load();
+    expect(result.hasNotice, isFalse);
+    expect(result.settings.libraries, isEmpty);
   });
 
   test('播放记录去重并把最新一条放在最前，且不无上限增长', () {
@@ -93,7 +193,11 @@ void main() {
       ),
     );
     expect(
-      settings.recent.where((RecentPlay r) => r.episodePath == 'p${AppSettings.maxRecent + 4}').length,
+      settings.recent
+          .where(
+            (RecentPlay r) => r.episodePath == 'p${AppSettings.maxRecent + 4}',
+          )
+          .length,
       1,
     );
     expect(settings.recent.first.playedAt.millisecondsSinceEpoch, 999);
@@ -103,8 +207,27 @@ void main() {
     expect(const LibraryConfig(path: r'D:\资源\[03] 兴趣\动画').displayName, '动画');
     expect(const LibraryConfig(path: r'D:\资源\动画\').displayName, '动画');
     expect(
-      const LibraryConfig(path: r'D:\资源\[03] 兴趣\动画', customName: '番剧').displayName,
+      const LibraryConfig(
+        path: r'D:\资源\[03] 兴趣\动画',
+        customName: '番剧',
+      ).displayName,
       '番剧',
     );
+  });
+
+  test('TagKnowledge 清理空串与重复项，命中比较不分大小写', () {
+    final TagKnowledge knowledge = TagKnowledge.sanitized(
+      groups: <String>['  VCB-Studio ', '', 'vcb-studio', 'Mabors-Raws'],
+      studios: <String>[],
+    );
+    expect(knowledge.groups, <String>['VCB-Studio', 'Mabors-Raws']);
+    expect(knowledge.studios, isEmpty);
+    expect(knowledge.normalizedGroups, contains('vcb-studio'));
+    expect(knowledge.isDefault, isFalse);
+  });
+
+  test('TagKnowledge 默认名单是修正过拼写的真实组名', () {
+    // 旧实现把 Nekomoe 误写成 nekome，等于永远匹配不上。
+    expect(const TagKnowledge().normalizedGroups, contains('nekomoe kissaten'));
   });
 }

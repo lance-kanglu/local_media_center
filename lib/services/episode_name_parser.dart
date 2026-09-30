@@ -1,4 +1,5 @@
 import '../models/media_episode.dart';
+import '../utils/text_collator.dart';
 
 /// 从视频文件名推断集数与附加标记，不做任何刮削。
 ///
@@ -12,9 +13,29 @@ class EpisodeNameParser {
 
   /// 认定的视频扩展名 (小写，不含点)。
   static const Set<String> videoExtensions = <String>{
-    'mkv', 'mp4', 'm4v', 'avi', 'rmvb', 'rm', 'wmv', 'mov', 'flv',
-    'ts', 'm2ts', 'mts', 'webm', 'mpg', 'mpeg', 'vob', 'ogv', 'ogm',
-    '3gp', 'asf', 'divx', 'f4v', 'iso',
+    'mkv',
+    'mp4',
+    'm4v',
+    'avi',
+    'rmvb',
+    'rm',
+    'wmv',
+    'mov',
+    'flv',
+    'ts',
+    'm2ts',
+    'mts',
+    'webm',
+    'mpg',
+    'mpeg',
+    'vob',
+    'ogv',
+    'ogm',
+    '3gp',
+    'asf',
+    'divx',
+    'f4v',
+    'iso',
   };
 
   static final RegExp _bracketRe = RegExp(r'\[([^\]]*)\]');
@@ -69,9 +90,11 @@ class EpisodeNameParser {
 
     // 2. 没有方括号集数时，退回常见的 ` - 01`、`第01话`、结尾裸数字等写法。
     if (number == null) {
-      final Match? dashed = RegExp(r'[-–—]\s*(\d{1,4})(?:\s|$)').firstMatch(stem);
+      final Match? dashed = RegExp(r'[-–—]\s*(\d{1,4})(?:\s|$)')
+          .firstMatch(stem);
       final Match? japanese = RegExp(r'第\s*(\d{1,4})\s*[话話集]').firstMatch(stem);
-      final Match? trailing = RegExp(r'(?:^|[\s_.])(\d{1,4})$').firstMatch(stem);
+      final Match? trailing = RegExp(r'(?:^|[\s_.])(\d{1,4})$')
+          .firstMatch(stem);
       final Match? hit = japanese ?? dashed ?? trailing;
       if (hit != null) {
         number = hit.group(1)!.padLeft(2, '0');
@@ -98,7 +121,7 @@ class EpisodeNameParser {
       if (cmp != 0) {
         return cmp;
       }
-      return a.fileName.compareTo(b.fileName);
+      return TextCollator.compare(a.fileName, b.fileName);
     }
     if (na != null) {
       return -1;
@@ -106,6 +129,6 @@ class EpisodeNameParser {
     if (nb != null) {
       return 1;
     }
-    return a.fileName.compareTo(b.fileName);
+    return TextCollator.compare(a.fileName, b.fileName);
   }
 }

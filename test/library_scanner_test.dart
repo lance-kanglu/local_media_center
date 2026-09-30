@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/media_meta.dart';
+import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/library_scanner.dart';
 
 /// 按真实媒体库的目录形态搭一棵临时目录树，验证扫描规则。
@@ -68,10 +70,7 @@ void main() {
 
     final List<MediaEntry> entries = report.libraries.single.entries;
     expect(entries.length, 2);
-    expect(
-      entries.every((MediaEntry e) => e.meta.title == 'SSSS.古立特'),
-      isTrue,
-    );
+    expect(entries.every((MediaEntry e) => e.meta.title == 'SSSS.古立特'), isTrue);
     expect(
       entries.any((MediaEntry e) => e.folderName.contains('败犬女主')),
       isFalse,
@@ -119,10 +118,10 @@ void main() {
     final MediaEntry multi = report.libraries.single.entries.firstWhere(
       (MediaEntry e) => e.episodeCount == 2,
     );
-    expect(
-      multi.episodes.map((dynamic e) => e.number).toList(),
-      <String>['01', '02'],
-    );
+    expect(multi.episodes.map((dynamic e) => e.number).toList(), <String>[
+      '01',
+      '02',
+    ]);
     expect(multi.episodes.every((dynamic e) => e.sizeBytes > 0), isTrue);
   });
 
@@ -158,5 +157,18 @@ void main() {
       LibraryConfig(path: root.path, enabled: false),
     ]);
     expect(report.totalEntries, 0);
+  });
+
+  test('设置里的标签名单会传进扫描 (isolate) 并影响归类', () async {
+    // 名单清空后，VCB-Studio 不再按名单命中为压制组（退回关键词规则被
+    // 认成制作公司）；XKsub 仍被 sub 特征词兜住，这正是关键词规则的设计意图。
+    final ScanReport report = await LibraryScanner.scan(<LibraryConfig>[
+      LibraryConfig(path: '${root.path}${Platform.pathSeparator}动画'),
+    ], knowledge: const TagKnowledge(groups: <String>[], studios: <String>[]));
+
+    for (final MediaEntry entry in report.libraries.single.entries) {
+      expect(entry.meta.textsOf(TagKind.group).contains('VCB-Studio'), isFalse);
+      expect(entry.meta.textsOf(TagKind.group).contains('XKsub'), isTrue);
+    }
   });
 }

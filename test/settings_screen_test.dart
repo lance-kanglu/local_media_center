@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/settings_store.dart';
@@ -39,9 +40,13 @@ void main() {
   }) async {
     final AppState state = AppState(
       store: InMemorySettingsStore(
-        AppSettings(libraries: libraries, hasCompletedFirstRun: libraries.isNotEmpty),
+        AppSettings(
+          libraries: libraries,
+          hasCompletedFirstRun: libraries.isNotEmpty,
+        ),
       ),
       detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
@@ -58,23 +63,30 @@ void main() {
   }) async {
     useLogicalViewSize(tester, size);
     await tester.pumpWidget(
-      AppScope(state: state, child: MaterialApp(theme: AppTheme.dark(), home: screen)),
+      AppScope(
+        state: state,
+        child: MaterialApp(theme: AppTheme.dark(), home: screen),
+      ),
     );
     await tester.pumpAndSettle();
   }
 
-  testWidgets('设置页正常渲染媒体库、播放器与扫描规则三段', (WidgetTester tester) async {
-    final Directory library = Directory('${sandbox.path}${Platform.pathSeparator}动画')
-      ..createSync();
+  testWidgets('设置页正常渲染媒体库、播放器、标签知识与扫描规则四段', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync();
     final AppState state = await makeState(
       tester,
-      libraries: <LibraryConfig>[LibraryConfig(path: library.path, customName: '番剧库')],
+      libraries: <LibraryConfig>[
+        LibraryConfig(path: library.path, customName: '番剧库'),
+      ],
     );
 
     await pumpAt(tester, state, const SettingsScreen());
 
     expect(find.text('媒体库'), findsOneWidget);
     expect(find.text('播放器 (mpv)'), findsOneWidget);
+    expect(find.text('标签知识'), findsOneWidget);
     expect(find.text('扫描规则'), findsOneWidget);
     expect(find.text('番剧库'), findsOneWidget);
     // 未找到 mpv 时给出明确提示。
@@ -84,14 +96,20 @@ void main() {
   });
 
   testWidgets('设置页在窄窗口下也不溢出', (WidgetTester tester) async {
-    final Directory library = Directory('${sandbox.path}${Platform.pathSeparator}动画')
-      ..createSync();
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync();
     final AppState state = await makeState(
       tester,
       libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
     );
 
-    await pumpAt(tester, state, const SettingsScreen(), size: const Size(960, 600));
+    await pumpAt(
+      tester,
+      state,
+      const SettingsScreen(),
+      size: const Size(960, 600),
+    );
     expect(find.text('扫描规则'), findsOneWidget);
   });
 
@@ -102,10 +120,13 @@ void main() {
   });
 
   testWidgets('没有 mpv 时能在设置页手动指定路径并落盘', (WidgetTester tester) async {
-    final InMemorySettingsStore store = InMemorySettingsStore(const AppSettings());
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(),
+    );
     final AppState state = AppState(
       store: store,
       detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
@@ -113,12 +134,87 @@ void main() {
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
 
-    await tester.enterText(find.byType(TextField), r'C:\tools\mpv.exe');
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('mpv-path-input')),
+      r'C:\tools\mpv.exe',
+    );
     await tester.tap(find.text('应用'));
     await tester.pumpAndSettle();
 
     expect(state.settings.mpvPath, r'C:\tools\mpv.exe');
     expect(store.settings.mpvPath, r'C:\tools\mpv.exe');
     expect(store.saveCount, greaterThan(0));
+  });
+
+  testWidgets('标签知识名单可以添加、删除并落盘', (WidgetTester tester) async {
+    // 名单给短一点，保证词条与输入行都落在视口内。
+    const TagKnowledge shortKnowledge = TagKnowledge(
+      groups: <String>['Default-G'],
+      studios: <String>['Default-S'],
+    );
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(tagKnowledge: shortKnowledge),
+    );
+    final AppState state = AppState(
+      store: store,
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 添加一个压制组，立即落盘。
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('tag-group-input')),
+      'Mabors-Raws',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('tag-group-add')));
+    await tester.pumpAndSettle();
+
+    expect(state.settings.tagKnowledge.groups, contains('Mabors-Raws'));
+    expect(store.settings.tagKnowledge.groups, contains('Mabors-Raws'));
+    expect(store.saveCount, greaterThan(0));
+
+    // 重复添加给出提示而不是写进名单。
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('tag-group-input')),
+      'mabors-raws',
+    );
+    await tester.tap(find.byKey(const ValueKey<String>('tag-group-add')));
+    await tester.pumpAndSettle();
+    expect(
+      state.settings.tagKnowledge.groups.where(
+        (String g) => g == 'mabors-raws',
+      ),
+      isEmpty,
+    );
+
+    // 删除词条同样立即生效。
+    final Finder chip = find.ancestor(
+      of: find.text('Mabors-Raws'),
+      matching: find.byType(InputChip),
+    );
+    await tester.tap(
+      find.descendant(of: chip, matching: find.byIcon(Icons.close_rounded)),
+    );
+    await tester.pumpAndSettle();
+
+    expect(state.settings.tagKnowledge.groups, isNot(contains('Mabors-Raws')));
+    expect(store.settings.tagKnowledge.groups, isNot(contains('Mabors-Raws')));
+    expect(state.settings.tagKnowledge.isDefault, isFalse);
+
+    // 「恢复默认名单」回到内置名单。
+    await tester.tap(find.text('恢复默认名单'));
+    await tester.pumpAndSettle();
+
+    expect(state.settings.tagKnowledge.isDefault, isTrue);
+    expect(store.settings.tagKnowledge.groups, TagKnowledge.defaultGroups);
+
+    // 重复添加时弹出的 SnackBar 留有自动消失计时器，测试结束前排干它。
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
   });
 }

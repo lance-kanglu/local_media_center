@@ -45,7 +45,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2.4),
               ),
               SizedBox(height: 18),
-              Text('正在加载配置. . .', style: TextStyle(color: AppTheme.textSecondary)),
+              Text(
+                '正在加载配置. . .',
+                style: TextStyle(color: AppTheme.textSecondary),
+              ),
             ],
           ),
         ),
@@ -66,6 +69,12 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icons.error_outline_rounded,
               color: const Color(0xFFE06C75),
               message: state.scanError!,
+            ),
+          if (state.configNotice != null)
+            _NoticeBar(
+              icon: Icons.warning_amber_rounded,
+              color: AppTheme.accent,
+              message: state.configNotice!,
             ),
           Expanded(
             child: hasLibraries ? const _PosterWall() : const _WelcomePane(),
@@ -89,7 +98,9 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => DetailScreen(seriesId: seriesId)),
+        MaterialPageRoute<void>(
+          builder: (_) => DetailScreen(seriesId: seriesId),
+        ),
       );
     });
   }
@@ -124,14 +135,24 @@ class _TopBarState extends State<_TopBar> {
       ),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.movie_filter_rounded, color: AppTheme.accent, size: 22),
+          const Icon(
+            Icons.movie_filter_rounded,
+            color: AppTheme.accent,
+            size: 22,
+          ),
           const SizedBox(width: 10),
           const Text(
             '本地媒体中心',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 0.3),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.3,
+            ),
           ),
           const SizedBox(width: 14),
-          Expanded(child: _StatsText(state: state, elapsed: elapsed)),
+          Expanded(
+            child: _StatsText(state: state, elapsed: elapsed),
+          ),
           const SizedBox(width: 16),
           _SearchField(controller: _controller, state: state),
           const SizedBox(width: 10),
@@ -139,7 +160,9 @@ class _TopBarState extends State<_TopBar> {
           const SizedBox(width: 6),
           IconButton(
             tooltip: state.scanning ? '正在扫描' : '重新扫描媒体库',
-            onPressed: state.scanning || !state.hasLibraries ? null : state.rescan,
+            onPressed: state.scanning || !state.hasLibraries
+                ? null
+                : state.rescan,
             icon: const Icon(Icons.refresh_rounded),
           ),
           IconButton(
@@ -202,7 +225,10 @@ class _SearchField extends StatelessWidget {
         style: const TextStyle(fontSize: 13),
         decoration: InputDecoration(
           hintText: '搜索标题 / 标签 / 文件名',
-          contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 10,
+            vertical: 8,
+          ),
           prefixIcon: const Icon(Icons.search_rounded, size: 17),
           prefixIconConstraints: const BoxConstraints(minWidth: 32),
           suffixIcon: state.query.isEmpty
@@ -245,7 +271,9 @@ class _SortButton extends StatelessWidget {
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_unchecked_rounded,
                   size: 15,
-                  color: state.sortMode == mode ? AppTheme.accent : AppTheme.textSecondary,
+                  color: state.sortMode == mode
+                      ? AppTheme.accent
+                      : AppTheme.textSecondary,
                 ),
                 const SizedBox(width: 10),
                 Text(mode.label, style: const TextStyle(fontSize: 13)),
@@ -307,7 +335,9 @@ class _LibraryBar extends StatelessWidget {
                       selected: state.activeLibraryPath == library.path,
                       dimmed: !library.enabled,
                       onTap: () => state.setActiveLibrary(
-                        state.activeLibraryPath == library.path ? null : library.path,
+                        state.activeLibraryPath == library.path
+                            ? null
+                            : library.path,
                       ),
                     ),
                 ],
@@ -353,7 +383,9 @@ class _LibraryChipState extends State<_LibraryChip> {
     final bool active = widget.selected;
     final Color border = active
         ? AppTheme.accent
-        : (_hovered ? AppTheme.accent.withValues(alpha: 0.45) : AppTheme.divider);
+        : (_hovered
+              ? AppTheme.accent.withValues(alpha: 0.45)
+              : AppTheme.divider);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: MouseRegion(
@@ -386,7 +418,10 @@ class _LibraryChipState extends State<_LibraryChip> {
                   const SizedBox(width: 8),
                   Text(
                     '${widget.count}',
-                    style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -419,11 +454,17 @@ class _ScanBar extends StatelessWidget {
           const SizedBox(width: 12),
           Text(
             state.scanStatus ?? '正在扫描. . .',
-            style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: AppTheme.textSecondary,
+            ),
           ),
           const SizedBox(width: 16),
           const Expanded(
-            child: LinearProgressIndicator(minHeight: 2, backgroundColor: AppTheme.surfaceHigh),
+            child: LinearProgressIndicator(
+              minHeight: 2,
+              backgroundColor: AppTheme.surfaceHigh,
+            ),
           ),
         ],
       ),
@@ -432,7 +473,11 @@ class _ScanBar extends StatelessWidget {
 }
 
 class _NoticeBar extends StatelessWidget {
-  const _NoticeBar({required this.icon, required this.color, required this.message});
+  const _NoticeBar({
+    required this.icon,
+    required this.color,
+    required this.message,
+  });
 
   final IconData icon;
   final Color color;
@@ -500,11 +545,14 @@ class _PosterWall extends StatelessWidget {
         return CustomScrollView(
           slivers: <Widget>[
             if (recent.isNotEmpty)
-              SliverToBoxAdapter(
-                child: _ContinueWatching(entries: recent),
-              ),
+              SliverToBoxAdapter(child: _ContinueWatching(entries: recent)),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(kPagePadding, 16, kPagePadding, 8),
+              padding: const EdgeInsets.fromLTRB(
+                kPagePadding,
+                16,
+                kPagePadding,
+                8,
+              ),
               sliver: SliverGrid(
                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                   crossAxisCount: columns,
@@ -519,7 +567,8 @@ class _PosterWall extends StatelessWidget {
                     cacheWidth: cacheWidth,
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => DetailScreen(seriesId: series[index].id),
+                        builder: (_) =>
+                            DetailScreen(seriesId: series[index].id),
                       ),
                     ),
                     onPlay: () => _playPreferred(context, state, series[index]),
@@ -575,11 +624,9 @@ Future<void> _playPreferred(
     return;
   }
 
-  final MpvLaunchResult result = await state.play(
-    series,
-    <MediaEpisode>[target],
-    episodeLabel: target.label,
-  );
+  final MpvLaunchResult result = await state.play(series, <MediaEpisode>[
+    target,
+  ], episodeLabel: target.label);
   if (!result.ok && result.message != null) {
     messenger.showSnackBar(SnackBar(content: Text(result.message!)));
   }
@@ -601,7 +648,11 @@ class _ContinueWatching extends StatelessWidget {
         children: <Widget>[
           Row(
             children: <Widget>[
-              const Icon(Icons.history_rounded, size: 15, color: AppTheme.textSecondary),
+              const Icon(
+                Icons.history_rounded,
+                size: 15,
+                color: AppTheme.textSecondary,
+              ),
               const SizedBox(width: 8),
               const Text(
                 '继续观看',
@@ -673,7 +724,9 @@ class _RecentCardState extends State<_RecentCard> {
           width: 208,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: _hovered && enabled ? AppTheme.surfaceHigh : AppTheme.surface,
+            color: _hovered && enabled
+                ? AppTheme.surfaceHigh
+                : AppTheme.surface,
             borderRadius: BorderRadius.circular(9),
             border: Border.all(
               color: _hovered && enabled
@@ -776,7 +829,10 @@ class _WelcomePane extends StatelessWidget {
                     const Expanded(
                       child: Text(
                         '添加你的第一个媒体库',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ],
@@ -816,7 +872,9 @@ class _WelcomePane extends StatelessWidget {
                     const SizedBox(width: 12),
                     OutlinedButton.icon(
                       onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => const SettingsScreen()),
+                        MaterialPageRoute<void>(
+                          builder: (_) => const SettingsScreen(),
+                        ),
                       ),
                       icon: const Icon(Icons.settings_outlined, size: 17),
                       label: const Text('打开设置'),
@@ -831,7 +889,9 @@ class _WelcomePane extends StatelessWidget {
                           ? Icons.check_circle_rounded
                           : Icons.warning_amber_rounded,
                       size: 15,
-                      color: mpvReady ? const Color(0xFF6FCF97) : AppTheme.accent,
+                      color: mpvReady
+                          ? const Color(0xFF6FCF97)
+                          : AppTheme.accent,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
@@ -839,7 +899,10 @@ class _WelcomePane extends StatelessWidget {
                         mpvReady
                             ? '已找到 mpv：${state.mpvExecutable}'
                             : '未找到 mpv，播放前请在设置里指定 mpv.exe 的路径',
-                        style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textSecondary,
+                        ),
                       ),
                     ),
                   ],
@@ -900,7 +963,9 @@ class _NoResultPane extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(
-            searching ? Icons.search_off_rounded : Icons.image_not_supported_outlined,
+            searching
+                ? Icons.search_off_rounded
+                : Icons.image_not_supported_outlined,
             size: 40,
             color: AppTheme.textSecondary,
           ),
@@ -915,7 +980,11 @@ class _NoResultPane extends StatelessWidget {
             child: Text(
               '请确认媒体库目录下的子文件夹里直接含有 Thumbs 文件夹，且 Thumbs 下有 Cover 图片。',
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12, height: 1.6, color: AppTheme.textSecondary),
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.6,
+                color: AppTheme.textSecondary,
+              ),
             ),
           ),
         ],

@@ -1,4 +1,5 @@
 import '../models/media_meta.dart';
+import '../models/tag_knowledge.dart';
 
 /// 目录名里的一段内容：方括号标签或普通文本。
 sealed class _Token {
@@ -22,7 +23,15 @@ class _Plain extends _Token {
 /// - `[2022.10] 假面骑士黑日 [MagicStar][WebRip 1080p AVC-8bit EAC3][zh-Hans]`
 /// - `[存目] 败犬女主太多了！` (无首播日期，也不会有 Thumbs 文件夹)
 class FolderNameParser {
-  const FolderNameParser();
+  /// [groups] / [studios] 是归一化后的已知名单，来自设置里的「标签知识」；
+  /// 留空时用内置默认名单。
+  FolderNameParser({Set<String>? groups, Set<String>? studios})
+    : groups = groups ?? TagKnowledge().normalizedGroups,
+      studios = studios ?? TagKnowledge().normalizedStudios;
+
+  final Set<String> groups;
+
+  final Set<String> studios;
 
   /// 形如 `1995` / `1995.10` / `1995-10-04` / `1995.10.04` 的前导日期。
   static final RegExp _premiereRe = RegExp(
@@ -50,81 +59,6 @@ class FolderNameParser {
   /// 日文假名：出现假名基本可以认定是动画制作公司名。
   static final RegExp _kanaRe = RegExp(r'[\u3040-\u309f\u30a0-\u30ff]');
 
-  /// 已知的压制 / 字幕组名，先于通用规则判定，避免 `VCB-Studio` 被当成制作公司。
-  static const Set<String> _knownGroups = <String>{
-    'vcb-studio',
-    'snow-raws',
-    'nc-raws',
-    'saio-raws',
-    'uha-wings',
-    'sakurato',
-    'magicstar',
-    'lolihouse',
-    'nekome kissaten',
-    'moozzi2',
-    'beatrice-raws',
-    'littlebakas',
-    'airota',
-    'kitauji',
-    'jsum',
-    'seed-raws',
-    'ohys-raws',
-    'judas',
-    'anime4k',
-    'skymoon-raws',
-    'philosophy-raws',
-    'sergey-raws',
-    'kosi-raws',
-  };
-
-  /// 已知的动画制作公司名，命中即归入「制作」。
-  static const Set<String> _knownStudios = <String>{
-    'trigger',
-    'gainax',
-    'mappa',
-    'madhouse',
-    'j.c.staff',
-    'jcstaff',
-    'a-1 pictures',
-    'a1 pictures',
-    'wit studio',
-    'cloverworks',
-    'bones',
-    'ufotable',
-    'kyoto animation',
-    'studio ghibli',
-    'sunrise',
-    'production i.g',
-    'shaft',
-    'p.a. works',
-    'paworks',
-    'doga kobo',
-    'silver link',
-    'white fox',
-    'kinema citrus',
-    'lerche',
-    'brain\'s base',
-    'brains base',
-    'zexcs',
-    'feel.',
-    '8bit',
-    'diomedéa',
-    'g.cmay',
-    'go hands',
-    'bandai namco pictures',
-    'toei animation',
-    'tatsunoko',
-    'pierrot',
-    'satelight',
-    'xebec',
-    'gonzo',
-    'manglobe',
-    'artland',
-    'asread',
-    'nomad',
-    'hal film maker',
-  };
-
   /// 通用压制 / 字幕组特征词。
   /// `sub` 不要求词边界，否则 `XKsub`、`KissSub` 这种连写形式会漏判。
   static final RegExp _groupHintRe = RegExp(
@@ -149,7 +83,9 @@ class FolderNameParser {
 
     // 1. 前导方括号若是日期，取走作为首播时间。
     if (tokens.isNotEmpty && tokens.first is _Bracket) {
-      final Match? match = _premiereRe.firstMatch((tokens.first as _Bracket).text);
+      final Match? match = _premiereRe.firstMatch(
+        (tokens.first as _Bracket).text,
+      );
       if (match != null) {
         year = int.tryParse(match.group(1)!);
         month = match.group(2) == null ? null : int.tryParse(match.group(2)!);
@@ -231,7 +167,8 @@ class FolderNameParser {
       } else {
         final int next = name.indexOf('[', cursor);
         final String text =
-            (next < 0 ? name.substring(cursor) : name.substring(cursor, next)).trim();
+            (next < 0 ? name.substring(cursor) : name.substring(cursor, next))
+                .trim();
         if (text.isNotEmpty) {
           tokens.add(_Plain(text));
         }
@@ -248,11 +185,11 @@ class FolderNameParser {
     if (_specRe.hasMatch(text)) {
       return TagKind.spec;
     }
-    final String lower = text.toLowerCase().trim();
-    if (_knownGroups.contains(lower)) {
+    final String lower = TagKnowledge.normalize(text);
+    if (groups.contains(lower)) {
       return TagKind.group;
     }
-    if (_knownStudios.contains(lower)) {
+    if (studios.contains(lower)) {
       return TagKind.studio;
     }
     if (_kanaRe.hasMatch(text)) {

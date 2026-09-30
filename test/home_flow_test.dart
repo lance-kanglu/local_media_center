@@ -34,7 +34,9 @@ void main() {
       '[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio][XKsub][BDRip 1080p HEVC-10bit FLAC][zh-Hans]';
 
   void writeFile(String relativePath, List<int> bytes) {
-    final File file = File('${library.path}${Platform.pathSeparator}$relativePath');
+    final File file = File(
+      '${library.path}${Platform.pathSeparator}$relativePath',
+    );
     file.parent.createSync(recursive: true);
     file.writeAsBytesSync(bytes);
   }
@@ -42,14 +44,21 @@ void main() {
   setUp(() {
     disableRealImageLoading();
     sandbox = Directory.systemTemp.createTempSync('lmc_flow_');
-    library = Directory('${sandbox.path}${Platform.pathSeparator}动画')..createSync();
+    library = Directory('${sandbox.path}${Platform.pathSeparator}动画')
+      ..createSync();
     playLog = <MpvPlayRequest>[];
 
     final List<int> cover = base64Decode(_coverPngBase64);
-    writeFile('$avc${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png', cover);
+    writeFile(
+      '$avc${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png',
+      cover,
+    );
     writeFile('$avc${Platform.pathSeparator}SSSS.古立特 [01].mp4', <int>[0]);
     writeFile('$avc${Platform.pathSeparator}SSSS.古立特 [02].mp4', <int>[0]);
-    writeFile('$hevc${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png', cover);
+    writeFile(
+      '$hevc${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png',
+      cover,
+    );
     writeFile('$hevc${Platform.pathSeparator}SSSS.古立特 [01].mkv', <int>[0]);
     writeFile(
       '$hevc${Platform.pathSeparator}Subs${Platform.pathSeparator}'
@@ -77,10 +86,14 @@ void main() {
     final AppState state = AppState(
       store: store,
       detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
+      consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       playHandler: (MpvPlayRequest request) async {
         playLog.add(request);
-        return MpvLaunchResult.success(request.executable, request.episodes.length);
+        return MpvLaunchResult.success(
+          request.executable,
+          request.episodes.length,
+        );
       },
     );
     // 配置走内存、扫描走同步通道，整个引导过程只有微任务，可以直接 await。
@@ -165,8 +178,7 @@ void main() {
     );
   });
 
-  testWidgets('切换版本后选集列表与播放请求都改用该版本，并带上外挂字幕目录',
-      (WidgetTester tester) async {
+  testWidgets('切换版本后选集列表与播放请求都改用该版本，并带上外挂字幕目录', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);
     await tester.tap(find.byType(PosterCard));
@@ -200,14 +212,45 @@ void main() {
     expect(find.byType(PosterCard), findsOneWidget);
   });
 
+  testWidgets('配置文件损坏的提示出现在海报墙上', (WidgetTester tester) async {
+    final AppSettings liveSettings = AppSettings(
+      libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+      hasCompletedFirstRun: true,
+    );
+    final AppState state = AppState(
+      store: InMemorySettingsStore(
+        liveSettings,
+        loadResult: SettingsLoadResult(
+          settings: liveSettings,
+          recoveredFromBackup: true,
+          detail: '配置文件损坏',
+        ),
+      ),
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpApp(tester, state);
+
+    expect(find.textContaining('已从备份'), findsOneWidget);
+    expect(state.configNotice, isNotNull);
+  });
+
   testWidgets('未找到 mpv 时播放给出明确提示而不是崩溃', (WidgetTester tester) async {
     final AppState state = AppState(
       store: store,
       detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       playHandler: (MpvPlayRequest request) async {
         playLog.add(request);
-        return MpvLaunchResult.success(request.executable, request.episodes.length);
+        return MpvLaunchResult.success(
+          request.executable,
+          request.episodes.length,
+        );
       },
     );
     await state.bootstrap();
