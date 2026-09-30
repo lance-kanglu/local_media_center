@@ -1,0 +1,330 @@
+import 'dart:io';
+import 'dart:isolate';
+
+import '../models/media_entry.dart';
+import '../models/media_episode.dart';
+import '../models/media_library.dart';
+import 'episode_name_parser.dart';
+import 'folder_name_parser.dart';
+
+/// 单个媒体库的原始扫描产物，用于从隔离线程传回主线程。
+class _LibraryScanPayload {
+  const _LibraryScanPayload({
+    required this.entries,
+    required this.scannedDirectories,
+    this.error,
+  });
+
+  final List<MediaEntry> entries;
+  final int scannedDirectories;
+  final String? error;
+}
+
+/// 扫描用户指定的媒体库文件夹，找出全部「海报入口」。
+///
+/// 规则 (与需求一一对应)：
+/// 1. 从媒体库根目录开始递归遍历所有子文件夹；
+/// 2. 某个目录下直接存在 `Thumbs` 文件夹时，该目录就是一个海报入口，不再继续深入；
+/// 3. 海报取 `Thumbs` 下的 `Cover` 图片，找不到时退回其它常见封面名；
+/// 4. 视频文件取自入口目录，并在入口目录下再下探一层 (兼容 `SP/`、`CD1/` 之类排布)；
+/// 5. 元数据全部由目录名与文件名推断，不做刮削。
+class LibraryScanner {
+  const LibraryScanner._();
+
+  /// 递归深度上限，避免软链接环或异常目录树把扫描拖死。
+  static const int maxDepth = 8;
+
+  /// 入口目录内部再下探的层数。
+  static const int episodeSubLevels = 1;
+
+  /// 封面候选名 (不含扩展名，小写)，按优先级排列。
+  static const List<String> coverNames = <String>[
+    'cover', 'folder', 'poster', 'thumb', 'fanart', '封面', '海报',
+  ];
+
+  /// 认可的封面扩展名 (小写，不含点)。
+  static const Set<String> imageExtensions = <String>{
+    'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', 'avif', 'jfif',
+  };
+
+  /// 外挂字幕扩展名 (小写，不含点)。
+  static const Set<String> subtitleExtensions = <String>{
+    'srt', 'ass', 'ssa', 'sub', 'idx', 'vtt', 'sup', 'smi', 'mks',
+  };
+
+  /// 遍历时跳过的目录名 (小写比较)。
+  static const Set<String> skippedDirectoryNames = <String>{
+    'thumbs', r'$recycle.bin', 'system volume information', '@eadir',
+    '#recycle', 'node_modules', 'lost+found',
+  };
+
+  /// 按媒体库逐个扫描，每扫完一个就通过 [onProgress] 回报，便于界面显示进度。
+  /// 停用 ([LibraryConfig.enabled] 为 false) 的媒体库直接跳过。
+  static Future<ScanReport> scan(
+    List<LibraryConfig> libraries, {
+    void Function(int index, LibraryScanResult result)? onProgress,
+  }) async {
+    final Stopwatch stopwatch = Stopwatch()..start();
+    final List<LibraryScanResult> results = <LibraryScanResult>[];
+    final List<LibraryConfig> active = <LibraryConfig>[
+      for (final LibraryConfig library in libraries)
+        if (library.enabled) library,
+    ];
+
+    for (int i = 0; i < active.length; i++) {
+      final LibraryConfig library = active[i];
+      final Map<String, dynamic> payload = library.toJson();
+      final _LibraryScanPayload raw = await Isolate.run(() => _scanOneLibrary(payload));
+      final LibraryScanResult result = LibraryScanResult(
+        library: library,
+        entries: List<MediaEntry>.unmodifiable(raw.entries),
+        error: raw.error,
+        scannedDirectories: raw.scannedDirectories,
+      );
+      results.add(result);
+      onProgress?.call(i, result);
+    }
+
+    stopwatch.stop();
+    return ScanReport(
+      libraries: List<LibraryScanResult>.unmodifiable(results),
+      elapsed: stopwatch.elapsed,
+    );
+  }
+
+  /// 扫描单个媒体库，运行在隔离线程里，只能返回可跨线程传输的纯数据对象。
+  static _LibraryScanPayload _scanOneLibrary(Map<String, dynamic> libraryJson) {
+    final LibraryConfig library = LibraryConfig.fromJson(libraryJson);
+    final Directory root = Directory(library.path);
+
+    if (!root.existsSync()) {
+      return const _LibraryScanPayload(
+        entries: <MediaEntry>[],
+        scannedDirectories: 0,
+        error: '目录不存在或不可访问',
+      );
+    }
+
+    final _ScanContext context = _ScanContext();
+    final List<MediaEntry> entries = <MediaEntry>[];
+    try {
+      context.walk(root, 0, entries);
+    } on FileSystemException catch (error) {
+      return _LibraryScanPayload(
+        entries: entries,
+        scannedDirectories: context.scannedDirectories,
+        error: '扫描中断：${error.message}',
+      );
+    }
+
+    entries.sort(
+      (MediaEntry a, MediaEntry b) => a.folderName.compareTo(b.folderName),
+    );
+    return _LibraryScanPayload(
+      entries: entries,
+      scannedDirectories: context.scannedDirectories,
+    );
+  }
+}
+
+/// 扫描过程中的可变计数，避免在递归里到处传引用。
+class _ScanContext {  int scannedDirectories = 0;
+
+  final FolderNameParser _folderParser = const FolderNameParser();
+  final EpisodeNameParser _episodeParser = const EpisodeNameParser();
+
+  /// 递归遍历目录，命中海报入口即收集并停止深入。
+  void walk(Directory dir, int depth, List<MediaEntry> out) {
+    if (depth > LibraryScanner.maxDepth) {
+      return;
+    }
+    scannedDirectories++;
+
+    final List<FileSystemEntity> children;
+    try {
+      children = dir.listSync(followLinks: false);
+    } on FileSystemException {
+      return;
+    }
+
+    Directory? thumbsDir;
+    final List<Directory> subDirectories = <Directory>[];
+    for (final FileSystemEntity child in children) {
+      if (child is! Directory) {
+        continue;
+      }
+      final String name = baseNameOf(child.path);
+      if (name.toLowerCase() == 'thumbs') {
+        thumbsDir = child;
+      } else if (!_shouldSkipDirectory(name)) {
+        subDirectories.add(child);
+      }
+    }
+
+    if (thumbsDir != null) {
+      final String? cover = _findCover(thumbsDir);
+      final _CollectedMedia media = _collectMedia(dir);
+      if (cover != null || media.episodes.isNotEmpty) {
+        out.add(
+          MediaEntry(
+            dirPath: dir.path,
+            meta: _folderParser.parse(baseNameOf(dir.path)),
+            coverPath: cover,
+            episodes: media.episodes,
+            modifiedAt: _modifiedAt(dir),
+            subtitleDirs: media.subtitleDirs,
+          ),
+        );
+      }
+      return;
+    }
+
+    for (final Directory sub in subDirectories) {
+      walk(sub, depth + 1, out);
+    }
+  }
+
+  /// 收集入口目录下的视频与存放外挂字幕的子目录名。
+  _CollectedMedia _collectMedia(Directory entry) {
+    final List<MediaEpisode> collected = <MediaEpisode>[];
+    final Set<String> subtitleDirs = <String>{};
+
+    void visit(Directory dir, int level) {
+      final List<FileSystemEntity> children;
+      try {
+        children = dir.listSync(followLinks: false);
+      } on FileSystemException {
+        return;
+      }
+
+      for (final FileSystemEntity child in children) {
+        if (child is! File) {
+          continue;
+        }
+        final MediaEpisode? episode = _episodeParser.parse(child.path);
+        if (episode != null) {
+          collected.add(
+            MediaEpisode(
+              path: episode.path,
+              fileName: episode.fileName,
+              displayName: episode.displayName,
+              number: episode.number,
+              numberValue: episode.numberValue,
+              marks: episode.marks,
+              sizeBytes: _sizeOf(child),
+            ),
+          );
+          continue;
+        }
+        if (level > 0 && _isSubtitle(child.path)) {
+          subtitleDirs.add(baseNameOf(dir.path));
+        }
+      }
+
+      if (level >= LibraryScanner.episodeSubLevels) {
+        return;
+      }
+      for (final FileSystemEntity child in children) {
+        if (child is! Directory) {
+          continue;
+        }
+        final String name = baseNameOf(child.path);
+        if (name.toLowerCase() == 'thumbs' || _shouldSkipDirectory(name)) {
+          continue;
+        }
+        visit(child, level + 1);
+      }
+    }
+
+    visit(entry, 0);
+    collected.sort(EpisodeNameParser.compare);
+    final List<String> dirs = subtitleDirs.toList()..sort();
+    return _CollectedMedia(episodes: collected, subtitleDirs: dirs);
+  }
+
+  /// 在 `Thumbs` 目录里找封面：优先 `Cover`，其次其它常见封面名，最后取第一张图片。
+  String? _findCover(Directory thumbs) {
+    final List<FileSystemEntity> children;
+    try {
+      children = thumbs.listSync(followLinks: false);
+    } on FileSystemException {
+      return null;
+    }
+
+    final List<File> images = <File>[];
+    for (final FileSystemEntity child in children) {
+      if (child is File && _isImage(child.path)) {
+        images.add(child);
+      }
+    }
+    if (images.isEmpty) {
+      return null;
+    }
+
+    for (final String preferred in LibraryScanner.coverNames) {
+      for (final File image in images) {
+        if (_stemOf(image.path).toLowerCase() == preferred) {
+          return image.path;
+        }
+      }
+    }
+
+    images.sort((File a, File b) => baseNameOf(a.path).compareTo(baseNameOf(b.path)));
+    return images.first.path;
+  }
+
+  static bool _isImage(String path) {
+    final int dot = path.lastIndexOf('.');
+    if (dot <= 0 || dot == path.length - 1) {
+      return false;
+    }
+    return LibraryScanner.imageExtensions.contains(path.substring(dot + 1).toLowerCase());
+  }
+
+  static bool _isSubtitle(String path) {
+    final int dot = path.lastIndexOf('.');
+    if (dot <= 0 || dot == path.length - 1) {
+      return false;
+    }
+    return LibraryScanner.subtitleExtensions.contains(path.substring(dot + 1).toLowerCase());
+  }
+
+  static String _stemOf(String path) {
+    final String name = baseNameOf(path);
+    final int dot = name.lastIndexOf('.');
+    return dot <= 0 ? name : name.substring(0, dot);
+  }
+
+  static bool _shouldSkipDirectory(String name) {
+    if (name.isEmpty || name.startsWith('.')) {
+      return true;
+    }
+    return LibraryScanner.skippedDirectoryNames.contains(name.toLowerCase());
+  }
+
+  static int _sizeOf(File file) {
+    try {
+      return file.statSync().size;
+    } on FileSystemException {
+      return 0;
+    }
+  }
+
+  static DateTime? _modifiedAt(Directory dir) {
+    try {
+      return dir.statSync().modified;
+    } on FileSystemException {
+      return null;
+    }
+  }
+}
+
+/// 一次入口目录收集的产物：视频列表 + 存有外挂字幕的子目录名。
+class _CollectedMedia {
+  const _CollectedMedia({required this.episodes, required this.subtitleDirs});
+
+  final List<MediaEpisode> episodes;
+
+  /// 相对入口目录的子目录名，例如 `Subs`；空表示字幕与视频同目录 (mpv 默认就能找到)。
+  final List<String> subtitleDirs;
+}

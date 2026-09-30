@@ -1,0 +1,281 @@
+import 'package:flutter/material.dart';
+
+import '../models/media_entry.dart';
+import '../theme/app_theme.dart';
+import 'media_image.dart';
+
+/// 海报墙上的一张海报卡片。
+///
+/// 结构参考主流媒体中心：海报保持 2:3 比例，标题与元信息放在海报下方，
+/// 悬停时海报轻微放大、出现描边与播放按钮。
+class PosterCard extends StatefulWidget {
+  const PosterCard({
+    super.key,
+    required this.series,
+    required this.onTap,
+    this.onPlay,
+    this.cacheWidth = 420,
+  });
+
+  final MediaSeries series;
+
+  final VoidCallback onTap;
+
+  /// 悬停时点击播放按钮的回调，为空时不显示播放按钮。
+  final VoidCallback? onPlay;
+
+  final int cacheWidth;
+
+  @override
+  State<PosterCard> createState() => _PosterCardState();
+}
+
+class _PosterCardState extends State<PosterCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final MediaSeries series = widget.series;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.max,
+          children: <Widget>[
+            Expanded(
+              child: Hero(
+                tag: 'poster-${series.id}',
+                child: AnimatedScale(
+                  scale: _hovered ? 1.035 : 1,
+                  duration: const Duration(milliseconds: 150),
+                  curve: Curves.easeOutCubic,
+                  child: _PosterFrame(
+                    series: series,
+                    hovered: _hovered,
+                    cacheWidth: widget.cacheWidth,
+                    onPlay: widget.onPlay,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            // 文字区固定高度，且元信息行始终贴底，保证整面海报墙的文字基线一致。
+            SizedBox(
+              height: 56,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Text(
+                        series.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 1.3,
+                          fontWeight: FontWeight.w600,
+                          color: _hovered ? AppTheme.textPrimary : const Color(0xFFDDE3EB),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  _MetaLine(series: series),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PosterFrame extends StatelessWidget {
+  const _PosterFrame({
+    required this.series,
+    required this.hovered,
+    required this.cacheWidth,
+    this.onPlay,
+  });
+
+  final MediaSeries series;
+  final bool hovered;
+  final int cacheWidth;
+  final VoidCallback? onPlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: 2 / 3,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: AppTheme.surface,
+          borderRadius: BorderRadius.circular(AppTheme.posterRadius),
+          boxShadow: AppTheme.posterShadow(
+            opacity: hovered ? 0.6 : 0.4,
+            blur: hovered ? 26 : 16,
+          ),
+          border: Border.all(
+            color: hovered
+                ? AppTheme.accent.withValues(alpha: 0.75)
+                : Colors.white.withValues(alpha: 0.06),
+            width: 1,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(AppTheme.posterRadius - 1),
+          child: Stack(
+            fit: StackFit.expand,
+            children: <Widget>[
+              MediaImage(
+                path: series.coverPath,
+                label: series.title,
+                subtitle: series.meta.premiereText,
+                cacheWidth: cacheWidth,
+              ),
+              // 底部渐隐，保证角标在浅色海报上也清晰。
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.center,
+                    end: Alignment.bottomCenter,
+                    colors: <Color>[Color(0x00000000), Color(0xCC000000)],
+                  ),
+                ),
+              ),
+              if (series.year != null)
+                Positioned(top: 8, left: 8, child: _Badge(text: '${series.year}')),
+              Positioned(
+                bottom: 8,
+                right: 8,
+                child: _Badge(text: '${series.episodeCount} 集'),
+              ),
+              if (series.versionCount > 1)
+                Positioned(
+                  bottom: 8,
+                  left: 8,
+                  child: _Badge(
+                    text: '${series.versionCount} 版',
+                    color: AppTheme.accentCool,
+                  ),
+                ),
+              if (hovered && onPlay != null)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.35),
+                    ),
+                    child: Center(
+                      child: _PlayButton(onTap: onPlay!),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PlayButton extends StatefulWidget {
+  const _PlayButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  State<_PlayButton> createState() => _PlayButtonState();
+}
+
+class _PlayButtonState extends State<_PlayButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          width: 54,
+          height: 54,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: _hovered
+                ? AppTheme.accent
+                : AppTheme.accent.withValues(alpha: 0.92),
+            boxShadow: <BoxShadow>[
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.5),
+                blurRadius: 16,
+              ),
+            ],
+          ),
+          child: const Icon(
+            Icons.play_arrow_rounded,
+            size: 34,
+            color: Color(0xFF1A1206),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge({required this.text, this.color});
+
+  final String text;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.62),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: (color ?? Colors.white).withValues(alpha: 0.18)),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontSize: 11,
+          height: 1.1,
+          fontWeight: FontWeight.w600,
+          color: color ?? Colors.white.withValues(alpha: 0.92),
+        ),
+      ),
+    );
+  }
+}
+
+/// 海报下方的元信息行：首播日期 + 规格。
+class _MetaLine extends StatelessWidget {
+  const _MetaLine({required this.series});
+
+  final MediaSeries series;
+
+  @override
+  Widget build(BuildContext context) {
+    final String premiere = series.meta.premiereText ?? '日期未知';
+    final String spec = series.meta.versionLabel;
+    return Text(
+      spec.isEmpty ? premiere : '$premiere · $spec',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, height: 1.2),
+    );
+  }
+}

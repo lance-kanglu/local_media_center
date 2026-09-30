@@ -1,0 +1,3 @@
+# 并行跑多个测试套件时，本机会偶发 "Connection closed before test suite loaded"。
+# 47 个用例串行只需几秒，稳定性优先。
+concurrency: 1

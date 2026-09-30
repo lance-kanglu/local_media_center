@@ -1,0 +1,219 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/screens/detail_screen.dart';
+import 'package:local_media_center/screens/home_screen.dart';
+import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/settings_store.dart';
+import 'package:local_media_center/state/app_scope.dart';
+import 'package:local_media_center/state/app_state.dart';
+import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/poster_card.dart';
+
+/// 1×1 的合法 PNG，作为 Thumbs 里的封面，让 Image.file 走真实解码路径。
+const String _coverPngBase64 =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+/// 走通「海报墙 → 详情页 → 选集播放」这条主链路。
+///
+/// 播放动作被替换成替身，因此测试不会真的拉起 mpv，只断言传给 mpv 的请求。
+void main() {
+  late Directory sandbox;
+  late Directory library;
+  late Directory configDir;
+  late List<MpvPlayRequest> playLog;
+
+  const String avc =
+      '[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio][XKsub][BDRip 1080p AVC-8bit AAC][zh-Hans]';
+  const String hevc =
+      '[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio][XKsub][BDRip 1080p HEVC-10bit FLAC][zh-Hans]';
+
+  void writeFile(String relativePath, List<int> bytes) {
+    final File file = File('${library.path}${Platform.pathSeparator}$relativePath');
+    file.parent.createSync(recursive: true);
+    file.writeAsBytesSync(bytes);
+  }
+
+  setUp(() async {
+    sandbox = Directory.systemTemp.createTempSync('lmc_flow_');
+    library = Directory('${sandbox.path}${Platform.pathSeparator}动画')..createSync();
+    configDir = Directory('${sandbox.path}${Platform.pathSeparator}config')..createSync();
+    playLog = <MpvPlayRequest>[];
+
+    final List<int> cover = base64Decode(_coverPngBase64);
+    writeFile('$avc${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png', cover);
+    writeFile('$avc${Platform.pathSeparator}SSSS.古立特 [01].mp4', <int>[0]);
+    writeFile('$avc${Platform.pathSeparator}SSSS.古立特 [02].mp4', <int>[0]);
+    writeFile('$hevc${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png', cover);
+    writeFile('$hevc${Platform.pathSeparator}SSSS.古立特 [01].mkv', <int>[0]);
+    writeFile(
+      '$hevc${Platform.pathSeparator}Subs${Platform.pathSeparator}'
+      'SSSS.古立特 [01].zh-Hans.srt',
+      <int>[0],
+    );
+
+    await SettingsStore(overrideDirectory: configDir).save(
+      AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+        hasCompletedFirstRun: true,
+      ),
+    );
+  });
+
+  tearDown(() {
+    if (sandbox.existsSync()) {
+      sandbox.deleteSync(recursive: true);
+    }
+  });
+
+  Future<AppState> bootState(WidgetTester tester) async {
+    final AppState state = AppState(
+      store: SettingsStore(overrideDirectory: configDir),
+      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
+      playHandler: (MpvPlayRequest request) async {
+        playLog.add(request);
+        return MpvLaunchResult.success(request.executable, request.episodes.length);
+      },
+    );
+    // 扫描与配置读取都是真实 I/O，必须在真实异步环境里跑完。
+    await tester.runAsync(state.bootstrap);
+    return state;
+  }
+
+  Future<void> pumpApp(WidgetTester tester, AppState state) async {
+    // 默认测试视口只有 800×600，详情页的选集网格会落在视口之外而不会被构建。
+    tester.view.physicalSize = const Size(1600, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      AppScope(
+        state: state,
+        child: MaterialApp(theme: AppTheme.dark(), home: const HomeScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('海报墙把同年同标题的多个入口归并成一张海报', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    expect(state.visibleSeries.length, 1);
+    expect(find.byType(PosterCard), findsOneWidget);
+    expect(find.text('SSSS.古立特'), findsOneWidget);
+    expect(find.text('2 版'), findsOneWidget);
+    // 两个入口归并成一部作品，但统计里仍算两个海报入口。
+    expect(find.textContaining('1 部作品'), findsOneWidget);
+    expect(find.textContaining('2 个海报入口'), findsOneWidget);
+  });
+
+  testWidgets('点击海报进入详情页，能看到两个版本与各自的集数', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(DetailScreen), findsOneWidget);
+    expect(find.text('选集'), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('version-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey<String>('version-1')), findsOneWidget);
+    expect(find.text('第 01 集'), findsOneWidget);
+    expect(find.text('第 02 集'), findsOneWidget);
+  });
+
+  testWidgets('点某一集只把这一集交给 mpv', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('episode-1')));
+    await tester.pump();
+
+    expect(playLog.length, 1);
+    final MpvPlayRequest request = playLog.single;
+    expect(request.episodes.length, 1);
+    expect(request.episodes.single.fileName, 'SSSS.古立特 [02].mp4');
+    expect(request.title, 'SSSS.古立特');
+    expect(request.episodeTitle, '第 02 集');
+    expect(playLog.single.executable, r'C:\fake\mpv.exe');
+  });
+
+  testWidgets('播放全部按集数顺序把整个版本交给 mpv', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('播放全部'));
+    await tester.pump();
+
+    expect(playLog.length, 1);
+    expect(
+      playLog.single.episodes.map((dynamic e) => e.fileName).toList(),
+      <String>['SSSS.古立特 [01].mp4', 'SSSS.古立特 [02].mp4'],
+    );
+  });
+
+  testWidgets('切换版本后选集列表与播放请求都改用该版本，并带上外挂字幕目录',
+      (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('version-1')));
+    await tester.pumpAndSettle();
+
+    // HEVC 版本只有一集，第 02 集应当消失。
+    expect(find.text('第 01 集'), findsOneWidget);
+    expect(find.text('第 02 集'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.pump();
+
+    expect(playLog.single.episodes.single.fileName, 'SSSS.古立特 [01].mkv');
+    expect(playLog.single.subtitleDirs, <String>['Subs']);
+  });
+
+  testWidgets('搜索能过滤海报墙', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    state.setQuery('不存在的关键字');
+    await tester.pumpAndSettle();
+    expect(find.byType(PosterCard), findsNothing);
+    expect(find.textContaining('没有匹配'), findsOneWidget);
+
+    state.setQuery('VCB-Studio');
+    await tester.pumpAndSettle();
+    expect(find.byType(PosterCard), findsOneWidget);
+  });
+
+  testWidgets('未找到 mpv 时播放给出明确提示而不是崩溃', (WidgetTester tester) async {
+    final AppState state = AppState(
+      store: SettingsStore(overrideDirectory: configDir),
+      detectHandler: (String preferred) async => null,
+      playHandler: (MpvPlayRequest request) async {
+        playLog.add(request);
+        return MpvLaunchResult.success(request.executable, request.episodes.length);
+      },
+    );
+    await tester.runAsync(state.bootstrap);
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(playLog, isEmpty, reason: '没有 mpv 时不应调用播放');
+    expect(find.textContaining('未找到 mpv'), findsOneWidget);
+  });
+}

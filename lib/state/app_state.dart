@@ -1,0 +1,561 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../models/media_entry.dart';
+import '../models/media_episode.dart';
+import '../models/media_library.dart';
+import '../models/media_meta.dart';
+import '../services/library_scanner.dart';
+import '../services/mpv_launcher.dart';
+import '../services/settings_store.dart';
+
+/// 全局应用状态：配置、扫描结果、筛选条件与播放调度。
+class AppState extends ChangeNotifier {
+  AppState({
+    SettingsStore? store,
+    MpvPlayHandler? playHandler,
+    MpvDetectHandler? detectHandler,
+  }) : _store = store ?? const SettingsStore(),
+       _playHandler = playHandler ?? MpvLauncher.play,
+       _detectHandler =
+           detectHandler ??
+           ((String preferred) => MpvLauncher.detect(preferred: preferred));
+
+  final SettingsStore _store;
+
+  /// 真正拉起 mpv 的动作，测试里替换成替身以便断言播放请求。
+  final MpvPlayHandler _playHandler;
+
+  /// mpv 探测动作，测试里替换成替身以免执行 where.exe。
+  final MpvDetectHandler _detectHandler;
+
+  AppSettings _settings = const AppSettings();
+  ScanReport? _report;
+  bool _booting = true;
+  bool _scanning = false;
+  String? _scanStatus;
+  String? _scanError;
+  String? _activeLibraryPath;
+  String _query = '';
+  String? _mpvExecutable;
+  bool _mpvConsoleBuild = false;
+
+  List<MediaSeries>? _visibleCache;
+  List<MediaSeries>? _allSeriesCache;
+  Map<String, MediaSeries>? _seriesIndex;
+  String? _pendingOpenSeriesId;
+
+  AppSettings get settings => _settings;
+
+  ScanReport? get report => _report;
+
+  bool get booting => _booting;
+
+  bool get scanning => _scanning;
+
+  /// 扫描进度文本，形如 `正在扫描 动画 (1/2)`。
+  String? get scanStatus => _scanStatus;
+
+  String? get scanError => _scanError;
+
+  String get query => _query;
+
+  SortMode get sortMode => _settings.sortMode;
+
+  /// 当前选中的媒体库路径，null 表示全部媒体库。
+  String? get activeLibraryPath => _activeLibraryPath;
+
+  List<LibraryConfig> get libraries => _settings.libraries;
+
+  /// 探测到的 mpv 路径，null 表示没找到。
+  String? get mpvExecutable => _mpvExecutable;
+
+  /// 探测到的 mpv 是否为控制台子系统程序 (启动时会闪黑窗)。
+  bool get mpvIsConsoleBuild => _mpvConsoleBuild;
+
+  List<RecentPlay> get recentPlays => _settings.recent;
+
+  /// 是否已经配置了媒体库。
+  bool get hasLibraries => _settings.libraries.isNotEmpty;
+
+  /// 已经扫描到的海报入口总数。
+  int get totalEntryCount => _report?.totalEntries ?? 0;
+
+  /// 扫描耗时，未扫描过时为 null。
+  Duration? get lastScanElapsed => _report?.elapsed;
+
+  /// 读取配置、探测 mpv、按需自动扫描。
+  ///
+  /// [openTarget] 来自启动参数：可以是一个海报入口目录的路径，也可以是一段标题关键字，
+  /// 扫描完成后由首页取出并直接打开对应作品。
+  Future<void> bootstrap({String? openTarget}) async {
+    _booting = true;
+    notifyListeners();
+
+    _settings = await _store.load();
+    await _detectMpv();
+    _booting = false;
+    notifyListeners();
+
+    if (_settings.libraries.isNotEmpty) {
+      await rescan();
+    }
+
+    final String target = (openTarget ?? '').trim();
+    if (target.isNotEmpty) {
+      _pendingOpenSeriesId = _resolveOpenTarget(target);
+      if (_pendingOpenSeriesId != null) {
+        notifyListeners();
+      }
+    }
+  }
+
+  /// 首页需要直接打开的作品 id，未消费时非空。
+  String? get pendingOpenSeriesId => _pendingOpenSeriesId;
+
+  /// 取出并清空待打开的作品 id。
+  String? consumePendingOpen() {
+    final String? pending = _pendingOpenSeriesId;
+    _pendingOpenSeriesId = null;
+    return pending;
+  }
+
+  /// 把启动参数解析成系列 id：先按入口目录路径精确匹配，再退化为标题关键字。
+  String? _resolveOpenTarget(String target) {
+    final String needle = target
+        .replaceAll(RegExp(r'[\\/]+$'), '')
+        .toLowerCase();
+
+    for (final MediaSeries series in _allSeries()) {
+      for (final MediaEntry entry in series.versions) {
+        if (entry.dirPath.replaceAll(RegExp(r'[\\/]+$'), '').toLowerCase() == needle) {
+          return series.id;
+        }
+        if (baseNameOf(entry.dirPath).toLowerCase() == needle) {
+          return series.id;
+        }
+      }
+    }
+
+    for (final MediaSeries series in _allSeries()) {
+      if (series.title.toLowerCase().contains(needle)) {
+        return series.id;
+      }
+    }
+    return null;
+  }
+
+  /// 重新探测 mpv。
+  Future<void> _detectMpv() async {
+    _mpvExecutable = await _detectHandler(_settings.mpvPath);
+    _mpvConsoleBuild =
+        _mpvExecutable != null && MpvLauncher.isConsoleSubsystem(_mpvExecutable!);
+  }
+
+  /// 全量重扫所有启用的媒体库。
+  Future<void> rescan() async {
+    if (_settings.libraries.every((LibraryConfig library) => !library.enabled)) {
+      _report = null;
+      _invalidate();
+      notifyListeners();
+      return;
+    }
+
+    _scanning = true;
+    _scanError = null;
+    _scanStatus = '准备扫描. . .';
+    notifyListeners();
+
+    final List<LibraryConfig> enabled = <LibraryConfig>[
+      for (final LibraryConfig library in _settings.libraries)
+        if (library.enabled) library,
+    ];
+
+    try {
+      final ScanReport report = await LibraryScanner.scan(
+        _settings.libraries,
+        onProgress: (int index, LibraryScanResult result) {
+          _scanStatus = '正在扫描 ${result.library.displayName} (${index + 1}/${enabled.length})';
+          notifyListeners();
+        },
+      );
+      _report = report;
+
+      final List<String> failures = <String>[
+        for (final LibraryScanResult result in report.libraries)
+          if (!result.ok) '${result.library.displayName}：${result.error}',
+      ];
+      _scanError = failures.isEmpty ? null : failures.join('；');
+    } on Object catch (error) {
+      _scanError = '扫描失败：$error';
+    } finally {
+      _scanning = false;
+      _scanStatus = null;
+      _invalidate();
+      notifyListeners();
+    }
+  }
+
+  /// 添加一个媒体库并立即扫描。
+  Future<String?> addLibrary(String path) async {
+    final String normalized = _normalizePath(path);
+    final String? invalid = ScanReport.validateLibraryPath(normalized);
+    if (invalid != null) {
+      return invalid;
+    }
+    final bool exists = _settings.libraries.any(
+      (LibraryConfig library) =>
+          library.path.toLowerCase() == normalized.toLowerCase(),
+    );
+    if (exists) {
+      return '该文件夹已经在媒体库列表中';
+    }
+
+    _settings = _settings.copyWith(
+      libraries: <LibraryConfig>[
+        ..._settings.libraries,
+        LibraryConfig(path: normalized),
+      ],
+      hasCompletedFirstRun: true,
+    );
+    _invalidate();
+    notifyListeners();
+    await _persist();
+    await rescan();
+    return null;
+  }
+
+  /// 移除一个媒体库。
+  Future<void> removeLibrary(String path) async {
+    _settings = _settings.copyWith(
+      libraries: <LibraryConfig>[
+        for (final LibraryConfig library in _settings.libraries)
+          if (library.path != path) library,
+      ],
+    );
+    if (_activeLibraryPath == path) {
+      _activeLibraryPath = null;
+    }
+    _invalidate();
+    notifyListeners();
+    await _persist();
+    await rescan();
+  }
+
+  /// 启用 / 停用一个媒体库。
+  Future<void> toggleLibrary(String path) async {
+    _settings = _settings.copyWith(
+      libraries: <LibraryConfig>[
+        for (final LibraryConfig library in _settings.libraries)
+          if (library.path == path) library.copyWith(enabled: !library.enabled) else library,
+      ],
+    );
+    _invalidate();
+    notifyListeners();
+    await _persist();
+    await rescan();
+  }
+
+  /// 手动指定 mpv 路径，传空字符串表示改回自动探测。
+  Future<void> setMpvPath(String path) async {
+    _settings = _settings.copyWith(mpvPath: path.trim());
+    notifyListeners();
+    await _persist();
+    await _detectMpv();
+    notifyListeners();
+  }
+
+  void setActiveLibrary(String? path) {
+    if (_activeLibraryPath == path) {
+      return;
+    }
+    _activeLibraryPath = path;
+    _invalidate();
+    notifyListeners();
+  }
+
+  void setQuery(String value) {
+    if (_query == value) {
+      return;
+    }
+    _query = value;
+    _invalidate();
+    notifyListeners();
+  }
+
+  Future<void> setSortMode(SortMode mode) async {
+    if (_settings.sortMode == mode) {
+      return;
+    }
+    _settings = _settings.copyWith(sortMode: mode);
+    _invalidate();
+    notifyListeners();
+    await _persist();
+  }
+
+  void clearRecent() {
+    _settings = _settings.copyWith(recent: const <RecentPlay>[]);
+    notifyListeners();
+    unawaited(_persist());
+  }
+
+  /// 某个媒体库扫描到的入口数，用于设置页统计。
+  int entryCountOf(String libraryPath) {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return 0;
+    }
+    for (final LibraryScanResult result in report.libraries) {
+      if (result.library.path == libraryPath) {
+        return result.entries.length;
+      }
+    }
+    return 0;
+  }
+
+  /// 按媒体库路径取出扫描到的入口，供详情页定位系列使用。
+  List<MediaEntry> entriesOf(String libraryPath) {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return const <MediaEntry>[];
+    }
+    for (final LibraryScanResult result in report.libraries) {
+      if (result.library.path == libraryPath) {
+        return result.entries;
+      }
+    }
+    return const <MediaEntry>[];
+  }
+
+  /// 当前筛选与排序下要展示的系列列表。
+  List<MediaSeries> get visibleSeries {
+    final List<MediaSeries>? cached = _visibleCache;
+    if (cached != null) {
+      return cached;
+    }
+    final List<MediaEntry> entries = _visibleEntries();
+    final List<MediaSeries> result = _sorted(groupIntoSeries(entries));
+    _visibleCache = result;
+    return result;
+  }
+
+  /// 按系列 id 取回系列，用于从播放记录跳转。
+  MediaSeries? seriesById(String id) {
+    final Map<String, MediaSeries>? cached = _seriesIndex;
+    if (cached != null) {
+      return cached[id];
+    }
+    final Map<String, MediaSeries> index = <String, MediaSeries>{
+      for (final MediaSeries series in _allSeries()) series.id: series,
+    };
+    _seriesIndex = index;
+    return index[id];
+  }
+
+  /// 用 mpv 播放若干集，并写入播放记录。
+  Future<MpvLaunchResult> play(
+    MediaSeries series,
+    List<MediaEpisode> episodes, {
+    String? episodeLabel,
+  }) async {
+    final String? executable = _mpvExecutable;
+    if (executable == null) {
+      return const MpvLaunchResult.failure('未找到 mpv，请在设置里指定 mpv.exe 的路径');
+    }
+    final MpvLaunchResult result = await _playHandler(
+      MpvPlayRequest(
+        executable: executable,
+        episodes: episodes,
+        title: series.title,
+        episodeTitle: episodeLabel,
+        subtitleDirs: _ownerOf(series, episodes)?.subtitleDirs ?? const <String>[],
+      ),
+    );
+    if (result.ok && episodes.length == 1) {
+      _settings = _settings.withRecent(
+        RecentPlay(
+          episodePath: episodes.first.path,
+          episodeLabel: episodes.first.label,
+          title: series.title,
+          seriesKey: series.id,
+          playedAt: DateTime.now(),
+        ),
+      );
+      notifyListeners();
+      await _persist();
+    }
+    return result;
+  }
+
+  List<MediaEntry> _visibleEntries() {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return const <MediaEntry>[];
+    }
+
+    List<MediaEntry> entries;
+    final String? active = _activeLibraryPath;
+    if (active == null) {
+      entries = report.allEntries;
+    } else {
+      entries = <MediaEntry>[
+        for (final LibraryScanResult result in report.libraries)
+          if (result.library.path == active) ...result.entries,
+      ];
+    }
+
+    final String needle = _query.trim().toLowerCase();
+    if (needle.isEmpty) {
+      return entries;
+    }
+    return <MediaEntry>[
+      for (final MediaEntry entry in entries)
+        if (_matches(entry, needle)) entry,
+    ];
+  }
+
+  /// 找出这些集数所属的入口目录，用来取该目录的外挂字幕搜索路径。
+  static MediaEntry? _ownerOf(MediaSeries series, List<MediaEpisode> episodes) {
+    if (episodes.isEmpty) {
+      return null;
+    }
+    final Set<String> paths = <String>{
+      for (final MediaEpisode episode in episodes) episode.path,
+    };
+    for (final MediaEntry version in series.versions) {
+      if (version.episodes.any((MediaEpisode e) => paths.contains(e.path))) {
+        return version;
+      }
+    }
+    return null;
+  }
+
+  /// 标题、目录名、标签、集数文件名都参与搜索。
+  static bool _matches(MediaEntry entry, String needle) {
+    if (entry.meta.title.toLowerCase().contains(needle)) {
+      return true;
+    }
+    if (entry.folderName.toLowerCase().contains(needle)) {
+      return true;
+    }
+    for (final MediaTag tag in entry.meta.tags) {
+      if (tag.text.toLowerCase().contains(needle)) {
+        return true;
+      }
+    }
+    if (entry.episodes.any(
+      (MediaEpisode episode) => episode.fileName.toLowerCase().contains(needle),
+    )) {
+      return true;
+    }
+    return entry.dirPath.toLowerCase().contains(needle);
+  }
+
+  List<MediaSeries> _allSeries() {
+    final List<MediaSeries>? cached = _allSeriesCache;
+    if (cached != null) {
+      return cached;
+    }
+    final ScanReport? report = _report;
+    if (report == null) {
+      return const <MediaSeries>[];
+    }
+    final List<MediaSeries> result = groupIntoSeries(report.allEntries);
+    _allSeriesCache = result;
+    return result;
+  }
+
+  List<MediaSeries> _sorted(List<MediaSeries> input) {
+    final List<MediaSeries> result = List<MediaSeries>.of(input);
+    final SortMode mode = _settings.sortMode;
+    if (mode == SortMode.titleAsc) {
+      result.sort(_byTitle);
+    } else if (mode == SortMode.yearAsc) {
+      result.sort(_byYearAsc);
+    } else if (mode == SortMode.yearDesc) {
+      result.sort(_byYearDesc);
+    } else {
+      result.sort(_byRecentlyModified);
+    }
+    return result;
+  }
+
+  static int _byTitle(MediaSeries a, MediaSeries b) =>
+      a.title.toLowerCase().compareTo(b.title.toLowerCase());
+
+  /// 缺年份的一律排在最后，其次按月，最后按标题。
+  static int _byYearAsc(MediaSeries a, MediaSeries b) {
+    final int? yearA = a.year;
+    final int? yearB = b.year;
+    if (yearA == null && yearB == null) {
+      return _byTitle(a, b);
+    }
+    if (yearA == null) {
+      return 1;
+    }
+    if (yearB == null) {
+      return -1;
+    }
+    if (yearA != yearB) {
+      return yearA.compareTo(yearB);
+    }
+    return (a.month ?? 0).compareTo(b.month ?? 0);
+  }
+
+  static int _byYearDesc(MediaSeries a, MediaSeries b) {
+    final int? yearA = a.year;
+    final int? yearB = b.year;
+    if (yearA == null && yearB == null) {
+      return _byTitle(a, b);
+    }
+    if (yearA == null) {
+      return 1;
+    }
+    if (yearB == null) {
+      return -1;
+    }
+    if (yearA != yearB) {
+      return yearB.compareTo(yearA);
+    }
+    return (b.month ?? 0).compareTo(a.month ?? 0);
+  }
+
+  static int _byRecentlyModified(MediaSeries a, MediaSeries b) {
+    final DateTime? left = a.latestModifiedAt;
+    final DateTime? right = b.latestModifiedAt;
+    if (left == null && right == null) {
+      return _byTitle(a, b);
+    }
+    if (left == null) {
+      return 1;
+    }
+    if (right == null) {
+      return -1;
+    }
+    final int byTime = right.compareTo(left);
+    return byTime != 0 ? byTime : _byTitle(a, b);
+  }
+
+  void _invalidate() {
+    _visibleCache = null;
+    _allSeriesCache = null;
+    _seriesIndex = null;
+  }
+
+  Future<void> _persist() async {
+    try {
+      await _store.save(_settings);
+    } on Object catch (error) {
+      debugPrint('保存配置失败：$error');
+    }
+  }
+
+  static String _normalizePath(String path) {
+    var value = path.trim();
+    if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+      value = value.substring(1, value.length - 1).trim();
+    }
+    return value;
+  }
+}

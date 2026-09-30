@@ -1,0 +1,143 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
+
+import 'media_entry.dart';
+
+/// 海报墙排序方式。
+enum SortMode {
+  titleAsc('标题'),
+  yearDesc('首播 (新 → 旧)'),
+  yearAsc('首播 (旧 → 新)'),
+  recent('最近添加');
+
+  const SortMode(this.label);
+
+  final String label;
+}
+
+/// 一个媒体库：用户指定的本地文件夹，扫描时遍历其子文件夹找海报入口。
+@immutable
+class LibraryConfig {
+  const LibraryConfig({required this.path, this.customName, this.enabled = true});
+
+  final String path;
+
+  /// 用户自定义名称，为空时用目录名。
+  final String? customName;
+
+  /// 关闭后不参与扫描，但仍保留在配置里。
+  final bool enabled;
+
+  /// 展示名：自定义名优先，否则取路径末段。
+  String get displayName {
+    final String? name = customName;
+    if (name != null && name.trim().isNotEmpty) {
+      return name.trim();
+    }
+    return baseNameOf(path);
+  }
+
+  LibraryConfig copyWith({String? path, String? customName, bool? enabled}) {
+    return LibraryConfig(
+      path: path ?? this.path,
+      customName: customName ?? this.customName,
+      enabled: enabled ?? this.enabled,
+    );
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'path': path,
+    if (customName != null) 'customName': customName,
+    'enabled': enabled,
+  };
+
+  static LibraryConfig fromJson(Map<String, dynamic> json) {
+    return LibraryConfig(
+      path: (json['path'] as String?) ?? '',
+      customName: json['customName'] as String?,
+      enabled: (json['enabled'] as bool?) ?? true,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is LibraryConfig &&
+      other.path == path &&
+      other.customName == customName &&
+      other.enabled == enabled;
+
+  @override
+  int get hashCode => Object.hash(path, customName, enabled);
+
+  @override
+  String toString() => 'LibraryConfig($path, enabled=$enabled)';
+}
+
+/// 取路径末段，兼容 Windows 反斜杠与结尾斜杠。
+String baseNameOf(String path) {
+  final String trimmed = path.replaceAll(RegExp(r'[\\/]+$'), '');
+  if (trimmed.isEmpty) {
+    return path;
+  }
+  final int index = trimmed.lastIndexOf(RegExp(r'[\\/]'));
+  return index < 0 ? trimmed : trimmed.substring(index + 1);
+}
+
+/// 单个媒体库的扫描结果。
+@immutable
+class LibraryScanResult {
+  const LibraryScanResult({
+    required this.library,
+    required this.entries,
+    this.error,
+    this.scannedDirectories = 0,
+  });
+
+  final LibraryConfig library;
+
+  final List<MediaEntry> entries;
+
+  /// 目录不存在或不可读时的说明，正常时为 null。
+  final String? error;
+
+  final int scannedDirectories;
+
+  bool get ok => error == null;
+
+  @override
+  String toString() =>
+      'LibraryScanResult(${library.displayName}, ${entries.length} entries, error=$error)';
+}
+
+/// 一次全量扫描的汇总结果。
+@immutable
+class ScanReport {
+  const ScanReport({required this.libraries, required this.elapsed});
+
+  final List<LibraryScanResult> libraries;
+
+  final Duration elapsed;
+
+  /// 除封面外，判断媒体库路径是否可用。
+  static String? validateLibraryPath(String path) {
+    if (path.trim().isEmpty) {
+      return '路径不能为空';
+    }
+    final Directory dir = Directory(path);
+    if (!dir.existsSync()) {
+      return '目录不存在';
+    }
+    return null;
+  }
+
+  List<MediaEntry> get allEntries => <MediaEntry>[
+    for (final LibraryScanResult result in libraries) ...result.entries,
+  ];
+
+  int get totalEntries =>
+      libraries.fold(0, (int sum, LibraryScanResult r) => sum + r.entries.length);
+
+  @override
+  String toString() => 'ScanReport(${libraries.length} libraries, $totalEntries entries)';
+}

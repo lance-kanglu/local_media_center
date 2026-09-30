@@ -1,0 +1,151 @@
+import 'package:flutter/material.dart';
+
+/// 深色影院风格主题：近黑底 + 琥珀金强调色，接近主流媒体中心 (Plex / Jellyfin) 的观感。
+class AppTheme {
+  const AppTheme._();
+
+  /// 页面底色。
+  static const Color background = Color(0xFF0A0C10);
+
+  /// 卡片 / 面板底色。
+  static const Color surface = Color(0xFF141821);
+
+  /// 抬高一层的面板底色 (悬停、输入框)。
+  static const Color surfaceHigh = Color(0xFF1C2230);
+
+  /// 强调色，用于主要按钮、选中态、集数徽标。
+  static const Color accent = Color(0xFFE5A00D);
+
+  /// 次级强调色，用于「继续观看」等辅助标记。
+  static const Color accentCool = Color(0xFF4EA8DE);
+
+  static const Color textPrimary = Color(0xFFF3F5F8);
+
+  static const Color textSecondary = Color(0xFF9BA6B4);
+
+  static const Color divider = Color(0xFF232A36);
+
+  /// 海报圆角。
+  static const double posterRadius = 10;
+
+  /// 海报投影。
+  static List<BoxShadow> posterShadow({double opacity = 0.45, double blur = 18}) {
+    return <BoxShadow>[
+      BoxShadow(
+        color: Colors.black.withValues(alpha: opacity),
+        blurRadius: blur,
+        offset: const Offset(0, 8),
+      ),
+    ];
+  }
+
+  static ThemeData dark() {
+    const ColorScheme scheme = ColorScheme.dark(
+      primary: accent,
+      onPrimary: Color(0xFF1A1206),
+      secondary: accentCool,
+      onSecondary: Color(0xFF06121A),
+      surface: surface,
+      onSurface: textPrimary,
+      surfaceContainerHighest: surfaceHigh,
+      outline: divider,
+    );
+
+    final ThemeData base = ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: background,
+      splashFactory: InkSparkle.splashFactory,
+    );
+
+    return base.copyWith(
+      textTheme: base.textTheme.apply(
+        bodyColor: textPrimary,
+        displayColor: textPrimary,
+      ),
+      dividerTheme: const DividerThemeData(color: divider, thickness: 1, space: 1),
+      iconTheme: const IconThemeData(color: textSecondary, size: 20),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: surfaceHigh,
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: divider),
+        ),
+        textStyle: const TextStyle(color: textPrimary, fontSize: 12),
+        waitDuration: const Duration(milliseconds: 500),
+      ),
+      scrollbarTheme: ScrollbarThemeData(
+        thumbVisibility: const WidgetStatePropertyAll<bool>(false),
+        thickness: const WidgetStatePropertyAll<double>(8),
+        radius: const Radius.circular(4),
+        thumbColor: WidgetStateProperty.resolveWith<Color?>(
+          (Set<WidgetState> states) => states.contains(WidgetState.hovered)
+              ? Colors.white.withValues(alpha: 0.32)
+              : Colors.white.withValues(alpha: 0.16),
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: accent,
+          foregroundColor: const Color(0xFF1A1206),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: textPrimary,
+          side: const BorderSide(color: divider),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: textSecondary,
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: surfaceHigh,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        hintStyle: const TextStyle(color: textSecondary, fontSize: 13),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: divider),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: divider),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: accent, width: 1.4),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: const BorderSide(color: divider),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: surfaceHigh,
+        contentTextStyle: const TextStyle(color: textPrimary, fontSize: 13),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+      progressIndicatorTheme: const ProgressIndicatorThemeData(
+        color: accent,
+        linearTrackColor: surfaceHigh,
+      ),
+    );
+  }
+}

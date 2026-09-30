@@ -1,0 +1,109 @@
+import 'package:flutter/foundation.dart';
+
+/// 标签分类：把目录名里各个 `[...]` 片段归入可展示的分组。
+/// 分类只影响展示 (配色与分组)，分错也不影响功能。
+enum TagKind {
+  studio('制作'),
+  group('字幕 / 压制'),
+  spec('规格'),
+  language('语言'),
+  other('其他');
+
+  const TagKind(this.label);
+
+  /// 中文分组名，用于详情页与设置页展示。
+  final String label;
+}
+
+/// 从目录名里解析出来的单个方括号标签。
+@immutable
+class MediaTag {
+  const MediaTag({required this.text, required this.kind});
+
+  /// 标签原文，例如 `VCB-Studio`。
+  final String text;
+
+  final TagKind kind;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MediaTag && other.text == text && other.kind == kind;
+
+  @override
+  int get hashCode => Object.hash(text, kind);
+
+  @override
+  String toString() => 'MediaTag($text, ${kind.name})';
+}
+
+/// 由入口目录名推断出的元数据，不做任何刮削。
+@immutable
+class MediaMeta {
+  const MediaMeta({
+    required this.folderName,
+    required this.title,
+    this.year,
+    this.month,
+    this.tags = const <MediaTag>[],
+  });
+
+  /// 海报入口目录的原始名称。
+  final String folderName;
+
+  /// 从目录名推断出的标题，例如 `新世纪福音战士`。
+  final String title;
+
+  /// 首播年份，目录名形如 `[1995.10]` 时可得。
+  final int? year;
+
+  /// 首播月份，目录名形如 `[1995.10]` 时可得。
+  final int? month;
+
+  /// 标题之后的全部方括号标签。
+  final List<MediaTag> tags;
+
+  /// 形如 `1995.10` 的首播日期文本，缺年份时为 null。
+  String? get premiereText {
+    if (year == null) {
+      return null;
+    }
+    if (month == null) {
+      return '$year';
+    }
+    return '$year.${month.toString().padLeft(2, '0')}';
+  }
+
+  /// 按分类取出标签原文。
+  List<String> textsOf(TagKind kind) => <String>[
+    for (final MediaTag tag in tags)
+      if (tag.kind == kind) tag.text,
+  ];
+
+  /// 规格标签拼成的单行文本，用作同一系列不同版本的区分名。
+  /// 没有规格标签时退回全部标签。
+  String get versionLabel {
+    final List<String> spec = textsOf(TagKind.spec);
+    if (spec.isNotEmpty) {
+      return spec.join(' / ');
+    }
+    final List<String> rest = <String>[
+      for (final MediaTag tag in tags)
+        if (tag.kind != TagKind.language) tag.text,
+    ];
+    return rest.isEmpty ? folderName : rest.join(' / ');
+  }
+
+  /// 用于把同一年同一标题的多个版本归并到一起的键。
+  String get seriesKey => '${year ?? 0}|${normalizedTitle(title)}';
+
+  /// 标题归一化：去掉空白与结尾标点，仅用于比较。
+  static String normalizedTitle(String value) {
+    var result = value.toLowerCase();
+    result = result.replaceAll(RegExp(r'[\s\u3000]+'), '');
+    result = result.replaceAll(RegExp(r'[!！?？.。,，、~～\-—_]+$'), '');
+    return result;
+  }
+
+  @override
+  String toString() => 'MediaMeta($title, $premiereText, ${tags.length} tags)';
+}

@@ -1,0 +1,107 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/media_episode.dart';
+import 'package:local_media_center/services/episode_name_parser.dart';
+
+/// 文件名同样取自真实媒体库。
+void main() {
+  const EpisodeNameParser parser = EpisodeNameParser();
+
+  group('集数推断', () {
+    test('方括号里的数字是集数', () {
+      final MediaEpisode episode = parser.parse(r'D:\lib\新世纪福音战士 [01].mkv')!;
+      expect(episode.number, '01');
+      expect(episode.numberValue, 1);
+      expect(episode.label, '第 01 集');
+      expect(episode.marks, isEmpty);
+    });
+
+    test('方括号里的音轨规格不算标记', () {
+      final MediaEpisode episode = parser.parse(r'D:\lib\星际牛仔 [02][DTS + FLAC].mkv')!;
+      expect(episode.number, '02');
+      expect(episode.marks, isEmpty);
+      expect(episode.label, '第 02 集');
+    });
+
+    test('数字方括号在最后时仍取到集数，前面非规格的标记保留', () {
+      final MediaEpisode episode =
+          parser.parse(r'D:\lib\为美好的世界献上祝福！ [OVA][11].mkv')!;
+      expect(episode.number, '11');
+      expect(episode.numberValue, 11);
+      expect(episode.marks, <String>['OVA']);
+      expect(episode.subtitle, 'OVA');
+    });
+
+    test('mp4 与常见封装都能识别', () {
+      for (final String name in <String>[
+        'SSSS.古立特 [03].mp4',
+        '片名 [04].m2ts',
+        '片名 [05].webm',
+      ]) {
+        expect(parser.parse('D:\\lib\\$name'), isNotNull, reason: name);
+      }
+    });
+
+    test('非视频文件返回 null', () {
+      expect(parser.parse(r'D:\lib\假面骑士黑日 [01].zh-Hans.srt'), isNull);
+      expect(parser.parse(r'D:\lib\Cover.jpg'), isNull);
+      expect(parser.parse(r'D:\lib\说明.txt'), isNull);
+    });
+  });
+
+  group('兜底写法', () {
+    test('没有方括号集数时识别第 N 话', () {
+      final MediaEpisode episode = parser.parse(r'D:\lib\某番 第03话.mkv')!;
+      expect(episode.number, '03');
+      expect(episode.numberValue, 3);
+    });
+
+    test('没有方括号集数时识别结尾的裸数字', () {
+      final MediaEpisode episode = parser.parse(r'D:\lib\Some Show - 07.mkv')!;
+      expect(episode.number, '07');
+      expect(episode.numberValue, 7);
+    });
+
+    test('完全推不出集数时用文件名兜底', () {
+      final MediaEpisode episode = parser.parse(r'D:\lib\剧场版 总集篇.mkv')!;
+      expect(episode.number, isNull);
+      expect(episode.label, '剧场版 总集篇');
+    });
+  });
+
+  group('排序', () {
+    test('按集数升序，无集数的排在最后', () {
+      final List<MediaEpisode> episodes = <MediaEpisode>[
+        parser.parse(r'D:\lib\片名 [10].mkv')!,
+        parser.parse(r'D:\lib\片名 [02].mkv')!,
+        parser.parse(r'D:\lib\片名 NCOP.mkv')!,
+        parser.parse(r'D:\lib\片名 [01].mkv')!,
+      ]..sort(EpisodeNameParser.compare);
+
+      expect(
+        episodes.map((MediaEpisode e) => e.number).toList(),
+        <String?>['01', '02', '10', null],
+      );
+    });
+  });
+
+  group('体积展示', () {
+    test('按单位换算', () {
+      const MediaEpisode episode = MediaEpisode(
+        path: 'p',
+        fileName: 'f.mkv',
+        displayName: 'f',
+        sizeBytes: 3 * 1024 * 1024 * 1024,
+      );
+      expect(episode.sizeText, '3.0 GB');
+    });
+
+    test('体积未知时为 null', () {
+      const MediaEpisode episode = MediaEpisode(
+        path: 'p',
+        fileName: 'f.mkv',
+        displayName: 'f',
+      );
+      expect(episode.sizeText, isNull);
+    });
+  });
+}
