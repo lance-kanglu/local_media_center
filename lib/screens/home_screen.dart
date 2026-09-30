@@ -19,6 +19,9 @@ import 'settings_screen.dart';
 /// 页面统一的左右留白，标题栏、媒体库栏与海报墙共用，保证外缘对齐。
 const double kPagePadding = 24;
 
+/// 顶部工具条里输入框与按钮共用的高度，保证它们等高。
+const double _kTopBarControlHeight = 36;
+
 /// 海报墙首页。
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -218,7 +221,7 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: 250,
-      height: 36,
+      height: _kTopBarControlHeight,
       child: TextField(
         controller: controller,
         onChanged: state.setQuery,
@@ -230,7 +233,15 @@ class _SearchField extends StatelessWidget {
             vertical: 8,
           ),
           prefixIcon: const Icon(Icons.search_rounded, size: 17),
-          prefixIconConstraints: const BoxConstraints(minWidth: 32),
+          // InputDecorator 只按「内容高度」画底色与边框：它自己的盒子被外层
+          // SizedBox 撑到 36，画出来的框却只有内容那么高；桌面端主题的
+          // VisualDensity.compact 又把内容高度压掉 8 像素 (baseSizeAdjustment.dy)，
+          // 于是常态下只看得到一个 28 高的框，比旁边 36 高的排序按钮矮一截。
+          // 把前缀图标的盒子撑到控件高度，内容高度就不会低于 36，边框正好填满插槽。
+          prefixIconConstraints: const BoxConstraints(
+            minWidth: 32,
+            minHeight: _kTopBarControlHeight,
+          ),
           suffixIcon: state.query.isEmpty
               ? null
               : IconButton(
@@ -282,7 +293,7 @@ class _SortButton extends StatelessWidget {
           ),
       ],
       child: Container(
-        height: 36,
+        height: _kTopBarControlHeight,
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: AppTheme.surfaceHigh,

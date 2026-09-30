@@ -101,18 +101,62 @@ void main() {
     return state;
   }
 
-  Future<void> pumpApp(WidgetTester tester, AppState state) async {
+  Future<void> pumpApp(
+    WidgetTester tester,
+    AppState state, {
+    ThemeData? theme,
+  }) async {
     // 默认测试视口只有 800×600，详情页的选集网格会落在视口之外而不会被构建。
     useLogicalViewSize(tester, const Size(1600, 1400));
 
     await tester.pumpWidget(
       AppScope(
         state: state,
-        child: MaterialApp(theme: AppTheme.dark(), home: const HomeScreen()),
+        child: MaterialApp(
+          theme: theme ?? AppTheme.dark(),
+          home: const HomeScreen(),
+        ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  /// 取输入框真正画出来的高度。
+  ///
+  /// `InputDecorator` 自己的盒子会被外层 `SizedBox` 撑到 36，但画底色与边框的
+  /// 是它内部一个 `CustomPaint`，高度只按「内容高度」算 —— 量 `InputDecorator`
+  /// 的尺寸看不出问题，必须量这个 `CustomPaint`。
+  double paintedFieldHeight(WidgetTester tester) {
+    final Finder paint = find.descendant(
+      of: find.byType(InputDecorator),
+      matching: find.byType(CustomPaint),
+    );
+    expect(paint, findsOneWidget, reason: '常态下输入框里只应有一个画底色与边框的 CustomPaint');
+    return tester.getSize(paint).height;
+  }
+
+  testWidgets('顶部工具条的搜索框与排序按钮等高，框内内容垂直居中', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    // 桌面端主题的 VisualDensity 是 compact，测试环境默认按 android 解析成 standard，
+    // 而 compact 的 baseSizeAdjustment.dy = -8 正是「输入框比旁边矮一截」的触发条件，
+    // 这里显式还原桌面端的密度，别让用例在测试环境里假通过。
+    await pumpApp(
+      tester,
+      state,
+      theme: AppTheme.dark().copyWith(visualDensity: VisualDensity.compact),
+    );
+
+    final double sortHeight = tester
+        .getSize(find.byType(PopupMenuButton<SortMode>))
+        .height;
+    expect(sortHeight, 36);
+    expect(paintedFieldHeight(tester), sortHeight);
+
+    // 提示文字与放大镜图标要和整个输入框同心中，不能贴在 36 里的上 28。
+    final double fieldCenter = tester.getCenter(find.byType(TextField)).dy;
+    expect(tester.getCenter(find.byIcon(Icons.search_rounded)).dy, fieldCenter);
+    expect(tester.getCenter(find.text('搜索标题 / 标签 / 文件名')).dy, fieldCenter);
+  });
 
   testWidgets('海报墙把同年同标题的多个入口归并成一张海报', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
