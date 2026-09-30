@@ -51,7 +51,9 @@ class MediaEpisode {
       value /= 1024;
       unit++;
     }
-    final String text = unit == 0 ? value.toStringAsFixed(0) : value.toStringAsFixed(1);
+    final String text = unit == 0
+        ? value.toStringAsFixed(0)
+        : value.toStringAsFixed(1);
     return '$text ${units[unit]}';
   }
 

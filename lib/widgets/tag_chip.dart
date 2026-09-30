@@ -21,7 +21,12 @@ Color tagColorOf(TagKind kind) {
 
 /// 标签胶囊。样式与海报墙、详情页统一。
 class TagChip extends StatelessWidget {
-  const TagChip({super.key, required this.text, required this.kind, this.dense = false});
+  const TagChip({
+    super.key,
+    required this.text,
+    required this.kind,
+    this.dense = false,
+  });
 
   /// 直接从解析出的标签构造。
   TagChip.of(MediaTag tag, {super.key, this.dense = false})

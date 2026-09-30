@@ -9,7 +9,8 @@ class AppScope extends InheritedNotifier<AppState> {
 
   /// 取出状态并订阅其变化。
   static AppState of(BuildContext context) {
-    final AppScope? scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
+    final AppScope? scope = context
+        .dependOnInheritedWidgetOfExactType<AppScope>();
     assert(scope != null, 'AppScope 未挂载到 widget 树上');
     return scope!.notifier!;
   }

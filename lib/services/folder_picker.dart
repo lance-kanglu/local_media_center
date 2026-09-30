@@ -239,10 +239,15 @@ exit 0
     }
 
     final Directory configDir = SettingsStore().resolveDirectory();
-    final Directory binDir = Directory('${configDir.path}${Platform.pathSeparator}bin');
-    final String scriptPath = '${binDir.path}${Platform.pathSeparator}picker.ps1';
-    final String dllPath = '${binDir.path}${Platform.pathSeparator}$_assemblyName';
-    final String resultPath = '${binDir.path}${Platform.pathSeparator}picker.result.txt';
+    final Directory binDir = Directory(
+      '${configDir.path}${Platform.pathSeparator}bin',
+    );
+    final String scriptPath =
+        '${binDir.path}${Platform.pathSeparator}picker.ps1';
+    final String dllPath =
+        '${binDir.path}${Platform.pathSeparator}$_assemblyName';
+    final String resultPath =
+        '${binDir.path}${Platform.pathSeparator}picker.result.txt';
 
     try {
       await binDir.create(recursive: true);

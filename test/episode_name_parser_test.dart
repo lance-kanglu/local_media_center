@@ -16,15 +16,18 @@ void main() {
     });
 
     test('方括号里的音轨规格不算标记', () {
-      final MediaEpisode episode = parser.parse(r'D:\lib\星际牛仔 [02][DTS + FLAC].mkv')!;
+      final MediaEpisode episode = parser.parse(
+        r'D:\lib\星际牛仔 [02][DTS + FLAC].mkv',
+      )!;
       expect(episode.number, '02');
       expect(episode.marks, isEmpty);
       expect(episode.label, '第 02 集');
     });
 
     test('数字方括号在最后时仍取到集数，前面非规格的标记保留', () {
-      final MediaEpisode episode =
-          parser.parse(r'D:\lib\为美好的世界献上祝福！ [OVA][11].mkv')!;
+      final MediaEpisode episode = parser.parse(
+        r'D:\lib\为美好的世界献上祝福！ [OVA][11].mkv',
+      )!;
       expect(episode.number, '11');
       expect(episode.numberValue, 11);
       expect(episode.marks, <String>['OVA']);
@@ -77,10 +80,12 @@ void main() {
         parser.parse(r'D:\lib\片名 [01].mkv')!,
       ]..sort(EpisodeNameParser.compare);
 
-      expect(
-        episodes.map((MediaEpisode e) => e.number).toList(),
-        <String?>['01', '02', '10', null],
-      );
+      expect(episodes.map((MediaEpisode e) => e.number).toList(), <String?>[
+        '01',
+        '02',
+        '10',
+        null,
+      ]);
     });
   });
 

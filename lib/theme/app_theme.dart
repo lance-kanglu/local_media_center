@@ -29,7 +29,10 @@ class AppTheme {
   static const double posterRadius = 10;
 
   /// 海报投影。
-  static List<BoxShadow> posterShadow({double opacity = 0.45, double blur = 18}) {
+  static List<BoxShadow> posterShadow({
+    double opacity = 0.45,
+    double blur = 18,
+  }) {
     return <BoxShadow>[
       BoxShadow(
         color: Colors.black.withValues(alpha: opacity),
@@ -64,7 +67,11 @@ class AppTheme {
         bodyColor: textPrimary,
         displayColor: textPrimary,
       ),
-      dividerTheme: const DividerThemeData(color: divider, thickness: 1, space: 1),
+      dividerTheme: const DividerThemeData(
+        color: divider,
+        thickness: 1,
+        space: 1,
+      ),
       iconTheme: const IconThemeData(color: textSecondary, size: 20),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
@@ -113,7 +120,10 @@ class AppTheme {
         filled: true,
         fillColor: surfaceHigh,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: 12,
+        ),
         hintStyle: const TextStyle(color: textSecondary, fontSize: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),

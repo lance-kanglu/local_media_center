@@ -81,7 +81,9 @@ class _PosterCardState extends State<PosterCard> {
                           fontSize: 13,
                           height: 1.3,
                           fontWeight: FontWeight.w600,
-                          color: _hovered ? AppTheme.textPrimary : const Color(0xFFDDE3EB),
+                          color: _hovered
+                              ? AppTheme.textPrimary
+                              : const Color(0xFFDDE3EB),
                         ),
                       ),
                     ),
@@ -152,7 +154,11 @@ class _PosterFrame extends StatelessWidget {
                 ),
               ),
               if (series.year != null)
-                Positioned(top: 8, left: 8, child: _Badge(text: '${series.year}')),
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: _Badge(text: '${series.year}'),
+                ),
               Positioned(
                 bottom: 8,
                 right: 8,
@@ -173,9 +179,7 @@ class _PosterFrame extends StatelessWidget {
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.35),
                     ),
-                    child: Center(
-                      child: _PlayButton(onTap: onPlay!),
-                    ),
+                    child: Center(child: _PlayButton(onTap: onPlay!)),
                   ),
                 ),
             ],
@@ -246,7 +250,9 @@ class _Badge extends StatelessWidget {
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.62),
         borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: (color ?? Colors.white).withValues(alpha: 0.18)),
+        border: Border.all(
+          color: (color ?? Colors.white).withValues(alpha: 0.18),
+        ),
       ),
       child: Text(
         text,
@@ -275,7 +281,11 @@ class _MetaLine extends StatelessWidget {
       spec.isEmpty ? premiere : '$premiere · $spec',
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary, height: 1.2),
+      style: const TextStyle(
+        fontSize: 11,
+        color: AppTheme.textSecondary,
+        height: 1.2,
+      ),
     );
   }
 }

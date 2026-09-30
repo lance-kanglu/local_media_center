@@ -45,7 +45,9 @@ class _DetailScreenState extends State<DetailScreen> {
       backgroundColor: AppTheme.background,
       body: Stack(
         children: <Widget>[
-          Positioned.fill(child: _Backdrop(coverPath: series.coverPath, title: series.title)),
+          Positioned.fill(
+            child: _Backdrop(coverPath: series.coverPath, title: series.title),
+          ),
           Positioned.fill(
             child: CustomScrollView(
               slivers: <Widget>[
@@ -69,7 +71,8 @@ class _DetailScreenState extends State<DetailScreen> {
                     child: _Hero(
                       series: series,
                       entry: entry,
-                      onPlayAll: () => _play(context, state, series, episodes, null),
+                      onPlayAll: () =>
+                          _play(context, state, series, episodes, null),
                     ),
                   ),
                 ),
@@ -80,38 +83,35 @@ class _DetailScreenState extends State<DetailScreen> {
                       child: _VersionSelector(
                         series: series,
                         selected: index,
-                        onSelect: (int value) => setState(() => _versionIndex = value),
+                        onSelect: (int value) =>
+                            setState(() => _versionIndex = value),
                       ),
                     ),
                   ),
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(28, 30, 28, 12),
-                    child: _EpisodeHeader(
-                      count: episodes.length,
-                      entry: entry,
-                    ),
+                    child: _EpisodeHeader(count: episodes.length, entry: entry),
                   ),
                 ),
                 if (episodes.isEmpty)
                   const SliverToBoxAdapter(
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(28, 4, 28, 0),
-                      child: _InlineNotice(
-                        text: '这个入口目录下没有找到可播放的视频文件。',
-                      ),
+                      child: _InlineNotice(text: '这个入口目录下没有找到可播放的视频文件。'),
                     ),
                   )
                 else
                   SliverPadding(
                     padding: const EdgeInsets.fromLTRB(28, 0, 28, 40),
                     sliver: SliverGrid(
-                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                        maxCrossAxisExtent: 268,
-                        mainAxisExtent: 58,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 10,
-                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithMaxCrossAxisExtent(
+                            maxCrossAxisExtent: 268,
+                            mainAxisExtent: 58,
+                            crossAxisSpacing: 12,
+                            mainAxisSpacing: 10,
+                          ),
                       delegate: SliverChildBuilderDelegate(
                         (BuildContext context, int i) => _EpisodeTile(
                           key: ValueKey<String>('episode-$i'),
@@ -144,8 +144,11 @@ class _DetailScreenState extends State<DetailScreen> {
     String? label,
   ) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final MpvLaunchResult result =
-        await state.play(series, episodes, episodeLabel: label);
+    final MpvLaunchResult result = await state.play(
+      series,
+      episodes,
+      episodeLabel: label,
+    );
     if (!result.ok && result.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(result.message!)));
     }
@@ -167,7 +170,11 @@ class _Backdrop extends StatelessWidget {
         const ColoredBox(color: AppTheme.background),
         if (coverPath != null)
           ImageFiltered(
-            imageFilter: ui.ImageFilter.blur(sigmaX: 46, sigmaY: 46, tileMode: TileMode.clamp),
+            imageFilter: ui.ImageFilter.blur(
+              sigmaX: 46,
+              sigmaY: 46,
+              tileMode: TileMode.clamp,
+            ),
             child: Opacity(
               opacity: 0.5,
               child: MediaImage(path: coverPath, label: title, cacheWidth: 220),
@@ -195,7 +202,11 @@ class _Backdrop extends StatelessWidget {
 
 /// 详情页主视觉：左侧海报，右侧标题、标签与操作。
 class _Hero extends StatelessWidget {
-  const _Hero({required this.series, required this.entry, required this.onPlayAll});
+  const _Hero({
+    required this.series,
+    required this.entry,
+    required this.onPlayAll,
+  });
 
   final MediaSeries series;
   final MediaEntry entry;
@@ -281,8 +292,11 @@ class _Hero extends StatelessWidget {
                   const SizedBox(width: 12),
                   OutlinedButton.icon(
                     onPressed: () async {
-                      final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-                      await Clipboard.setData(ClipboardData(text: entry.dirPath));
+                      final ScaffoldMessengerState messenger =
+                          ScaffoldMessenger.of(context);
+                      await Clipboard.setData(
+                        ClipboardData(text: entry.dirPath),
+                      );
                       messenger.showSnackBar(
                         const SnackBar(content: Text('已复制目录路径')),
                       );
@@ -331,7 +345,8 @@ class _MetaRow extends StatelessWidget {
     final List<String> parts = <String>[
       entry.meta.premiereText ?? '首播日期未知',
       '${entry.episodes.length} 集',
-      if (entry.subtitleDirs.isNotEmpty) '外挂字幕 ${entry.subtitleDirs.join(' / ')}',
+      if (entry.subtitleDirs.isNotEmpty)
+        '外挂字幕 ${entry.subtitleDirs.join(' / ')}',
     ];
     return Row(
       children: <Widget>[
@@ -453,7 +468,9 @@ class _VersionChipState extends State<_VersionChip> {
             border: Border.all(
               color: active
                   ? AppTheme.accent
-                  : (_hovered ? AppTheme.accent.withValues(alpha: 0.4) : AppTheme.divider),
+                  : (_hovered
+                        ? AppTheme.accent.withValues(alpha: 0.4)
+                        : AppTheme.divider),
             ),
           ),
           child: Row(
@@ -477,7 +494,10 @@ class _VersionChipState extends State<_VersionChip> {
               const SizedBox(width: 10),
               Text(
                 '${widget.episodes} 集',
-                style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppTheme.textSecondary,
+                ),
               ),
             ],
           ),
@@ -614,7 +634,9 @@ class _EpisodeTileState extends State<_EpisodeTile> {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: _hovered ? AppTheme.accent : AppTheme.textPrimary,
+                          color: _hovered
+                              ? AppTheme.accent
+                              : AppTheme.textPrimary,
                         ),
                       ),
               ),
@@ -664,7 +686,11 @@ class _EpisodeTileState extends State<_EpisodeTile> {
 }
 
 class _CircleButton extends StatelessWidget {
-  const _CircleButton({required this.icon, required this.tooltip, required this.onTap});
+  const _CircleButton({
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
 
   final IconData icon;
   final String tooltip;
@@ -707,7 +733,11 @@ class _InlineNotice extends StatelessWidget {
       ),
       child: Row(
         children: <Widget>[
-          const Icon(Icons.info_outline_rounded, size: 16, color: AppTheme.textSecondary),
+          const Icon(
+            Icons.info_outline_rounded,
+            size: 16,
+            color: AppTheme.textSecondary,
+          ),
           const SizedBox(width: 10),
           Expanded(
             child: Text(
@@ -737,7 +767,11 @@ class _MissingPane extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            const Icon(Icons.search_off_rounded, size: 36, color: AppTheme.textSecondary),
+            const Icon(
+              Icons.search_off_rounded,
+              size: 36,
+              color: AppTheme.textSecondary,
+            ),
             const SizedBox(height: 14),
             const Text('找不到该作品，媒体库可能已重新扫描', style: TextStyle(fontSize: 13.5)),
             const SizedBox(height: 16),

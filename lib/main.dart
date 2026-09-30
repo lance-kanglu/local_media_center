@@ -61,7 +61,10 @@ class _LocalMediaCenterAppState extends State<LocalMediaCenterApp> {
                 }
               },
             },
-            child: Focus(autofocus: true, child: child ?? const SizedBox.shrink()),
+            child: Focus(
+              autofocus: true,
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         },
       ),

@@ -9,7 +9,9 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
   final AppState state = AppScope.read(context);
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 
-  final String? initial = state.libraries.isEmpty ? null : state.libraries.first.path;
+  final String? initial = state.libraries.isEmpty
+      ? null
+      : state.libraries.first.path;
   final PickerResult result = await _withPickerHint(
     context,
     () => FolderPicker.pickFolder(title: '选择媒体库文件夹', initialDirectory: initial),
@@ -29,9 +31,7 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
   if (error != null) {
     messenger.showSnackBar(SnackBar(content: Text(error)));
   } else {
-    messenger.showSnackBar(
-      SnackBar(content: Text('已添加媒体库：${result.path}')),
-    );
+    messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：${result.path}')));
   }
 }
 
