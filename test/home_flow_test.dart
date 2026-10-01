@@ -300,6 +300,24 @@ void main() {
     expect((hovered.border! as Border).top.color, isNot(AppTheme.divider));
   });
 
+  testWidgets('「打开目录」把目录本身交给 explorer，不带 /select 前缀', (
+    WidgetTester tester,
+  ) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+
+    expect(find.text('打开目录'), findsOneWidget);
+    expect(find.text('打开所在文件夹'), findsNothing);
+
+    // `/select,<路径>` 只有路径不含空格时才生效：路径一含空格，Dart 给参数加引号后
+    // explorer 就认不出这个开关，退回去打开默认位置 (实测落在「文档」)。媒体库目录名里
+    // 空格是常态，所以这里必须只传目录本身。
+    const String path = r'D:\资源\[03] 兴趣\动画\[1995.10] 新世纪福音战士 [BDRip 1080p]';
+    expect(explorerOpenArguments(path), <String>[path]);
+  });
+
   testWidgets('海报墙把同年同标题的多个入口归并成一张海报', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);

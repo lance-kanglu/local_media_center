@@ -296,12 +296,12 @@ class _Hero extends StatelessWidget {
                   ),
                   const SizedBox(width: 12),
                   OutlinedButton.icon(
-                    onPressed: () => _revealInExplorer(entry.dirPath),
+                    onPressed: () => _openInExplorer(entry.dirPath),
                     icon: const Icon(
                       Icons.folder_open_rounded,
                       size: _kHeroActionIconSize,
                     ),
-                    label: const Text('打开所在文件夹'),
+                    label: const Text('打开目录'),
                   ),
                   const SizedBox(width: 12),
                   OutlinedButton.icon(
@@ -800,10 +800,23 @@ class _MissingPane extends StatelessWidget {
   }
 }
 
-/// 在资源管理器里定位到入口目录。
-void _revealInExplorer(String path) {
+/// 打开入口目录时交给 `explorer.exe` 的参数。
+///
+/// 只把目录本身作为唯一参数，**不要**加 `/select,` 前缀。实测 (`Process.run`)：
+///
+/// - `/select,<目录>` 在目录**不含空格**时正常，含空格时只打开默认位置 (落在「文档」)；
+/// - 只传目录本身时，含空格、方括号、`&` 与日文的目录名都能正确打开。
+///
+/// 差别就在空格：Dart 在 Windows 上会给含空格的参数整体加引号 (单独传目录时正是靠它
+/// 才没被空格拆开)，而 explorer 认不出被引号包住的 `/select,` 开关。媒体库目录名里空格
+/// 是常态，所以旧的写法等于从未生效；现在打开的正是入口目录本身，按钮也随之改名。
+@visibleForTesting
+List<String> explorerOpenArguments(String path) => <String>[path];
+
+/// 在资源管理器里打开入口目录。
+void _openInExplorer(String path) {
   if (!Platform.isWindows) {
     return;
   }
-  Process.run('explorer.exe', <String>['/select,$path']);
+  Process.run('explorer.exe', explorerOpenArguments(path));
 }
