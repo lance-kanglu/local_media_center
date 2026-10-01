@@ -55,6 +55,12 @@ class Win32Window {
   // Moves the window to the centre of the current monitor's work area.
   void CenterOnScreen();
 
+  // Switches between borderless full screen (covering the whole monitor, task
+  // bar included) and the windowed placement that was saved on entering full
+  // screen. Must be called after |Create|; |Show| may still be pending, in
+  // which case the window keeps its current visibility.
+  void SetFullscreen(bool fullscreen);
+
   // Return a RECT representing the bounds of the current client area.
   RECT GetClientArea();
 
@@ -94,6 +100,14 @@ class Win32Window {
   static void UpdateTheme(HWND const window);
 
   bool quit_on_close_ = false;
+
+  // True while the window is borderless full screen.
+  bool fullscreen_ = false;
+
+  // Window style and placement as they were before entering full screen, so
+  // that leaving it restores exactly the same size and position.
+  LONG_PTR windowed_style_ = 0;
+  WINDOWPLACEMENT windowed_placement_ = {};
 
   // DPI scale factor of the monitor the window was created on. Kept because
   // WM_GETMINMAXINFO arrives during CreateWindow, before the handle is usable.

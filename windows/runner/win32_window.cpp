@@ -205,11 +205,25 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
 
     case WM_GETMINMAXINFO: {
+      if (fullscreen_) {
+        // The borderless full screen window is sized to the monitor, which can
+        // be smaller than the minimum windowed size on an unusual setup.
+        break;
+      }
       auto* info = reinterpret_cast<MINMAXINFO*>(lparam);
       info->ptMinTrackSize.x = Scale(kMinWindowWidth, scale_factor_);
       info->ptMinTrackSize.y = Scale(kMinWindowHeight, scale_factor_);
       return 0;
     }
+
+    case WM_SYSKEYDOWN:
+      // Alt+Enter toggles full screen, the convention shared by mpv and most
+      // media players. The 29th bit of lparam tells that Alt is held down.
+      if (wparam == VK_RETURN && (lparam & (1 << 29)) != 0) {
+        SetFullscreen(!fullscreen_);
+        return 0;
+      }
+      break;
 
     case WM_DPICHANGED: {
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
@@ -305,6 +319,57 @@ void Win32Window::CenterOnScreen() {
   const int y = work_area.top + ((work_area.bottom - work_area.top) - height) / 2;
   SetWindowPos(window_handle_, nullptr, x, y, 0, 0,
                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+void Win32Window::SetFullscreen(bool fullscreen) {
+  if (!window_handle_ || fullscreen_ == fullscreen) {
+    return;
+  }
+
+  if (fullscreen) {
+    windowed_style_ = GetWindowLongPtr(window_handle_, GWL_STYLE);
+    windowed_placement_ = {};
+    windowed_placement_.length = sizeof(WINDOWPLACEMENT);
+    if (!GetWindowPlacement(window_handle_, &windowed_placement_)) {
+      windowed_placement_ = {};
+    }
+
+    MONITORINFO info{};
+    info.cbSize = sizeof(MONITORINFO);
+    if (!GetMonitorInfo(
+            MonitorFromWindow(window_handle_, MONITOR_DEFAULTTONEAREST),
+            &info)) {
+      return;
+    }
+
+    // Keep the window's current visibility: this also runs before the first
+    // Flutter frame, and it is that frame which shows the window (see
+    // FlutterWindow::OnCreate), so the window must not pop up empty here.
+    const LONG_PTR visible_style = windowed_style_ & WS_VISIBLE;
+
+    // Flipped before the style change: WM_GETMINMAXINFO arrives during
+    // SetWindowPos and must not clamp the window back to the minimum size.
+    fullscreen_ = true;
+    SetWindowLongPtr(window_handle_, GWL_STYLE,
+                     WS_POPUP | WS_CLIPCHILDREN | visible_style);
+    SetWindowPos(window_handle_, HWND_TOP, info.rcMonitor.left,
+                 info.rcMonitor.top, info.rcMonitor.right - info.rcMonitor.left,
+                 info.rcMonitor.bottom - info.rcMonitor.top,
+                 SWP_FRAMECHANGED | SWP_NOOWNERZORDER |
+                     (visible_style != 0 ? SWP_SHOWWINDOW : 0U));
+    return;
+  }
+
+  fullscreen_ = false;
+  if (windowed_style_ != 0) {
+    SetWindowLongPtr(window_handle_, GWL_STYLE, windowed_style_);
+  }
+  if (windowed_placement_.length != 0) {
+    SetWindowPlacement(window_handle_, &windowed_placement_);
+  }
+  SetWindowPos(window_handle_, nullptr, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER |
+                   SWP_FRAMECHANGED);
 }
 
 bool Win32Window::OnCreate() {
