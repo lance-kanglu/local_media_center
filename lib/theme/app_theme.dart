@@ -7,36 +7,39 @@ class AppTheme {
   /// 统一字体族：拉丁字母与数字继续用系统 UI 字体。
   static const String fontFamily = 'Segoe UI';
 
-  /// 汉字字形回退链：简体 (CN / SC) → 繁体 (TC / HK) → 日文 (JP)。
+  /// 汉字字形回退链：简体 (CN / SC) → 繁体 (TC / HK) → 日文 (JP) → 韩文 (KR)。
   ///
   /// Flutter 默认不指定汉字字体，交给引擎按系统字符回退去挑，Windows 上会挑中
   /// 日文字体 (本机实测是 MS Gothic)，于是「海」「画」这类中日字形有别的字都写成
   /// 日文字形。显式给出回退链后，汉字一律先取简体字库；简体字库里没有的字再依次
-  /// 退到繁体、日文字库。字库名不在本机时会被跳过，因此可以把几个常见的都列上。
+  /// 退到繁体、日文、韩文字库。字库名不在本机时会被跳过，因此可以把几个常见的都列上。
+  ///
+  /// 顺序不能乱：日文与韩文字库同样覆盖大量汉字，排在简体 / 繁体前面会把汉字抢成
+  /// 日文或韩文字形。每段内部按「Windows 自带 → Noto 单区 (SC / TC / HK / JP / KR)
+  /// → Noto CJK」排：自带字库最贴合系统观感，缺字时退到同区的 Noto，最后才退到
+  /// pan-CJK 的那几款。
   static const List<String> fontFamilyFallback = <String>[
     // 简体 (CN / SC)
     'Microsoft YaHei UI',
     'Microsoft YaHei',
     'Noto Sans SC',
     'Noto Sans CJK SC',
-    'DengXian',
-    'SimHei',
-    'SimSun',
     // 繁体 (TC / HK)
     'Microsoft JhengHei UI',
     'Microsoft JhengHei',
-    'Noto Sans CJK HK',
+    'Noto Sans TC',
+    'Noto Sans HK',
     'Noto Sans CJK TC',
-    'MingLiU',
-    'PMingLiU',
+    'Noto Sans CJK HK',
     // 日文 (JP)
     'Yu Gothic UI',
     'Yu Gothic',
-    'Meiryo UI',
-    'Meiryo',
-    'MS UI Gothic',
-    'MS Gothic',
+    'Noto Sans JP',
     'Noto Sans CJK JP',
+    // 韩文 (KR)
+    'Malgun Gothic',
+    'Noto Sans KR',
+    'Noto Sans CJK KR',
   ];
 
   /// 带统一字体与汉字回退链的样式基座，所有自定义 [TextStyle] 都由它派生。

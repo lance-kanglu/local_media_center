@@ -42,25 +42,53 @@ int colorDistance(int a, int b) =>
 const int kMinSwitchThumbContrast = 150;
 
 void main() {
-  test('汉字回退链按「简体 → 繁体 → 日文」排列', () {
+  test('汉字回退链按「简体 → 繁体 → 日文 → 韩文」排列', () {
     const List<String> chain = AppTheme.fontFamilyFallback;
 
-    // 简体字库必须排在繁体、日文字库前面，否则「海」「画」这类中日字形有别的字
-    // 会优先写成日文字形。
+    int at(String family) {
+      final int index = chain.indexOf(family);
+      expect(index, isNot(-1), reason: '$family 应当在回退链里');
+      return index;
+    }
+
+    // 简体字库必须排在繁体、日文、韩文字库前面，否则「海」「画」这类中日字形有别的
+    // 字会优先写成日文字形。
     expect(chain.first, 'Microsoft YaHei UI');
-    expect(
-      chain.indexOf('Microsoft YaHei UI'),
-      lessThan(chain.indexOf('Microsoft JhengHei UI')),
-    );
-    expect(
-      chain.indexOf('Microsoft YaHei UI'),
-      lessThan(chain.indexOf('SimHei')),
-    );
-    expect(
-      chain.indexOf('Microsoft JhengHei UI'),
-      lessThan(chain.indexOf('Yu Gothic UI')),
-    );
-    expect(chain.indexOf('SimHei'), lessThan(chain.indexOf('Yu Gothic UI')));
+    expect(at('Microsoft YaHei UI'), lessThan(at('Microsoft JhengHei UI')));
+    // 繁体在日文之前：日文字库里同样有大量汉字，排前面会把繁体字写成日文字形。
+    expect(at('Microsoft JhengHei UI'), lessThan(at('Yu Gothic UI')));
+    expect(at('Noto Sans CJK TC'), lessThan(at('Yu Gothic UI')));
+    // 韩文排在最后：韩文字库同样覆盖汉字，排前面会抢走中日字形。
+    expect(at('Yu Gothic UI'), lessThan(at('Malgun Gothic')));
+    expect(at('Noto Sans CJK JP'), lessThan(at('Malgun Gothic')));
+    expect(at('Malgun Gothic'), lessThan(at('Noto Sans CJK KR')));
+
+    // 每段内部先 Windows 自带、再 Noto 单区 (SC / TC / HK / JP / KR)、最后 Noto CJK。
+    expect(at('Microsoft YaHei UI'), lessThan(at('Noto Sans SC')));
+    expect(at('Noto Sans SC'), lessThan(at('Noto Sans CJK SC')));
+    expect(at('Microsoft JhengHei UI'), lessThan(at('Noto Sans TC')));
+    expect(at('Noto Sans TC'), lessThan(at('Noto Sans HK')));
+    expect(at('Noto Sans HK'), lessThan(at('Noto Sans CJK TC')));
+    expect(at('Noto Sans CJK TC'), lessThan(at('Noto Sans CJK HK')));
+    expect(at('Yu Gothic UI'), lessThan(at('Noto Sans JP')));
+    expect(at('Noto Sans JP'), lessThan(at('Noto Sans CJK JP')));
+    expect(at('Malgun Gothic'), lessThan(at('Noto Sans KR')));
+    expect(at('Noto Sans KR'), lessThan(at('Noto Sans CJK KR')));
+
+    // 这几款已经按需求从链上摘掉了 (要么本机没有、要么会让字形走偏)，别再加回来。
+    for (final String removed in <String>[
+      'DengXian',
+      'SimHei',
+      'SimSun',
+      'MingLiU',
+      'PMingLiU',
+      'Meiryo UI',
+      'Meiryo',
+      'MS UI Gothic',
+      'MS Gothic',
+    ]) {
+      expect(chain, isNot(contains(removed)), reason: '$removed 已从回退链移除');
+    }
   });
 
   testWidgets('普通文字、按钮、输入框提示、提示气泡与浮动提示都用同一套字体', (WidgetTester tester) async {
