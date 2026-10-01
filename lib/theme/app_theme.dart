@@ -78,6 +78,34 @@ class AppTheme {
   /// 海报圆角。
   static const double posterRadius = 10;
 
+  /// 开关 (Switch) 滑块的颜色 —— 只跟着开关状态走，不跟着悬停 / 聚焦 / 按下变。
+  ///
+  /// Material 3 的默认值在这套配色下有两处会把「圆」吃掉：
+  ///
+  /// - **选中时**悬停 / 聚焦 / 按下会把滑块换成 `primaryContainer`，而色板里没指定容器色，
+  ///   `ColorScheme.primaryContainer` 的取值是 `_primaryContainer ?? primary`，于是它与
+  ///   琥珀金轨道同色，滑块整个看不见 (实测 primaryContainer == primary == #E5A00D)；
+  /// - **未选中时**滑块取 `outline` (#232A36)，与轨道 `surfaceContainerHighest` (#1C2230)
+  ///   也几乎同色。
+  ///
+  /// 因此这里把滑块钉死成「选中深色 / 未选中浅灰」，状态改由轨道提亮 + 描边表达。
+  static const Color switchThumbOn = Color(0xFF1A1206);
+
+  static const Color switchThumbOff = textSecondary;
+
+  /// 开关轨道的底色：未选中 / 悬停高亮 / 选中 (琥珀金) / 选中且悬停 / 选中且聚焦。
+  static const Color switchTrackOff = surfaceHigh;
+
+  static const Color switchTrackOffHighlight = surfaceHover;
+
+  /// 选中且悬停 / 按下时的轨道 —— 比常态的琥珀金亮一档，与排序按钮的悬停同思路。
+  static Color get switchTrackOnHighlight =>
+      Color.lerp(accent, Colors.white, 0.16)!;
+
+  /// 选中且聚焦时的轨道，再亮一档 (与悬停区分开)。
+  static Color get switchTrackOnFocus =>
+      Color.lerp(accent, Colors.white, 0.26)!;
+
   /// 海报投影。
   static List<BoxShadow> posterShadow({
     double opacity = 0.45,
@@ -216,6 +244,59 @@ class AppTheme {
       progressIndicatorTheme: const ProgressIndicatorThemeData(
         color: accent,
         linearTrackColor: surfaceHigh,
+      ),
+      // 开关：滑块颜色固定，悬停 / 聚焦 / 按下改由轨道提亮与描边表达
+      // (M3 默认会在这些状态下把选中滑块换成与轨道同色的 primaryContainer)。
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith<Color?>((
+          Set<WidgetState> states,
+        ) {
+          final Color base = states.contains(WidgetState.selected)
+              ? switchThumbOn
+              : switchThumbOff;
+          return states.contains(WidgetState.disabled)
+              ? base.withValues(alpha: 0.4)
+              : base;
+        }),
+        trackColor: WidgetStateProperty.resolveWith<Color?>((
+          Set<WidgetState> states,
+        ) {
+          final bool selected = states.contains(WidgetState.selected);
+          if (states.contains(WidgetState.disabled)) {
+            return selected ? accent.withValues(alpha: 0.35) : switchTrackOff;
+          }
+          final bool highlighted =
+              states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused) ||
+              states.contains(WidgetState.pressed);
+          if (selected) {
+            if (states.contains(WidgetState.focused)) {
+              return switchTrackOnFocus;
+            }
+            return highlighted ? switchTrackOnHighlight : accent;
+          }
+          return highlighted ? switchTrackOffHighlight : switchTrackOff;
+        }),
+        // 聚焦与悬停：焦点一律用一圈描边标出 (与卡片焦点环同一套语言)，
+        // 悬停则用底色提亮 / 淡描边。选中时轨道本身是琥珀金，琥珀金描边看不出来，
+        // 改用与滑块同色的深色环。
+        trackOutlineColor: WidgetStateProperty.resolveWith<Color?>((
+          Set<WidgetState> states,
+        ) {
+          final bool selected = states.contains(WidgetState.selected);
+          if (states.contains(WidgetState.focused)) {
+            return selected ? switchThumbOn.withValues(alpha: 0.75) : accent;
+          }
+          if (selected) {
+            return Colors.transparent;
+          }
+          if (states.contains(WidgetState.disabled)) {
+            return divider;
+          }
+          return states.contains(WidgetState.hovered)
+              ? accent.withValues(alpha: 0.5)
+              : divider;
+        }),
       ),
     );
   }

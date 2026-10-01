@@ -1,5 +1,9 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/theme/app_theme.dart';
 
@@ -21,6 +25,21 @@ bool hasCjkChain(TextStyle? style) {
       (style?.fontFamilyFallback?.contains(AppTheme.fontFamilyFallback.first) ??
           false);
 }
+
+/// 两个颜色「分得开」的程度：三通道差之和 (0 表示同色)。
+///
+/// 断言开关滑块与轨道时要看这个而不是 `isNot` —— 滑块若换成比轨道只亮一档的近似色，
+/// `isNot` 也算「不同」，可肉眼上那个圆已经糊在轨道里了。
+int colorDistance(int a, int b) =>
+    ((a >> 16 & 0xff) - (b >> 16 & 0xff)).abs() +
+    ((a >> 8 & 0xff) - (b >> 8 & 0xff)).abs() +
+    ((a & 0xff) - (b & 0xff)).abs();
+
+/// 滑块与轨道至少差这么多才算「看得见那个圆」。
+///
+/// 实测：修好后选中态是深色滑块压琥珀金轨道 (距离 ~350)、未选中态是浅灰滑块压深色
+/// 轨道 (~390)；坏掉时滑块与轨道同为琥珀金 (距离 ~0)，或只是亮一档的近似色 (~46)。
+const int kMinSwitchThumbContrast = 150;
 
 void main() {
   test('汉字回退链按「简体 → 繁体 → 日文」排列', () {
@@ -86,5 +105,179 @@ void main() {
     // 让 SnackBar 的自动消失计时器走完，别把它留到测试结束。
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
+  });
+
+  test('开关：滑块颜色不随悬停 / 聚焦 / 按下变，且永远与轨道分得开', () {
+    final SwitchThemeData theme = AppTheme.dark().switchTheme;
+    final WidgetStateProperty<Color?> thumb = theme.thumbColor!;
+    final WidgetStateProperty<Color?> track = theme.trackColor!;
+
+    // 四种「选中」状态：滑块必须是同一个颜色 —— M3 默认会在后三种里把它换成
+    // primaryContainer，而本主题没指定容器色 (primaryContainer 回退成 primary 琥珀金)，
+    // 于是滑块与轨道同色、圆消失。
+    for (final Set<WidgetState> states in <Set<WidgetState>>[
+      <WidgetState>{WidgetState.selected},
+      <WidgetState>{WidgetState.selected, WidgetState.hovered},
+      <WidgetState>{WidgetState.selected, WidgetState.focused},
+      <WidgetState>{WidgetState.selected, WidgetState.pressed},
+    ]) {
+      expect(
+        thumb.resolve(states),
+        AppTheme.switchThumbOn,
+        reason: '选中滑块在 $states 下必须是同一个深色，不能跟着状态换色',
+      );
+      expect(
+        colorDistance(
+          thumb.resolve(states)!.toARGB32(),
+          track.resolve(states)!.toARGB32(),
+        ),
+        greaterThan(kMinSwitchThumbContrast),
+        reason: '$states：滑块与轨道分不开就等于没有那个圆',
+      );
+    }
+
+    // 未选中：滑块与轨道同样要分得开 (M3 默认的滑块 outline #232A36 与轨道
+    // surfaceContainerHighest #1C2230 几乎同色)。
+    for (final Set<WidgetState> states in <Set<WidgetState>>[
+      <WidgetState>{},
+      <WidgetState>{WidgetState.hovered},
+      <WidgetState>{WidgetState.focused},
+    ]) {
+      expect(thumb.resolve(states), AppTheme.switchThumbOff);
+      expect(
+        colorDistance(
+          thumb.resolve(states)!.toARGB32(),
+          track.resolve(states)!.toARGB32(),
+        ),
+        greaterThan(kMinSwitchThumbContrast),
+        reason: '$states：未选中时滑块也要看得见',
+      );
+    }
+
+    // 状态反馈改在轨道上：悬停亮一档、聚焦再亮一档，两者都能与常态区分。
+    const Set<WidgetState> on = <WidgetState>{WidgetState.selected};
+    final Color idle = track.resolve(on)!;
+    final Color hovered = track.resolve(<WidgetState>{
+      WidgetState.selected,
+      WidgetState.hovered,
+    })!;
+    final Color focused = track.resolve(<WidgetState>{
+      WidgetState.selected,
+      WidgetState.focused,
+    })!;
+    expect(idle, AppTheme.accent);
+    expect(hovered, isNot(idle));
+    expect(focused, isNot(idle));
+    expect(focused, isNot(hovered), reason: '聚焦要比悬停更明显一点');
+
+    // 焦点一律用一圈描边标出：未选中时是琥珀金环，选中时轨道本身就是琥珀金、
+    // 琥珀金环看不出来，改用与滑块同色的深色环。
+    final WidgetStateProperty<Color?> outline = theme.trackOutlineColor!;
+    expect(
+      outline.resolve(<WidgetState>{WidgetState.selected, WidgetState.focused}),
+      AppTheme.switchThumbOn.withValues(alpha: 0.75),
+    );
+    expect(
+      outline.resolve(<WidgetState>{WidgetState.focused}),
+      AppTheme.accent,
+    );
+    expect(outline.resolve(on), Colors.transparent);
+  });
+
+  testWidgets('开关选中时悬停不会把那个圆弄丢', (WidgetTester tester) async {
+    final FocusNode node = FocusNode();
+    addTearDown(node.dispose);
+    final GlobalKey key = GlobalKey();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          backgroundColor: AppTheme.background,
+          body: Center(
+            child: RepaintBoundary(
+              key: key,
+              child: SizedBox(
+                width: 120,
+                height: 60,
+                child: Center(
+                  child: Switch(
+                    value: true,
+                    onChanged: (_) {},
+                    focusNode: node,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // 量的是「画出来的像素」：盒子 120×60 逻辑像素、DPR 2 → 240×120 物理像素，
+    // 开关占正中 52×48，轨道从 x=34 起，滑块圆心约在 x=74。
+    const int width = 240;
+    const int trackX = 80; // 逻辑 x=40：轨道左段
+    const int thumbX = 148; // 逻辑 x=74：滑块圆心
+    const int midY = 60;
+
+    Future<int> pixelAt(int x, int y) async {
+      final RenderRepaintBoundary boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      late ByteData data;
+      await tester.runAsync(() async {
+        final ui.Image image = await boundary.toImage(pixelRatio: 2);
+        data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        image.dispose();
+      });
+      final int offset = (y * width + x) * 4;
+      return (data.getUint8(offset) << 16) |
+          (data.getUint8(offset + 1) << 8) |
+          data.getUint8(offset + 2);
+    }
+
+    final int idleTrack = await pixelAt(trackX, midY);
+    final int idleThumb = await pixelAt(thumbX, midY);
+    expect(
+      colorDistance(idleThumb, idleTrack),
+      greaterThan(kMinSwitchThumbContrast),
+      reason: '常态下就应当看得见滑块',
+    );
+
+    // 悬停 / 聚焦的高亮回调受 FocusManager.highlightMode 门控，测试环境默认是
+    // touch 模式，两个回调都不会触发 —— 先发一个无关按键把模式切成 traditional。
+    await tester.sendKeyEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+
+    final TestGesture mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(Switch)));
+    await tester.pumpAndSettle();
+
+    final int hoveredTrack = await pixelAt(trackX, midY);
+    final int hoveredThumb = await pixelAt(thumbX, midY);
+    expect(
+      colorDistance(hoveredThumb, hoveredTrack),
+      greaterThan(kMinSwitchThumbContrast),
+      reason: '悬停时滑块糊进轨道里，就等于那个圆消失了',
+    );
+    expect(hoveredTrack, isNot(idleTrack), reason: '悬停要看得见反馈，反馈改在轨道上');
+
+    // 聚焦：鼠标移开，只留键盘焦点。
+    await mouse.moveTo(const Offset(2, 2));
+    node.requestFocus();
+    await tester.pumpAndSettle();
+
+    final int focusedTrack = await pixelAt(trackX, midY);
+    final int focusedThumb = await pixelAt(thumbX, midY);
+    expect(
+      colorDistance(focusedThumb, focusedTrack),
+      greaterThan(kMinSwitchThumbContrast),
+    );
+    expect(focusedTrack, isNot(idleTrack));
   });
 }
