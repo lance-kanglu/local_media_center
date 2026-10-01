@@ -37,7 +37,7 @@ dart format lib test
 flutter analyze
 ```
 
-编译产物位于 `build\windows\x64\runner\Release\`，整个目录拷走即可分发，双击其中的 `local_media_center.exe` 运行。
+编译产物位于 `build\windows\x64\runner\Release\`，整个目录拷走即可分发，双击其中的 `local_media_center.exe` 运行；想做成能双击安装的安装器，见下面的「打包分发」。
 
 开发调试直接跑 `flutter run -d windows`。
 
@@ -54,6 +54,36 @@ uv run --with pillow --no-project python tool/generate_icon.py
 ```
 
 脚本把它降采样成多尺寸的 `windows\runner\resources\app_icon.ico`，`flutter build windows` 时由 `Runner.rc` 嵌进可执行文件。
+
+### 打包分发 (utils 三脚本)
+
+`utils\` 下三个 PowerShell 脚本串起一条 **编译 → 打包 → 安装** 链路，把整个 Release 目录做成可双击安装的安装包：
+
+| 脚本 | 职责 | 产物 |
+| --- | --- | --- |
+| `utils\build.ps1` | `flutter build windows --release`，并把产物归拢到 `dist\` | `dist\` (exe + `data\` + 运行库) |
+| `utils\drop.ps1` | 把 `dist\` 压成 `Setup.7z`，再用 Gen-InstallScript3 生成安装脚本 | 桌面 `local_media_center\` 下的 `Setup.7z` / `Setup.ps1` / `Setup.cmd` |
+| `utils\install.ps1` | 依次跑 build → drop，再新窗口启动桌面上的 `Setup.cmd` | — |
+
+```powershell
+# 只编译 (产物进 dist\)
+pwsh -File utils\build.ps1
+
+# 编译 + 打包并安装 (一键链路)
+pwsh -File utils\install.ps1
+```
+
+打包与安装还需要两个**只在分发时用到**的外部程序：
+
+| 程序 | 版本 | 说明 |
+| --- | :-: | --- |
+| 7-Zip | ≥26 | 提供 `7za.exe`：`drop.ps1` 用它压缩，安装脚本用它解压 (装了完整版 7-Zip 亦可) |
+| Gen-InstallScript3.exe | ≥3.3 | 生成 `Setup.ps1` + `Setup.cmd`，需在 `Path` 中 |
+
+双击桌面上的 `Setup.cmd` 即开始安装：解压到 `%LocalAppData%\Programs\local_media_center\`，并在桌面创建名为 **「本地媒体中心」** 的快捷方式。
+
+> **注意：** 三个脚本是 `.ps1` 而不是 `.cmd` —— 快捷方式名是中文，`.cmd` 的参数要过系统 ANSI 代码页，中文会被写坏。`.ps1` 双击默认不运行 (执行策略与文件关联)，请用上面的 `pwsh -File ...`，或右键「使用 PowerShell 运行」。
+> **注意：** `drop.ps1` 会**先删掉**桌面上同名的 `local_media_center\` 文件夹再重建，别往那个文件夹里放别的东西。
 
 ## 使用说明
 
@@ -165,6 +195,7 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 - **标签分类不对** (压制组被认成制作公司、某字幕组落进「未知」)：程序不内置任何标签，所以刚扫完的库里边都是「未知」。到「设置 → 标签知识」把标签从「未知」拖到「制作公司」或「压制 / 字幕组」，保存后自动重新扫描；归错了就拖回「未知」或点标签上的小叉撤销。
 - **从旧版本升级后，标签全变成「未知」了**：v1.7 起不再内置标签名单，旧配置里那份名单 (内置默认，以及你在它基础上改过的结果) 已被清空，启动时海报墙顶部会给出一次提示。重新归类一次即可，归类结果会一直记住，不会因为升级再丢。旧配置仍原样保留在 `config.json.bak` 里，需要时可以从里面把名字抄回来。
 - **设置里有个标签是灰的**：它当前扫描里已经看不到了 (媒体库删掉了那一版，或只是把某个媒体库停用了 —— 停用的库不参与扫描)。不影响使用，点标签上的小叉清掉即可；如果只是暂时停用，重新启用后它会自己恢复成强调色。
+- **怎么卸载**：安装器只负责装，不带卸载 —— 删掉安装目录 `%LocalAppData%\Programs\local_media_center\` 与桌面上的「本地媒体中心」快捷方式即可。媒体库配置与播放记录在 `%APPDATA%\local_media_center\config.json`，要一并清干净就删这个文件夹。
 - **启动参数里的路径没有生效**：路径含空格或方括号时必须用双引号包住，否则会被拆成多个参数，程序只会拿到其中的第一段。
 - **界面里的汉字字形是日文字形**：字体族与汉字回退链写在 `lib/theme/app_theme.dart` 的 `AppTheme.fontFamily` / `AppTheme.fontFamilyFallback` 里，顺序固定为简体 (CN / SC) → 繁体 (TC / HK) → 日文 (JP) → 韩文 (KR)；要让繁体字形优先，把繁体那几款字库挪到简体前面即可。
 - **`flutter test` 偶发报 `did not complete` 或 `Connection closed before test suite loaded`**：这是本机 `flutter test` 运行器与测试 isolate 之间连接中断导致的，**与本项目代码无关**。实测数据 (每组各跑 12 次)：
@@ -210,6 +241,12 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 - 摘掉 `DengXian` / `SimHei` / `SimSun` (本机排在雅黑与 Noto 之后，几乎轮不到，真轮到也说明雅黑与 Noto 都缺字) 与 `MingLiU` / `PMingLiU` / `Meiryo UI` / `Meiryo` / `MS UI Gothic` / `MS Gothic` (本机装的几款要么没装、要么正是当年把汉字写成日文字形的那批)；
 - 段序不能乱：日文与韩文字库同样覆盖大量汉字，排在简体 / 繁体前面会把汉字抢成日文或韩文字形 —— 「简体 < 繁体 < 日文 < 韩文」与段内的「自带 < Noto 单区 < Noto CJK」都写进 [test/app_theme_test.dart](test/app_theme_test.dart) 的链序用例，连同上面那份「已移除名单」一起守着；
 - 实测各段在本机的命中情况 (GDI+ 字库族枚举 + fontTools 字形覆盖)：本机装的是 `Noto Sans SC` 与 `Noto Sans CJK {SC, TC, JP, KR, HK}`，**没有** `Noto Sans TC` / `Noto Sans HK` / `Noto Sans JP` / `Noto Sans KR` / `Noto Sans CJK TC` —— 这五条在本机被跳过 (列上是为了兼容只装单区 Noto 的机器)。谚文 (U+D55C / U+AC00) 覆盖：`Microsoft YaHei UI` / `Noto Sans SC` / `Microsoft JhengHei UI` / `Yu Gothic UI` 都**不含**，含的是 `Noto Sans CJK SC` / `JP` / `KR` / `HK` 与 `Malgun Gothic`，所以本机韩文实际由排在更前面的 `Noto Sans CJK SC` 渲染，`Malgun Gothic` 是「没装 Noto CJK」时的兜底 (干净系统上只有它一定有谚文)。要让 `Malgun Gothic` 真的接管韩文，得把它挪到 `Noto Sans CJK SC` 之前。
+
+**打包分发**：
+
+- 新增 `utils\` 三脚本，串起 **编译 → 打包 → 安装** 链路：`build.ps1` 编译并把产物归拢到 `dist\`，`drop.ps1` 压成 `Setup.7z` 后用 Gen-InstallScript3 生成 `Setup.ps1` + `Setup.cmd` 并移到桌面 `local_media_center\`，`install.ps1` 一键串联并新窗口启动 `Setup.cmd`；
+- 三个脚本写成 `.ps1` 而非 `.cmd`：桌面快捷方式名是中文 (「本地媒体中心」)，`.cmd` 的参数要过系统 ANSI 代码页会把中文写坏；脚本本身落成 UTF-8 带 BOM + CRLF，含中文的 `.ps1` 少了 BOM 会被 Windows PowerShell 5.1 按 ANSI 解码而乱码；
+- 安装器走 `programs-notop` 预设 (Release 目录是散文件)，装到 `%LocalAppData%\Programs\local_media_center\`，桌面快捷方式名为「本地媒体中心」。
 
 **顺带修掉的界面问题**：
 
