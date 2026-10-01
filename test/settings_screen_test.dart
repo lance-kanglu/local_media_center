@@ -454,6 +454,44 @@ void main() {
     // 停用的库不参与扫描，于是它独有的标签在停用期间显灰；重新启用后就恢复强调色。
     expect(_chipColor(tester, 'studio', 'WIT STUDIO'), AppTheme.textSecondary);
   });
+  testWidgets('标签知识：三栏标签区固定等高，不随栏里标签多少浮动', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync(recursive: true);
+    // 「未知」栏塞满十条，另外两栏一多一少 —— 高度一旦浮动，这三块底色就会参差不齐。
+    for (int i = 0; i < 10; i++) {
+      _writeEntry(library, '[2018.10] 作品$i [Tag-$i]');
+    }
+
+    final AppState state = AppState(
+      store: InMemorySettingsStore(
+        AppSettings(
+          libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+          hasCompletedFirstRun: true,
+          tagKnowledge: const TagKnowledge(
+            groups: <String>['VCB-Studio'],
+            studios: <String>[],
+          ),
+        ),
+      ),
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpAt(tester, state, const SettingsScreen());
+
+    expect(state.unknownTags.length, 10);
+
+    double poolHeight(String pool) =>
+        tester.getSize(find.byKey(ValueKey<String>('tag-pool-$pool'))).height;
+
+    expect(poolHeight('unknown'), kTagPoolHeight);
+    expect(poolHeight('group'), kTagPoolHeight);
+    expect(poolHeight('studio'), kTagPoolHeight, reason: '空栏也要与满栏一样高');
+  });
 }
 
 /// 取某一栏里某个标签的字色 —— 「当前扫描里没有」的灰度标记就落在它身上。

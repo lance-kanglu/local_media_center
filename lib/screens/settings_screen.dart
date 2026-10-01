@@ -11,6 +11,13 @@ import '../utils/tag_search.dart';
 import '../widgets/picker_actions.dart';
 import 'home_screen.dart' show kPagePadding;
 
+/// 「标签知识」三栏里标签区的固定高度。
+///
+/// 三栏必须一样高：早先用的是 `minHeight ~ maxHeight` 的浮动高度，栏里标签一多一少，
+/// 三块底色就跟着高高低低，标题与下面的添加行也错开一大截，看着很零碎。
+/// 内容超过这个高度时标签区自己滚动，不再把这一栏撑长。
+const double kTagPoolHeight = 232;
+
 /// 设置页：媒体库管理 + mpv 路径 + 标签知识 + 关于。
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
@@ -901,10 +908,8 @@ class _TagPool extends StatelessWidget {
                 return AnimatedContainer(
                   key: ValueKey<String>('tag-pool-${bucket.name}'),
                   duration: const Duration(milliseconds: 120),
-                  constraints: const BoxConstraints(
-                    minHeight: 104,
-                    maxHeight: 232,
-                  ),
+                  // 固定高度：三栏的底色块、标题与添加行都对齐；内容多了自己滚动。
+                  height: kTagPoolHeight,
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: active
