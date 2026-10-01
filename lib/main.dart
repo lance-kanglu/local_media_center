@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'screens/home_screen.dart';
 import 'state/app_scope.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
+import 'widgets/back_navigation.dart';
 
 /// 本地媒体中心：以海报墙浏览本地媒体库，播放一律交给 mpv。
 ///
@@ -43,6 +43,9 @@ class LocalMediaCenterApp extends StatefulWidget {
 class _LocalMediaCenterAppState extends State<LocalMediaCenterApp> {
   final AppState _state = AppState();
 
+  /// 交给 [BackNavigation] 用：全局返回键要从 Navigator 上取，不能靠 builder 的 context。
+  final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
+
   @override
   void initState() {
     super.initState();
@@ -63,25 +66,13 @@ class _LocalMediaCenterAppState extends State<LocalMediaCenterApp> {
       child: MaterialApp(
         title: '本地媒体中心',
         debugShowCheckedModeBanner: false,
+        navigatorKey: _navigatorKey,
         theme: AppTheme.dark(),
         home: const HomeScreen(),
-        builder: (BuildContext context, Widget? child) {
-          return CallbackShortcuts(
-            bindings: <ShortcutActivator, VoidCallback>{
-              // Esc 返回上一页，桌面端的常规预期。
-              const SingleActivator(LogicalKeyboardKey.escape): () {
-                final NavigatorState? navigator = Navigator.maybeOf(context);
-                if (navigator != null && navigator.canPop()) {
-                  navigator.pop();
-                }
-              },
-            },
-            child: Focus(
-              autofocus: true,
-              child: child ?? const SizedBox.shrink(),
-            ),
-          );
-        },
+        builder: (BuildContext context, Widget? child) => BackNavigation(
+          navigatorKey: _navigatorKey,
+          child: child ?? const SizedBox.shrink(),
+        ),
       ),
     );
   }

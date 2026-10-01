@@ -67,7 +67,7 @@ class _DetailScreenState extends State<DetailScreen> {
                       children: <Widget>[
                         _CircleButton(
                           icon: Icons.arrow_back_rounded,
-                          tooltip: '返回海报墙 (Esc)',
+                          tooltip: '返回海报墙',
                           onTap: () => Navigator.of(context).maybePop(),
                         ),
                       ],
