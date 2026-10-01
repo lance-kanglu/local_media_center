@@ -334,11 +334,14 @@ class _PlayerSection extends StatefulWidget {
 
 class _PlayerSectionState extends State<_PlayerSection> {
   final TextEditingController _controller = TextEditingController();
+  final TextEditingController _subtitleFolderController =
+      TextEditingController();
   bool _initialized = false;
 
   @override
   void dispose() {
     _controller.dispose();
+    _subtitleFolderController.dispose();
     super.dispose();
   }
 
@@ -348,11 +351,13 @@ class _PlayerSectionState extends State<_PlayerSection> {
 
     if (!_initialized) {
       _controller.text = state.settings.mpvPath;
+      _subtitleFolderController.text = state.settings.subtitleFolderName;
       _initialized = true;
     }
 
     final String? detected = state.mpvExecutable;
     final bool ready = detected != null;
+    final AppSettings settings = state.settings;
 
     return _Panel(
       title: '播放器 (mpv)',
@@ -444,9 +449,89 @@ class _PlayerSectionState extends State<_PlayerSection> {
               ),
             ],
           ),
+          const SizedBox(height: 18),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          _SwitchRow(
+            title: '播放时让 mpv 全屏',
+            description:
+                '以 --fullscreen=yes 启动 mpv，播放立刻铺满屏幕；'
+                '关闭时由 mpv 自己的配置决定。',
+            switchKey: const ValueKey<String>('mpv-fullscreen-switch'),
+            value: settings.mpvFullscreen,
+            onChanged: state.setMpvFullscreen,
+          ),
+          _SwitchRow(
+            title: '自动读取子目录里的外挂字幕',
+            description:
+                '把字幕所在子目录作为 --sub-file-paths 交给 mpv；'
+                '关闭后 mpv 只会在视频同目录里找字幕。',
+            switchKey: const ValueKey<String>('subtitle-auto-switch'),
+            value: settings.autoLoadSubtitles,
+            onChanged: state.setAutoLoadSubtitles,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              SizedBox(
+                width: 220,
+                child: Text(
+                  '字幕文件夹名',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: settings.autoLoadSubtitles
+                        ? AppTheme.textPrimary
+                        : AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 180,
+                child: TextField(
+                  key: const ValueKey<String>('subtitle-folder-input'),
+                  controller: _subtitleFolderController,
+                  enabled: settings.autoLoadSubtitles,
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: InputDecoration(
+                    hintText: AppSettings.defaultSubtitleFolderName,
+                    isDense: true,
+                  ),
+                  onSubmitted: (String value) => _applySubtitleFolder(state),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton(
+                onPressed: settings.autoLoadSubtitles
+                    ? () => _applySubtitleFolder(state)
+                    : null,
+                child: const Text('应用'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '相对视频目录，默认 ${AppSettings.defaultSubtitleFolderName}。',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
+  }
+
+  /// 应用字幕文件夹名：规范化后写进配置，并把输入框回写成落盘的值，
+  /// 让用户一眼看到非法字符被清掉了 (例如 `Sub/s` 会变成 `Subs`)。
+  Future<void> _applySubtitleFolder(AppState state) async {
+    await state.setSubtitleFolderName(_subtitleFolderController.text);
+    if (!mounted) {
+      return;
+    }
+    _subtitleFolderController.text = state.settings.subtitleFolderName;
   }
 
   Future<void> _verify(BuildContext context, AppState state) async {
@@ -475,6 +560,59 @@ class _PlayerSectionState extends State<_PlayerSection> {
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('关闭'),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一行开关设置：左边标题与说明，右边开关。
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.title,
+    required this.description,
+    required this.value,
+    required this.onChanged,
+    this.switchKey,
+  });
+
+  final String title;
+  final String description;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Key? switchKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    height: 1.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Switch(key: switchKey, value: value, onChanged: onChanged),
         ],
       ),
     );
@@ -758,8 +896,9 @@ class _AboutSection extends StatelessWidget {
           ),
           _AboutLine(
             text:
-                r'5. 若视频所在目录的子目录 (例如 Subs/) 里存在外挂字幕，'
-                r'会作为 --sub-file-paths 传给 mpv。',
+                r'5. 若视频所在目录的子目录 (默认名为 Subs，可在「播放器」里改) '
+                r'里存在外挂字幕，会作为 --sub-file-paths 传给 mpv；'
+                r'不需要这个行为时把「自动读取子目录里的外挂字幕」关掉即可。',
           ),
           _AboutLine(
             text:

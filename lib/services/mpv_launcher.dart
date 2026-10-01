@@ -15,6 +15,7 @@ class MpvPlayRequest {
     this.title,
     this.episodeTitle,
     this.subtitleDirs = const <String>[],
+    this.fullscreen = false,
   });
 
   /// mpv 可执行文件的绝对路径。
@@ -31,6 +32,9 @@ class MpvPlayRequest {
 
   /// 相对视频目录的字幕子目录名，会作为 `--sub-file-paths` 传给 mpv。
   final List<String> subtitleDirs;
+
+  /// 让 mpv 全屏播放 (`--fullscreen=yes`)。
+  final bool fullscreen;
 }
 
 /// 实际拉起 mpv 的函数签名，便于测试注入替身。
@@ -142,6 +146,60 @@ class MpvLauncher {
     }
   }
 
+  /// 计算交给 mpv 的字幕搜索目录 (`--sub-file-paths`)。
+  ///
+  /// [autoLoad] 为 false 时一个都不传 —— mpv 便只会在视频同目录里找字幕；
+  /// 为 true 时把用户配置的字幕文件夹名与扫描到的字幕子目录并起来，
+  /// 去重 (不分大小写) 并保持稳定顺序。真实媒体库常把字幕统一放在 `Subs\`
+  /// 下，而 mpv 默认不会去子目录找，所以这个目录名必须显式传给它。
+  static List<String> subtitleDirsFor({
+    required bool autoLoad,
+    required String folderName,
+    List<String> detected = const <String>[],
+  }) {
+    if (!autoLoad) {
+      return const <String>[];
+    }
+    final List<String> dirs = <String>[];
+    for (final String candidate in <String>[folderName, ...detected]) {
+      final String trimmed = candidate.trim();
+      if (trimmed.isEmpty) {
+        continue;
+      }
+      final bool seen = dirs.any(
+        (String dir) => dir.toLowerCase() == trimmed.toLowerCase(),
+      );
+      if (!seen) {
+        dirs.add(trimmed);
+      }
+    }
+    return dirs;
+  }
+
+  /// 组装 mpv 的命令行参数。
+  ///
+  /// 抽成纯函数是为了能在单元测试里逐字断言参数 —— 真实播放必须拉起进程，
+  /// 不适合放进 `flutter test`。
+  @visibleForTesting
+  static List<String> buildArguments(
+    MpvPlayRequest request,
+    List<String> mediaPaths,
+  ) {
+    return <String>[
+      '--save-position-on-quit=yes',
+      '--keep-open=no',
+      // 全屏与否交给用户决定：关掉时不传 --fullscreen，mpv 自己的配置仍然生效。
+      if (request.fullscreen) '--fullscreen=yes',
+      // 外挂字幕可能放在子目录里，逐个目录加进 mpv 的搜索路径。
+      for (final String dir in request.subtitleDirs)
+        if (dir.trim().isNotEmpty) '--sub-file-paths=${dir.trim()}',
+      if (request.title != null && request.title!.trim().isNotEmpty)
+        '--force-media-title='
+            '${_composeMediaTitle(request.title!, request.episodeTitle, mediaPaths.length)}',
+      ...mediaPaths,
+    ];
+  }
+
   /// 用 mpv 播放若干集，播放列表顺序即 [MpvPlayRequest.episodes] 的顺序。
   ///
   /// 作品名会写进 mpv 的窗口标题与 OSD (`--force-media-title`)；同时开启
@@ -169,17 +227,7 @@ class MpvLauncher {
       return const MpvLaunchResult.failure('视频文件已不存在，请重新扫描媒体库');
     }
 
-    final List<String> args = <String>[
-      '--save-position-on-quit=yes',
-      '--keep-open=no',
-      // 外挂字幕可能放在子目录里，逐个目录加进 mpv 的搜索路径。
-      for (final String dir in request.subtitleDirs)
-        if (dir.trim().isNotEmpty) '--sub-file-paths=${dir.trim()}',
-      if (request.title != null && request.title!.trim().isNotEmpty)
-        '--force-media-title='
-            '${_composeMediaTitle(request.title!, request.episodeTitle, existing.length)}',
-      ...existing,
-    ];
+    final List<String> args = buildArguments(request, existing);
 
     final String workDir = File(existing.first).parent.path;
     try {

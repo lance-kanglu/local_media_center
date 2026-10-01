@@ -27,6 +27,10 @@ void main() {
     expect(result.settings.mpvPath, '');
     expect(result.settings.sortMode, SortMode.titleAsc);
     expect(result.settings.recent, isEmpty);
+    // mpv 相关选项的默认值：不全屏、自动读取字幕子目录、目录名 Subs。
+    expect(result.settings.mpvFullscreen, isFalse);
+    expect(result.settings.autoLoadSubtitles, isTrue);
+    expect(result.settings.subtitleFolderName, 'Subs');
     expect(result.hasNotice, isFalse);
   });
 
@@ -41,6 +45,9 @@ void main() {
         ),
       ],
       mpvPath: r'C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
+      mpvFullscreen: true,
+      autoLoadSubtitles: false,
+      subtitleFolderName: 'Subtitles',
       sortMode: SortMode.yearDesc,
       hasCompletedFirstRun: true,
       recent: <RecentPlay>[
@@ -65,12 +72,44 @@ void main() {
     expect(loaded.libraries[1].customName, '影视');
     expect(loaded.libraries[1].enabled, isFalse);
     expect(loaded.mpvPath, saved.mpvPath);
+    expect(loaded.mpvFullscreen, isTrue);
+    expect(loaded.autoLoadSubtitles, isFalse);
+    expect(loaded.subtitleFolderName, 'Subtitles');
     expect(loaded.sortMode, SortMode.yearDesc);
     expect(loaded.hasCompletedFirstRun, isTrue);
     expect(loaded.recent.single.title, '片名');
     expect(loaded.recent.single.playedAt.millisecondsSinceEpoch, 1700000000000);
     expect(loaded.tagKnowledge.groups, <String>['Mabors-Raws']);
     expect(loaded.tagKnowledge.studios, <String>['8bit']);
+  });
+
+  test('字幕文件夹名剔除路径与列表分隔符，清空后退回默认名', () {
+    expect(AppSettings.normalizeSubtitleFolderName('  Subs  '), 'Subs');
+    // 反斜杠、正斜杠、冒号与分号都会毁掉 --sub-file-paths，一并清掉。
+    expect(AppSettings.normalizeSubtitleFolderName(r'Sub\s/Subs'), 'SubsSubs');
+    expect(AppSettings.normalizeSubtitleFolderName('Subs;Other'), 'SubsOther');
+    expect(AppSettings.normalizeSubtitleFolderName(r'  ::\/  '), 'Subs');
+    expect(AppSettings.normalizeSubtitleFolderName(''), 'Subs');
+    // 中文与空格是合法目录名，保持原样。
+    expect(AppSettings.normalizeSubtitleFolderName(' 外挂字幕 '), '外挂字幕');
+  });
+
+  test('配置里没有 mpv 选项键 (旧版配置) 时用默认值', () async {
+    final Map<String, dynamic> legacy = <String, dynamic>{
+      'version': 2,
+      'libraries': <Object?>[],
+      'mpvPath': r'C:\tools\mpv.exe',
+      'recent': <Object?>[],
+      'sortMode': 'titleAsc',
+      'hasCompletedFirstRun': true,
+    };
+    await store.resolveFile().writeAsString(jsonEncode(legacy));
+
+    final AppSettings loaded = (await store.load()).settings;
+    expect(loaded.mpvPath, r'C:\tools\mpv.exe');
+    expect(loaded.mpvFullscreen, isFalse);
+    expect(loaded.autoLoadSubtitles, isTrue);
+    expect(loaded.subtitleFolderName, 'Subs');
   });
 
   test('配置里没有 tagKnowledge 键 (旧版配置) 时名单用内置默认', () async {

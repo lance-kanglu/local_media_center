@@ -84,9 +84,13 @@ void main() {
     }
   });
 
-  Future<AppState> bootState(WidgetTester tester) async {
+  Future<AppState> bootState(
+    WidgetTester tester, {
+    AppSettings? settings,
+  }) async {
     final AppState state = AppState(
-      store: store,
+      // 传入自定义配置时另起一个内存仓库，别影响同套件里别的用例。
+      store: settings == null ? store : InMemorySettingsStore(settings),
       detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
@@ -101,6 +105,16 @@ void main() {
     // 配置走内存、扫描走同步通道，整个引导过程只有微任务，可以直接 await。
     await state.bootstrap();
     return state;
+  }
+
+  /// 进入带 `Subs\` 字幕目录的那个版本，并播第一集。
+  Future<void> playHevcFirstEpisode(WidgetTester tester) async {
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('version-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.pump();
   }
 
   Future<void> pumpApp(
@@ -400,6 +414,41 @@ void main() {
 
     expect(playLog.single.episodes.single.fileName, 'SSSS.古立特 [01].mkv');
     expect(playLog.single.subtitleDirs, <String>['Subs']);
+    // 默认不让 mpv 全屏。
+    expect(playLog.single.fullscreen, isFalse);
+  });
+
+  testWidgets('设置里的 mpv 全屏开关与字幕文件夹名都会传进播放请求', (WidgetTester tester) async {
+    final AppState state = await bootState(
+      tester,
+      settings: AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+        hasCompletedFirstRun: true,
+        mpvFullscreen: true,
+        subtitleFolderName: 'Subtitles',
+      ),
+    );
+    await pumpApp(tester, state);
+    await playHevcFirstEpisode(tester);
+
+    expect(playLog.single.fullscreen, isTrue);
+    // 用户配置的目录名在前，扫描到的 Subs 在后，去重后仍是两个不同的名字。
+    expect(playLog.single.subtitleDirs, <String>['Subtitles', 'Subs']);
+  });
+
+  testWidgets('关掉「自动读取子目录里的外挂字幕」后一个字幕目录都不传', (WidgetTester tester) async {
+    final AppState state = await bootState(
+      tester,
+      settings: AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+        hasCompletedFirstRun: true,
+        autoLoadSubtitles: false,
+      ),
+    );
+    await pumpApp(tester, state);
+    await playHevcFirstEpisode(tester);
+
+    expect(playLog.single.subtitleDirs, isEmpty);
   });
 
   testWidgets('搜索能过滤海报墙', (WidgetTester tester) async {

@@ -63,6 +63,9 @@ class AppSettings {
   const AppSettings({
     this.libraries = const <LibraryConfig>[],
     this.mpvPath = '',
+    this.mpvFullscreen = false,
+    this.autoLoadSubtitles = true,
+    this.subtitleFolderName = defaultSubtitleFolderName,
     this.recent = const <RecentPlay>[],
     this.sortMode = SortMode.titleAsc,
     this.hasCompletedFirstRun = false,
@@ -74,6 +77,16 @@ class AppSettings {
 
   /// 用户手动指定的 mpv 可执行文件路径，留空时自动探测。
   final String mpvPath;
+
+  /// 播放时让 mpv 自己全屏 (给 mpv 传 `--fullscreen=yes`)。
+  final bool mpvFullscreen;
+
+  /// 是否把存有外挂字幕的子目录交给 mpv (`--sub-file-paths`)。
+  /// 关掉之后 mpv 只会在视频同目录里找字幕。
+  final bool autoLoadSubtitles;
+
+  /// 存放外挂字幕的子目录名，相对视频目录，默认 `Subs`。
+  final String subtitleFolderName;
 
   /// 最近的播放记录，最新的在最前。
   final List<RecentPlay> recent;
@@ -88,9 +101,15 @@ class AppSettings {
 
   static const int maxRecent = 24;
 
+  /// 字幕文件夹名的默认值。
+  static const String defaultSubtitleFolderName = 'Subs';
+
   AppSettings copyWith({
     List<LibraryConfig>? libraries,
     String? mpvPath,
+    bool? mpvFullscreen,
+    bool? autoLoadSubtitles,
+    String? subtitleFolderName,
     List<RecentPlay>? recent,
     SortMode? sortMode,
     bool? hasCompletedFirstRun,
@@ -99,11 +118,25 @@ class AppSettings {
     return AppSettings(
       libraries: libraries ?? this.libraries,
       mpvPath: mpvPath ?? this.mpvPath,
+      mpvFullscreen: mpvFullscreen ?? this.mpvFullscreen,
+      autoLoadSubtitles: autoLoadSubtitles ?? this.autoLoadSubtitles,
+      subtitleFolderName: subtitleFolderName ?? this.subtitleFolderName,
       recent: recent ?? this.recent,
       sortMode: sortMode ?? this.sortMode,
       hasCompletedFirstRun: hasCompletedFirstRun ?? this.hasCompletedFirstRun,
       tagKnowledge: tagKnowledge ?? this.tagKnowledge,
     );
+  }
+
+  /// 规范字幕文件夹名：去掉首尾空白，剔除路径分隔符、mpv 的列表分隔符
+  /// (`;` 与 `:`，`--sub-file-paths` 用它分隔多个目录) 以及 Windows 文件名
+  /// 不允许的字符；清理后为空时退回 [defaultSubtitleFolderName]。
+  static String normalizeSubtitleFolderName(String value) {
+    final String cleaned = value
+        .replaceAll(RegExp(r'[\\/:*?"<>|;]'), '')
+        .replaceAll(RegExp(r'[\x00-\x1f]'), '')
+        .trim();
+    return cleaned.isEmpty ? defaultSubtitleFolderName : cleaned;
   }
 
   AppSettings withRecent(RecentPlay entry) {
@@ -120,11 +153,14 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 2,
+    'version': 3,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
     'mpvPath': mpvPath,
+    'mpvFullscreen': mpvFullscreen,
+    'autoLoadSubtitles': autoLoadSubtitles,
+    'subtitleFolderName': subtitleFolderName,
     'recent': <Map<String, dynamic>>[
       for (final RecentPlay item in recent) item.toJson(),
     ],
@@ -186,6 +222,12 @@ class AppSettings {
     return AppSettings(
       libraries: List<LibraryConfig>.unmodifiable(libraries),
       mpvPath: (json['mpvPath'] as String?) ?? '',
+      mpvFullscreen: (json['mpvFullscreen'] as bool?) ?? false,
+      // 旧版配置里没有这两个键：保持「自动读取字幕子目录、目录名 Subs」的老行为。
+      autoLoadSubtitles: (json['autoLoadSubtitles'] as bool?) ?? true,
+      subtitleFolderName: normalizeSubtitleFolderName(
+        (json['subtitleFolderName'] as String?) ?? defaultSubtitleFolderName,
+      ),
       recent: List<RecentPlay>.unmodifiable(recent),
       sortMode: sortMode,
       hasCompletedFirstRun: (json['hasCompletedFirstRun'] as bool?) ?? false,

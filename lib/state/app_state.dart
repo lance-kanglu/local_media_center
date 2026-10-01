@@ -304,6 +304,38 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 是否让 mpv 播放时全屏。
+  Future<void> setMpvFullscreen(bool value) async {
+    if (_settings.mpvFullscreen == value) {
+      return;
+    }
+    _settings = _settings.copyWith(mpvFullscreen: value);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 是否把子目录里的外挂字幕交给 mpv。
+  Future<void> setAutoLoadSubtitles(bool value) async {
+    if (_settings.autoLoadSubtitles == value) {
+      return;
+    }
+    _settings = _settings.copyWith(autoLoadSubtitles: value);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 设置存放外挂字幕的子目录名，非法输入按 [AppSettings] 的规则规范化。
+  /// 只影响之后的播放，不需要重新扫描媒体库。
+  Future<void> setSubtitleFolderName(String value) async {
+    final String normalized = AppSettings.normalizeSubtitleFolderName(value);
+    if (_settings.subtitleFolderName == normalized) {
+      return;
+    }
+    _settings = _settings.copyWith(subtitleFolderName: normalized);
+    notifyListeners();
+    await _persist();
+  }
+
   /// 更新标签名单并重新扫描，让新的归类立刻反映到海报墙。
   Future<void> updateTagKnowledge(TagKnowledge knowledge) async {
     if (knowledge == _settings.tagKnowledge) {
@@ -419,8 +451,13 @@ class AppState extends ChangeNotifier {
         episodes: episodes,
         title: series.title,
         episodeTitle: episodeLabel,
-        subtitleDirs:
-            _ownerOf(series, episodes)?.subtitleDirs ?? const <String>[],
+        fullscreen: _settings.mpvFullscreen,
+        subtitleDirs: MpvLauncher.subtitleDirsFor(
+          autoLoad: _settings.autoLoadSubtitles,
+          folderName: _settings.subtitleFolderName,
+          detected:
+              _ownerOf(series, episodes)?.subtitleDirs ?? const <String>[],
+        ),
       ),
     );
     if (result.ok && episodes.length == 1) {

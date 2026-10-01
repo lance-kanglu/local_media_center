@@ -138,12 +138,81 @@ void main() {
       find.byKey(const ValueKey<String>('mpv-path-input')),
       r'C:\tools\mpv.exe',
     );
-    await tester.tap(find.text('应用'));
+    // 「应用」在播放器面板里出现两次 (mpv 路径与字幕文件夹名)，按控件类型定位。
+    await tester.tap(find.widgetWithText(FilledButton, '应用'));
     await tester.pumpAndSettle();
 
     expect(state.settings.mpvPath, r'C:\tools\mpv.exe');
     expect(store.settings.mpvPath, r'C:\tools\mpv.exe');
     expect(store.saveCount, greaterThan(0));
+  });
+
+  testWidgets('mpv 的全屏与字幕开关立即落盘，字幕文件夹名会被清理', (WidgetTester tester) async {
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(),
+    );
+    final AppState state = AppState(
+      store: store,
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 默认值：不让 mpv 全屏、自动读取字幕子目录，文件夹名是 Subs。
+    expect(state.settings.mpvFullscreen, isFalse);
+    expect(state.settings.autoLoadSubtitles, isTrue);
+    expect(state.settings.subtitleFolderName, 'Subs');
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('mpv-fullscreen-switch')),
+    );
+    await tester.pumpAndSettle();
+    expect(state.settings.mpvFullscreen, isTrue);
+    expect(store.settings.mpvFullscreen, isTrue);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('subtitle-folder-input')),
+      'Subtitles',
+    );
+    await tester.tap(find.widgetWithText(OutlinedButton, '应用'));
+    await tester.pumpAndSettle();
+    expect(state.settings.subtitleFolderName, 'Subtitles');
+    expect(store.settings.subtitleFolderName, 'Subtitles');
+
+    // 关掉开关：输入框随之禁用，播放时一个字幕目录都不会交给 mpv。
+    await tester.tap(
+      find.byKey(const ValueKey<String>('subtitle-auto-switch')),
+    );
+    await tester.pumpAndSettle();
+    expect(state.settings.autoLoadSubtitles, isFalse);
+    expect(store.settings.autoLoadSubtitles, isFalse);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('subtitle-folder-input')),
+          )
+          .enabled,
+      isFalse,
+      reason: '关掉自动读取后文件夹名没有意义，输入框应当禁用',
+    );
+
+    // 打开开关，输入带路径分隔符与 mpv 列表分隔符的名字：非法字符被清掉。
+    await tester.tap(
+      find.byKey(const ValueKey<String>('subtitle-auto-switch')),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('subtitle-folder-input')),
+      r'Sub/s:*?',
+    );
+    await tester.tap(find.widgetWithText(OutlinedButton, '应用'));
+    await tester.pumpAndSettle();
+    expect(state.settings.subtitleFolderName, 'Subs');
+    expect(store.settings.subtitleFolderName, 'Subs');
   });
 
   testWidgets('标签知识名单可以添加、删除并落盘', (WidgetTester tester) async {
