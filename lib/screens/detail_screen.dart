@@ -15,6 +15,14 @@ import '../theme/app_theme.dart';
 import '../widgets/media_image.dart';
 import '../widgets/tag_chip.dart';
 
+/// 详情页三个操作按钮 (播放全部 / 打开目录 / 复制路径) 共用的图标尺寸。
+///
+/// 按钮高度 = 「图标与文字里更高的那个」+ 同一份上下内边距，而 14 像素中文的行高
+/// 只有 18；原先三个按钮的图标分别是 20 / 17 / 15，量出来就是 36 / 34 / 34 个逻辑
+/// 像素，「播放全部」比旁边两个高出 2 像素。图标统一到 18 之后三者都不高于行高，
+/// 高度只由同一份内边距与行高决定，永远相等。
+const double _kHeroActionIconSize = 18;
+
 /// 作品详情页：背景用海报铺满并模糊，前景是海报 + 元信息 + 选集列表。
 class DetailScreen extends StatefulWidget {
   const DetailScreen({super.key, required this.seriesId});
@@ -280,13 +288,19 @@ class _Hero extends StatelessWidget {
                 children: <Widget>[
                   FilledButton.icon(
                     onPressed: entry.episodes.isEmpty ? null : onPlayAll,
-                    icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                    icon: const Icon(
+                      Icons.play_arrow_rounded,
+                      size: _kHeroActionIconSize,
+                    ),
                     label: const Text('播放全部'),
                   ),
                   const SizedBox(width: 12),
                   OutlinedButton.icon(
                     onPressed: () => _revealInExplorer(entry.dirPath),
-                    icon: const Icon(Icons.folder_open_rounded, size: 17),
+                    icon: const Icon(
+                      Icons.folder_open_rounded,
+                      size: _kHeroActionIconSize,
+                    ),
                     label: const Text('打开所在文件夹'),
                   ),
                   const SizedBox(width: 12),
@@ -301,7 +315,10 @@ class _Hero extends StatelessWidget {
                         const SnackBar(content: Text('已复制目录路径')),
                       );
                     },
-                    icon: const Icon(Icons.content_copy_rounded, size: 15),
+                    icon: const Icon(
+                      Icons.content_copy_rounded,
+                      size: _kHeroActionIconSize,
+                    ),
                     label: const Text('复制路径'),
                   ),
                 ],
