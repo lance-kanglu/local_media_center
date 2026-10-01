@@ -12,6 +12,7 @@ import '../services/mpv_launcher.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/focusable_card.dart';
 import '../widgets/media_image.dart';
 import '../widgets/tag_chip.dart';
 
@@ -464,29 +465,25 @@ class _VersionChip extends StatefulWidget {
 }
 
 class _VersionChipState extends State<_VersionChip> {
-  bool _hovered = false;
-
   @override
   Widget build(BuildContext context) {
-    final bool active = widget.selected;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Container(
+    return FocusableCard(
+      onActivate: widget.onTap,
+      builder: (BuildContext context, bool hovered, bool focused) {
+        final bool active = widget.selected;
+        final bool highlighted = hovered || focused;
+        return Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
           decoration: BoxDecoration(
             color: active
                 ? AppTheme.accent.withValues(alpha: 0.14)
-                : (_hovered ? AppTheme.surfaceHigh : AppTheme.surface),
+                : (highlighted ? AppTheme.surfaceHigh : AppTheme.surface),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: active
                   ? AppTheme.accent
-                  : (_hovered
-                        ? AppTheme.accent.withValues(alpha: 0.4)
+                  : (highlighted
+                        ? AppTheme.accent.withValues(alpha: focused ? 0.8 : 0.4)
                         : AppTheme.divider),
             ),
           ),
@@ -504,7 +501,9 @@ class _VersionChipState extends State<_VersionChip> {
                 widget.label,
                 style: TextStyle(
                   fontSize: 12.5,
-                  fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                  fontWeight: active || focused
+                      ? FontWeight.w600
+                      : FontWeight.w500,
                   color: active ? AppTheme.accent : AppTheme.textPrimary,
                 ),
               ),
@@ -518,8 +517,8 @@ class _VersionChipState extends State<_VersionChip> {
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -604,8 +603,6 @@ class _EpisodeTile extends StatefulWidget {
 }
 
 class _EpisodeTileState extends State<_EpisodeTile> {
-  bool _hovered = false;
-
   @override
   Widget build(BuildContext context) {
     final MediaEpisode episode = widget.episode;
@@ -614,22 +611,23 @@ class _EpisodeTileState extends State<_EpisodeTile> {
       if (episode.sizeText != null) episode.sizeText!,
     ];
 
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
+    return FocusableCard(
+      // 选集卡片上「确认」与「播放」是同一件事：Enter 与空格都播这一集。
+      onActivate: widget.onTap,
+      builder: (BuildContext context, bool hovered, bool focused) {
+        final bool highlighted = hovered || focused;
+        return AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: _hovered ? AppTheme.surfaceHigh : AppTheme.surface,
+            color: highlighted ? AppTheme.surfaceHigh : AppTheme.surface,
             borderRadius: BorderRadius.circular(9),
             border: Border.all(
-              color: _hovered
-                  ? AppTheme.accent.withValues(alpha: 0.65)
-                  : AppTheme.divider,
+              color: focused
+                  ? AppTheme.accent
+                  : (hovered
+                        ? AppTheme.accent.withValues(alpha: 0.65)
+                        : AppTheme.divider),
             ),
           ),
           child: Row(
@@ -639,7 +637,7 @@ class _EpisodeTileState extends State<_EpisodeTile> {
                 height: 34,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _hovered
+                  color: highlighted
                       ? AppTheme.accent.withValues(alpha: 0.2)
                       : Colors.white.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(6),
@@ -651,7 +649,7 @@ class _EpisodeTileState extends State<_EpisodeTile> {
                         style: TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w700,
-                          color: _hovered
+                          color: highlighted
                               ? AppTheme.accent
                               : AppTheme.textPrimary,
                         ),
@@ -687,17 +685,17 @@ class _EpisodeTileState extends State<_EpisodeTile> {
               ),
               AnimatedOpacity(
                 duration: const Duration(milliseconds: 120),
-                opacity: _hovered ? 1 : 0.25,
+                opacity: highlighted ? 1 : 0.25,
                 child: Icon(
                   Icons.play_circle_fill_rounded,
                   size: 19,
-                  color: _hovered ? AppTheme.accent : AppTheme.textSecondary,
+                  color: highlighted ? AppTheme.accent : AppTheme.textSecondary,
                 ),
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

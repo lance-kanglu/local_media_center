@@ -10,6 +10,7 @@ import '../services/settings_store.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../widgets/focusable_card.dart';
 import '../widgets/media_image.dart';
 import '../widgets/picker_actions.dart';
 import '../widgets/poster_card.dart';
@@ -420,25 +421,20 @@ class _LibraryChip extends StatefulWidget {
 }
 
 class _LibraryChipState extends State<_LibraryChip> {
-  bool _hovered = false;
-
   @override
   Widget build(BuildContext context) {
-    final bool active = widget.selected;
-    final Color border = active
-        ? AppTheme.accent
-        : (_hovered
-              ? AppTheme.accent.withValues(alpha: 0.45)
-              : AppTheme.divider);
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
-          onTap: widget.onTap,
-          child: Opacity(
+      child: FocusableCard(
+        onActivate: widget.onTap,
+        builder: (BuildContext context, bool hovered, bool focused) {
+          final bool active = widget.selected;
+          final Color border = active || focused
+              ? AppTheme.accent
+              : (hovered
+                    ? AppTheme.accent.withValues(alpha: 0.45)
+                    : AppTheme.divider);
+          return Opacity(
             opacity: widget.dimmed && !active ? 0.5 : 1,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
@@ -455,7 +451,9 @@ class _LibraryChipState extends State<_LibraryChip> {
                     widget.label,
                     style: TextStyle(
                       fontSize: 12.5,
-                      fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                      fontWeight: active || focused
+                          ? FontWeight.w600
+                          : FontWeight.w500,
                       color: active ? AppTheme.accent : AppTheme.textPrimary,
                     ),
                   ),
@@ -470,8 +468,8 @@ class _LibraryChipState extends State<_LibraryChip> {
                 ],
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
@@ -752,28 +750,25 @@ class _RecentCard extends StatefulWidget {
 }
 
 class _RecentCardState extends State<_RecentCard> {
-  bool _hovered = false;
-
   @override
   Widget build(BuildContext context) {
     final bool enabled = widget.onTap != null;
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
+    return FocusableCard(
+      onActivate: widget.onTap,
+      mouseCursor: enabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      builder: (BuildContext context, bool hovered, bool focused) {
+        final bool highlighted = enabled && (hovered || focused);
+        return AnimatedContainer(
           duration: const Duration(milliseconds: 130),
           width: 208,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: _hovered && enabled
-                ? AppTheme.surfaceHigh
-                : AppTheme.surface,
+            color: highlighted ? AppTheme.surfaceHigh : AppTheme.surface,
             borderRadius: BorderRadius.circular(9),
             border: Border.all(
-              color: _hovered && enabled
+              color: highlighted
                   ? AppTheme.accent.withValues(alpha: 0.5)
                   : AppTheme.divider,
             ),
@@ -824,8 +819,8 @@ class _RecentCardState extends State<_RecentCard> {
               ),
             ],
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }

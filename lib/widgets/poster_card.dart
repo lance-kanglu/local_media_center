@@ -3,12 +3,17 @@ import 'package:flutter/material.dart';
 import '../models/media_entry.dart';
 import '../theme/app_theme.dart';
 import 'device_pixel_snap.dart';
+import 'focusable_card.dart';
 import 'media_image.dart';
 
 /// 海报墙上的一张海报卡片。
 ///
 /// 结构参考主流媒体中心：海报保持 2:3 比例，标题与元信息放在海报下方，
 /// 悬停时海报轻微放大、投影加深并出现播放按钮。
+///
+/// 键盘可用性由 [FocusableCard] 提供：方向键把焦点移到海报上，焦点用一圈
+/// 强调色描边标出，同样是「出现播放按钮」的触发器；Enter 进详情页，
+/// 空格直接播这一部。
 class PosterCard extends StatefulWidget {
   const PosterCard({
     super.key,
@@ -22,7 +27,7 @@ class PosterCard extends StatefulWidget {
 
   final VoidCallback onTap;
 
-  /// 悬停时点击播放按钮的回调，为空时不显示播放按钮。
+  /// 悬停或聚焦时点击播放按钮的回调，为空时不显示播放按钮。
   final VoidCallback? onPlay;
 
   final int cacheWidth;
@@ -32,19 +37,15 @@ class PosterCard extends StatefulWidget {
 }
 
 class _PosterCardState extends State<PosterCard> {
-  bool _hovered = false;
-
   @override
   Widget build(BuildContext context) {
     final MediaSeries series = widget.series;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        behavior: HitTestBehavior.opaque,
-        child: Column(
+    return FocusableCard(
+      onActivate: widget.onTap,
+      onSpace: widget.onPlay,
+      builder: (BuildContext context, bool hovered, bool focused) {
+        final bool highlighted = hovered || focused;
+        return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.max,
           children: <Widget>[
@@ -54,7 +55,7 @@ class _PosterCardState extends State<PosterCard> {
                 // 放大交给 DevicePixelSnap 一起画，边缘才不会落到半个设备像素上；
                 // 用 TweenAnimationBuilder 是为了把动画中间值喂给它 (AnimatedScale 做不到)。
                 child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 1, end: _hovered ? 1.035 : 1),
+                  tween: Tween<double>(begin: 1, end: hovered ? 1.035 : 1),
                   duration: const Duration(milliseconds: 150),
                   curve: Curves.easeOutCubic,
                   builder:
@@ -68,7 +69,8 @@ class _PosterCardState extends State<PosterCard> {
                           ),
                   child: _PosterFrame(
                     series: series,
-                    hovered: _hovered,
+                    hovered: hovered,
+                    focused: focused,
                     cacheWidth: widget.cacheWidth,
                     onPlay: widget.onPlay,
                   ),
@@ -93,7 +95,7 @@ class _PosterCardState extends State<PosterCard> {
                           fontSize: 13,
                           height: 1.3,
                           fontWeight: FontWeight.w600,
-                          color: _hovered
+                          color: highlighted
                               ? AppTheme.textPrimary
                               : const Color(0xFFDDE3EB),
                         ),
@@ -106,8 +108,8 @@ class _PosterCardState extends State<PosterCard> {
               ),
             ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -116,12 +118,14 @@ class _PosterFrame extends StatelessWidget {
   const _PosterFrame({
     required this.series,
     required this.hovered,
+    required this.focused,
     required this.cacheWidth,
     this.onPlay,
   });
 
   final MediaSeries series;
   final bool hovered;
+  final bool focused;
   final int cacheWidth;
   final VoidCallback? onPlay;
 
@@ -130,9 +134,11 @@ class _PosterFrame extends StatelessWidget {
     return AspectRatio(
       aspectRatio: 2 / 3,
       // 这里只画底色与投影，不要再加 1 像素描边：DecoratedBox 的边框画在子节点 (封面图)
-      // 之下，常态下正好被封面盖住看不见，可悬停时整张海报被 AnimatedScale 放大到非整数
-      // 尺寸，最外一圈像素的覆盖度只有两三成，边框就会从封面边缘渗出来，成了一条细细的
-      // 脏描边 (悬停才有，正是这个来路)。悬停强调交给放大、投影与播放按钮即可。
+      // 之下，常态下正好被封面盖住看不见，可悬停时整张海报被放大到非整数尺寸，最外一圈
+      // 像素的覆盖度只有两三成，边框就会从封面边缘渗出来，成了一条细细的脏描边 (悬停才有，
+      // 正是这个来路)。悬停强调交给放大、投影与播放按钮即可。
+      // 表示键盘焦点的那圈描边画在 Stack 最上层 (见下面的 _FocusRing)，压在封面之上，
+      // 不受这个来路影响。
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: AppTheme.surface,
@@ -183,7 +189,8 @@ class _PosterFrame extends StatelessWidget {
                     color: AppTheme.accentCool,
                   ),
                 ),
-              if (hovered && onPlay != null)
+              // 播放按钮在悬停与键盘聚焦时都出现：焦点在海报上时按空格就播。
+              if ((hovered || focused) && onPlay != null)
                 Positioned.fill(
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -192,8 +199,29 @@ class _PosterFrame extends StatelessWidget {
                     child: Center(child: _PlayButton(onTap: onPlay!)),
                   ),
                 ),
+              if (focused) const Positioned.fill(child: _FocusRing()),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 键盘焦点指示：一圈压在封面之上的强调色描边。
+///
+/// 画在 Stack 最上层而不是给海报框加 border，是因为海报框的边框画在封面图之下，
+/// 悬停放大到非整数尺寸时会从封面边缘渗出来 (见 [_PosterFrame] 的说明)。
+class _FocusRing extends StatelessWidget {
+  const _FocusRing();
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(AppTheme.posterRadius - 1),
+          border: Border.all(color: AppTheme.accent, width: 2),
         ),
       ),
     );
