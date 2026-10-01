@@ -50,3 +50,6 @@ app.*.map.json
 # Python 缓存
 __pycache__/
 *.pyc
+
+# utils 三脚本的产物目录 (build.ps1 生成，drop.ps1 打包后移走)
+/dist/
