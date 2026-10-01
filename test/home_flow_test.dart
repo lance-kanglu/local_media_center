@@ -12,6 +12,7 @@ import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/device_pixel_snap.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
 
 import 'test_helpers.dart';
@@ -207,6 +208,23 @@ void main() {
               (box.decoration as BoxDecoration).boxShadow != null,
         );
     expect((frame.decoration as BoxDecoration).border, isNull);
+  });
+
+  testWidgets('海报卡的缩放与对齐交给 DevicePixelSnap，边缘不会落在半个设备像素上', (
+    WidgetTester tester,
+  ) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    // 海报尺寸由网格算出来常常是 .5 逻辑像素，缩放又是 1.035，边缘很容易落在半个
+    // 设备像素上；这层 widget 负责把绘制对齐到整数设备像素 (细节见它的文档注释)。
+    expect(
+      find.descendant(
+        of: find.byType(PosterCard),
+        matching: find.byType(DevicePixelSnap),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('海报墙把同年同标题的多个入口归并成一张海报', (WidgetTester tester) async {

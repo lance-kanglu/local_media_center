@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/media_entry.dart';
 import '../theme/app_theme.dart';
+import 'device_pixel_snap.dart';
 import 'media_image.dart';
 
 /// 海报墙上的一张海报卡片。
@@ -50,10 +51,21 @@ class _PosterCardState extends State<PosterCard> {
             Expanded(
               child: Hero(
                 tag: 'poster-${series.id}',
-                child: AnimatedScale(
-                  scale: _hovered ? 1.035 : 1,
+                // 放大交给 DevicePixelSnap 一起画，边缘才不会落到半个设备像素上；
+                // 用 TweenAnimationBuilder 是为了把动画中间值喂给它 (AnimatedScale 做不到)。
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 1, end: _hovered ? 1.035 : 1),
                   duration: const Duration(milliseconds: 150),
                   curve: Curves.easeOutCubic,
+                  builder:
+                      (BuildContext context, double scale, Widget? child) =>
+                          DevicePixelSnap(
+                            scale: scale,
+                            devicePixelRatio: MediaQuery.devicePixelRatioOf(
+                              context,
+                            ),
+                            child: child,
+                          ),
                   child: _PosterFrame(
                     series: series,
                     hovered: _hovered,
