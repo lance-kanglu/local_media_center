@@ -153,7 +153,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 3,
+    'version': 4,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
@@ -213,7 +213,7 @@ class AppSettings {
 
     TagKnowledge knowledge = const TagKnowledge();
     final Object? rawKnowledge = json['tagKnowledge'];
-    if (rawKnowledge is Map) {
+    if (rawKnowledge is Map && _configVersion(json) >= 4) {
       knowledge = TagKnowledge.fromJson(
         Map<String, dynamic>.from(rawKnowledge),
       );
@@ -234,6 +234,31 @@ class AppSettings {
       tagKnowledge: knowledge,
     );
   }
+
+  /// 配置文件自己的版本号，缺失时按最初的 1 算。
+  ///
+  /// 版本 4 起不再内置任何标签名单：旧配置里那份名单 (内置默认，或用户在内置默认
+  /// 上改过的结果) 整份丢掉，改由用户在设置页里现归；留着它等于这次改动没落地。
+  static int _configVersion(Map<String, dynamic> json) =>
+      (json['version'] as num?)?.toInt() ?? 1;
+
+  /// 这份配置里是否有会被丢掉的旧版标签名单 (版本 < 4 且名单非空)。
+  ///
+  /// 丢掉名单是要让用户知道的事，否则他会以为标签分类坏了 —— 读配置时把它记下来，
+  /// 由 [SettingsLoadResult] 说明，并在首次落盘后不再出现。
+  static bool hasLegacyTagKnowledge(Map<String, dynamic> json) {
+    if (_configVersion(json) >= 4) {
+      return false;
+    }
+    final Object? raw = json['tagKnowledge'];
+    if (raw is! Map) {
+      return false;
+    }
+    final Object? groups = raw['groups'];
+    final Object? studios = raw['studios'];
+    return (groups is List && groups.isNotEmpty) ||
+        (studios is List && studios.isNotEmpty);
+  }
 }
 
 /// 一次配置读取的完整结果：拿到什么、以及主文件出过什么事。
@@ -243,6 +268,7 @@ class SettingsLoadResult {
     required this.settings,
     this.recoveredFromBackup = false,
     this.fellBackToDefaults = false,
+    this.tagKnowledgeReset = false,
     this.detail,
   });
 
@@ -254,10 +280,14 @@ class SettingsLoadResult {
   /// 主文件与备份都不可读，已按默认配置启动。
   final bool fellBackToDefaults;
 
+  /// 旧版配置里的标签名单已按 v1.7 的规则清空 (不再内置标签)。
+  final bool tagKnowledgeReset;
+
   /// 损坏原因，供界面提示。
   final String? detail;
 
-  bool get hasNotice => recoveredFromBackup || fellBackToDefaults;
+  bool get hasNotice =>
+      recoveredFromBackup || fellBackToDefaults || tagKnowledgeReset;
 
   String get notice {
     if (recoveredFromBackup) {
@@ -268,6 +298,11 @@ class SettingsLoadResult {
       return '配置文件无法读取，已按默认配置启动。'
           '原文件保留在 ${detail == null ? '配置目录' : '原位置'}，'
           '确认不再需要后可删除或改名。';
+    }
+    if (tagKnowledgeReset) {
+      return 'v1.7 起不再内置标签名单，配置里原来的标签归类已清空。'
+          '到「设置 → 标签知识」把用得到的标签从「未知」拖到「制作公司」或'
+          '「压制 / 字幕组」即可，之后不再提示。';
     }
     return '';
   }
@@ -316,7 +351,10 @@ class SettingsStore {
   Future<SettingsLoadResult> load() async {
     final _ConfigRead main = await _read(resolveFile());
     if (main.settings != null) {
-      return SettingsLoadResult(settings: main.settings!);
+      return SettingsLoadResult(
+        settings: main.settings!,
+        tagKnowledgeReset: main.legacyTagKnowledge,
+      );
     }
 
     final _ConfigRead backup = await _read(resolveBackupFile());
@@ -324,6 +362,7 @@ class SettingsStore {
       return SettingsLoadResult(
         settings: backup.settings!,
         recoveredFromBackup: true,
+        tagKnowledgeReset: backup.legacyTagKnowledge,
         detail: main.error,
       );
     }
@@ -386,8 +425,10 @@ class SettingsStore {
       if (decoded is! Map) {
         return _ConfigRead(damaged: true, error: '文件内容不是 JSON 对象');
       }
+      final Map<String, dynamic> json = Map<String, dynamic>.from(decoded);
       return _ConfigRead(
-        settings: AppSettings.fromJson(Map<String, dynamic>.from(decoded)),
+        settings: AppSettings.fromJson(json),
+        legacyTagKnowledge: AppSettings.hasLegacyTagKnowledge(json),
       );
     } on Object catch (error) {
       return _ConfigRead(damaged: true, error: '$error');
@@ -397,7 +438,12 @@ class SettingsStore {
 
 /// 单个配置文件的读取产物。
 class _ConfigRead {
-  const _ConfigRead({this.settings, this.damaged = false, this.error});
+  const _ConfigRead({
+    this.settings,
+    this.damaged = false,
+    this.error,
+    this.legacyTagKnowledge = false,
+  });
 
   final AppSettings? settings;
 
@@ -405,4 +451,7 @@ class _ConfigRead {
   final bool damaged;
 
   final String? error;
+
+  /// 这份配置带着会被丢掉的旧版标签名单 (见 [AppSettings.hasLegacyTagKnowledge])。
+  final bool legacyTagKnowledge;
 }

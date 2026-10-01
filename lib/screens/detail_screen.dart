@@ -12,6 +12,7 @@ import '../services/mpv_launcher.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/tag_search.dart';
 import '../widgets/focusable_card.dart';
 import '../widgets/media_image.dart';
 import '../widgets/tag_chip.dart';
@@ -227,7 +228,7 @@ class _Hero extends StatelessWidget {
     final List<MediaTag> credits = <MediaTag>[
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.studio),
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.group),
-      ...meta.tags.where((MediaTag t) => t.kind == TagKind.other),
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.unknown),
     ];
     final List<MediaTag> technical = <MediaTag>[
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.spec),
@@ -280,7 +281,11 @@ class _Hero extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: <Widget>[
-                    for (final MediaTag tag in credits) TagChip.of(tag),
+                    for (final MediaTag tag in credits)
+                      TagChip.of(
+                        tag,
+                        onTap: () => searchTagInWall(context, tag.text),
+                      ),
                   ],
                 ),
               ],
@@ -330,7 +335,11 @@ class _Hero extends StatelessWidget {
                   spacing: 8,
                   runSpacing: 8,
                   children: <Widget>[
-                    for (final MediaTag tag in technical) TagChip.of(tag),
+                    for (final MediaTag tag in technical)
+                      TagChip.of(
+                        tag,
+                        onTap: () => searchTagInWall(context, tag.text),
+                      ),
                   ],
                 ),
               ],

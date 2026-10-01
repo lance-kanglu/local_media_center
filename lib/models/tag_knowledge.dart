@@ -1,92 +1,17 @@
 import 'package:flutter/foundation.dart';
 
-/// 目录名标签的归类名单：命中名单的 `[...]` 片段会被识别为
-/// 压制 / 字幕组或制作公司，名单之外的仍按常见关键词推断。
+/// 目录名标签的归类名单：命中名单的 `[...]` 片段会被识别为制作公司或
+/// 压制 / 字幕组，名单之外的 (既不是规格也不是语言的) 片段一律算「未知」，
+/// 等用户在设置里归类。
 ///
-/// 名单可在设置里增删；配置文件里保存的是完整生效名单 (含增删结果)，
-/// 因此应用升级带来的内置名单变化不会覆盖用户的修改，
-/// 「恢复默认」可随时回到内置名单。
+/// **不内置任何名单**：程序启动时两张名单都是空的，归类完全由用户维护；
+/// 扫描到的候选标签先落在设置页的「未知」栏里，拖到哪一栏就进哪张名单。
 @immutable
 class TagKnowledge {
   const TagKnowledge({
-    this.groups = defaultGroups,
-    this.studios = defaultStudios,
+    this.groups = const <String>[],
+    this.studios = const <String>[],
   });
-
-  /// 内置的压制 / 字幕组名单，展示用原始大小写，比较时归一化。
-  static const List<String> defaultGroups = <String>[
-    'VCB-Studio',
-    'Snow-Raws',
-    'NC-Raws',
-    'Saio-Raws',
-    'UHa-Wings',
-    'Sakurato',
-    'MagicStar',
-    'LoliHouse',
-    'Nekomoe Kissaten',
-    'Moozzi2',
-    'Beatrice-Raws',
-    'LittleBakas',
-    'Airota',
-    'Kitauji',
-    'JSUM',
-    'Seed-Raws',
-    'Ohys-Raws',
-    'Judas',
-    'Anime4K',
-    'Skymoon-Raws',
-    'Philosophy-Raws',
-    'Sergey-Raws',
-    'Kosi-Raws',
-  ];
-
-  /// 内置的制作公司名单。
-  static const List<String> defaultStudios = <String>[
-    'TRIGGER',
-    'GAINAX',
-    'MAPPA',
-    'MADHOUSE',
-    'J.C.Staff',
-    'JCStaff',
-    'A-1 Pictures',
-    'A1 Pictures',
-    'WIT Studio',
-    'CloverWorks',
-    'Bones',
-    'ufotable',
-    'Kyoto Animation',
-    'Studio Ghibli',
-    'SUNRISE',
-    'Production I.G',
-    'SHAFT',
-    'P.A. Works',
-    'PAWorks',
-    'Doga Kobo',
-    'Silver Link',
-    'White Fox',
-    'Kinema Citrus',
-    'Lerche',
-    "Brain's Base",
-    'Brains Base',
-    'Zexcs',
-    'feel.',
-    '8bit',
-    'Diomedéa',
-    'G.CMay',
-    'GoHands',
-    'Bandai Namco Pictures',
-    'Toei Animation',
-    'Tatsunoko',
-    'Pierrot',
-    'Satelight',
-    'XEBEC',
-    'GONZO',
-    'Manglobe',
-    'Artland',
-    'Asread',
-    'NOMAD',
-    'Hal Film Maker',
-  ];
 
   const TagKnowledge._raw(this.groups, this.studios);
 
@@ -104,10 +29,15 @@ class TagKnowledge {
 
   Set<String> get normalizedStudios => _normalize(studios);
 
-  /// 名单是否与内置默认完全一致，用于决定「恢复默认」按钮的可用状态。
-  bool get isDefault =>
-      _listEquals(groups, defaultGroups) &&
-      _listEquals(studios, defaultStudios);
+  /// 两张名单都是空的，「未知」栏里的一切都还没归类。
+  bool get isEmpty => groups.isEmpty && studios.isEmpty;
+
+  /// 某个标签是否已经在这张名单里 (不分大小写)。
+  bool containsGroup(String value) =>
+      normalizedGroups.contains(normalize(value));
+
+  bool containsStudio(String value) =>
+      normalizedStudios.contains(normalize(value));
 
   TagKnowledge copyWith({List<String>? groups, List<String>? studios}) {
     return TagKnowledge._raw(groups ?? this.groups, studios ?? this.studios);
@@ -115,8 +45,8 @@ class TagKnowledge {
 
   /// 清理后构造：去首尾空白、丢掉空串、按归一化键去重，保持原顺序。
   factory TagKnowledge.sanitized({
-    List<String> groups = defaultGroups,
-    List<String> studios = defaultStudios,
+    List<String> groups = const <String>[],
+    List<String> studios = const <String>[],
   }) {
     return TagKnowledge._raw(_sanitize(groups), _sanitize(studios));
   }
@@ -126,17 +56,17 @@ class TagKnowledge {
     'studios': <String>[...studios],
   };
 
-  /// 某个键缺失时该项退回内置默认；键存在但内容非法的条目被清理掉。
+  /// 某个键缺失或内容非法时该项为空名单 —— 不内置任何标签。
   static TagKnowledge fromJson(Map<String, dynamic> json) {
     final Object? rawGroups = json['groups'];
     final Object? rawStudios = json['studios'];
     return TagKnowledge._raw(
       rawGroups is List
           ? _sanitize(rawGroups.cast<Object?>().whereType<String>())
-          : defaultGroups,
+          : const <String>[],
       rawStudios is List
           ? _sanitize(rawStudios.cast<Object?>().whereType<String>())
-          : defaultStudios,
+          : const <String>[],
     );
   }
 

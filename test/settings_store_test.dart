@@ -112,7 +112,7 @@ void main() {
     expect(loaded.subtitleFolderName, 'Subs');
   });
 
-  test('配置里没有 tagKnowledge 键 (旧版配置) 时名单用内置默认', () async {
+  test('配置里没有 tagKnowledge 键 (旧版配置) 时名单为空', () async {
     final Map<String, dynamic> legacy = <String, dynamic>{
       'version': 1,
       'libraries': <Object?>[],
@@ -125,8 +125,47 @@ void main() {
 
     final AppSettings loaded = (await store.load()).settings;
     expect(loaded.hasCompletedFirstRun, isTrue);
-    expect(loaded.tagKnowledge.groups, TagKnowledge.defaultGroups);
-    expect(loaded.tagKnowledge.studios, TagKnowledge.defaultStudios);
+    expect(loaded.tagKnowledge.groups, isEmpty);
+    expect(loaded.tagKnowledge.studios, isEmpty);
+  });
+
+  test('升级到配置版本 4 时丢掉旧版写进去的内置名单', () async {
+    // 旧版配置里的名单是程序自己写进去的 (默认名单或用户改过的默认名单)，
+    // 不是用户一条条归的类，所以整份丢掉，改由用户在设置页里现归。
+    final Map<String, dynamic> legacy = <String, dynamic>{
+      'version': 3,
+      'libraries': <Object?>[],
+      'mpvPath': '',
+      'recent': <Object?>[],
+      'sortMode': 'titleAsc',
+      'hasCompletedFirstRun': true,
+      'tagKnowledge': <String, dynamic>{
+        'groups': <String>['VCB-Studio', 'LoliHouse'],
+        'studios': <String>['TRIGGER'],
+      },
+    };
+    await store.resolveFile().writeAsString(jsonEncode(legacy));
+
+    final SettingsLoadResult result = await store.load();
+    expect(result.settings.tagKnowledge.groups, isEmpty);
+    expect(result.settings.tagKnowledge.studios, isEmpty);
+    // 丢掉了名单就要说一声，否则用户会以为标签分类坏了。
+    expect(result.tagKnowledgeReset, isTrue);
+    expect(result.hasNotice, isTrue);
+    expect(result.notice, contains('不再内置标签名单'));
+  });
+
+  test('版本 4 的配置不会报告「丢掉了旧名单」', () async {
+    await store.save(
+      const AppSettings().copyWith(
+        tagKnowledge: const TagKnowledge(groups: <String>['VCB-Studio']),
+      ),
+    );
+
+    final SettingsLoadResult result = await store.load();
+    expect(result.settings.tagKnowledge.groups, <String>['VCB-Studio']);
+    expect(result.tagKnowledgeReset, isFalse);
+    expect(result.hasNotice, isFalse);
   });
 
   test('配置损坏时按默认值启动，并把损坏暴露给调用方而不是静默吞掉', () async {
@@ -262,11 +301,15 @@ void main() {
     expect(knowledge.groups, <String>['VCB-Studio', 'Mabors-Raws']);
     expect(knowledge.studios, isEmpty);
     expect(knowledge.normalizedGroups, contains('vcb-studio'));
-    expect(knowledge.isDefault, isFalse);
+    expect(knowledge.containsGroup('vcb-studio'), isTrue);
+    expect(knowledge.containsStudio('VCB-Studio'), isFalse);
   });
 
-  test('TagKnowledge 默认名单是修正过拼写的真实组名', () {
-    // 旧实现把 Nekomoe 误写成 nekome，等于永远匹配不上。
-    expect(const TagKnowledge().normalizedGroups, contains('nekomoe kissaten'));
+  test('TagKnowledge 不再内置任何标签', () {
+    // 旧实现内置了几十条组名与制作公司名，还能一键恢复；
+    // 现在两张名单都从空开始，归类完全交给用户。
+    expect(const TagKnowledge().groups, isEmpty);
+    expect(const TagKnowledge().studios, isEmpty);
+    expect(const TagKnowledge().isEmpty, isTrue);
   });
 }

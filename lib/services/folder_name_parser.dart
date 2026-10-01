@@ -22,12 +22,16 @@ class _Plain extends _Token {
 /// - `[1995.10] 新世纪福音战士 [タツノコプロ & GAINAX][BDRip 1080p HEVC-10bit AAC][zh-Hans & zh-Hant]`
 /// - `[2022.10] 假面骑士黑日 [MagicStar][WebRip 1080p AVC-8bit EAC3][zh-Hans]`
 /// - `[存目] 败犬女主太多了！` (无首播日期，也不会有 Thumbs 文件夹)
+///
+/// 片段归到哪一类只看两件事：规格 / 语言由固定规则识别，制作公司与
+/// 压制 · 字幕组只认设置里的名单；两者都不是的就是「未知」，等用户在设置页归类。
+/// 程序不内置任何名单，也不再用「studio」「raws」这类特征词去猜。
 class FolderNameParser {
   /// [groups] / [studios] 是归一化后的已知名单，来自设置里的「标签知识」；
-  /// 留空时用内置默认名单。
+  /// 留空表示两张名单都是空的。
   FolderNameParser({Set<String>? groups, Set<String>? studios})
-    : groups = groups ?? TagKnowledge().normalizedGroups,
-      studios = studios ?? TagKnowledge().normalizedStudios;
+    : groups = groups ?? const <String>{},
+      studios = studios ?? const <String>{};
 
   final Set<String> groups;
 
@@ -53,22 +57,6 @@ class FolderNameParser {
     r'|(?:\b(?:hi10p|ma10p|10bit|8bit|yuv420p)\b)'
     r'|(?:\b(?:aac|flac|dts|ac3|eac3|opus|truehd|atmos|mp3|pcm|dts-hd)\b)'
     r'|(?:\b[257]\.[01]\b)',
-    caseSensitive: false,
-  );
-
-  /// 日文假名：出现假名基本可以认定是动画制作公司名。
-  static final RegExp _kanaRe = RegExp(r'[\u3040-\u309f\u30a0-\u30ff]');
-
-  /// 通用压制 / 字幕组特征词。
-  /// `sub` 不要求词边界，否则 `XKsub`、`KissSub` 这种连写形式会漏判。
-  static final RegExp _groupHintRe = RegExp(
-    r'(?:raws|fansub|sub|house|字幕组|压制)',
-    caseSensitive: false,
-  );
-
-  /// 通用制作公司特征词。
-  static final RegExp _studioHintRe = RegExp(
-    r'(?:studio|pictures|animation|animations|staff|works|production|アニメ|プロダクション|スタジオ)',
     caseSensitive: false,
   );
 
@@ -178,6 +166,7 @@ class FolderNameParser {
     return tokens;
   }
 
+  /// 归类：语言与规格按固定规则识别，其余只认设置里的名单，都不命中就是「未知」。
   TagKind _classify(String text) {
     if (_isLanguage(text)) {
       return TagKind.language;
@@ -192,16 +181,7 @@ class FolderNameParser {
     if (studios.contains(lower)) {
       return TagKind.studio;
     }
-    if (_kanaRe.hasMatch(text)) {
-      return TagKind.studio;
-    }
-    if (_groupHintRe.hasMatch(text)) {
-      return TagKind.group;
-    }
-    if (_studioHintRe.hasMatch(text)) {
-      return TagKind.studio;
-    }
-    return TagKind.other;
+    return TagKind.unknown;
   }
 
   /// 语言标签要求 `&`、`,`、`+`、`/` 拆开后每一段都是语言代号，

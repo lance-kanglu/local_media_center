@@ -14,22 +14,26 @@ Color tagColorOf(TagKind kind) {
       return const Color(0xFFB9C2CF);
     case TagKind.language:
       return const Color(0xFFB08BE8);
-    case TagKind.other:
+    case TagKind.unknown:
       return AppTheme.textSecondary;
   }
 }
 
 /// 标签胶囊。样式与海报墙、详情页统一。
-class TagChip extends StatelessWidget {
+///
+/// 传了 [onTap] 就变成可点的：点一下等于在海报墙搜索这个标签 (见
+/// `searchTagInWall`)。悬停时底色与边框一起亮一档，让「这个标签能点」看得见。
+class TagChip extends StatefulWidget {
   const TagChip({
     super.key,
     required this.text,
     required this.kind,
     this.dense = false,
+    this.onTap,
   });
 
   /// 直接从解析出的标签构造。
-  TagChip.of(MediaTag tag, {super.key, this.dense = false})
+  TagChip.of(MediaTag tag, {super.key, this.dense = false, this.onTap})
     : text = tag.text,
       kind = tag.kind;
 
@@ -37,27 +41,57 @@ class TagChip extends StatelessWidget {
   final TagKind kind;
   final bool dense;
 
+  /// 点击动作，为空时只是一枚静态标签。
+  final VoidCallback? onTap;
+
+  @override
+  State<TagChip> createState() => _TagChipState();
+}
+
+class _TagChipState extends State<TagChip> {
+  bool _hovered = false;
+
   @override
   Widget build(BuildContext context) {
-    final Color color = tagColorOf(kind);
-    return Container(
+    final Color color = tagColorOf(widget.kind);
+    final bool clickable = widget.onTap != null;
+    final bool highlight = clickable && _hovered;
+
+    final Widget chip = AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
       padding: EdgeInsets.symmetric(
-        horizontal: dense ? 7 : 9,
-        vertical: dense ? 2 : 4,
+        horizontal: widget.dense ? 7 : 9,
+        vertical: widget.dense ? 2 : 4,
       ),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: highlight ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(5),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: color.withValues(alpha: highlight ? 0.75 : 0.3),
+        ),
       ),
       child: Text(
-        text,
+        widget.text,
         style: TextStyle(
-          fontSize: dense ? 10.5 : 11.5,
+          fontSize: widget.dense ? 10.5 : 11.5,
           height: 1.25,
           color: color,
           fontWeight: FontWeight.w500,
         ),
+      ),
+    );
+
+    if (!clickable) {
+      return chip;
+    }
+
+    return Tooltip(
+      message: '在海报墙搜索「${widget.text}」',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(onTap: widget.onTap, child: chip),
       ),
     );
   }

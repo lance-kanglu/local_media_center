@@ -14,6 +14,7 @@ import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
 import 'package:local_media_center/widgets/device_pixel_snap.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
+import 'package:local_media_center/widgets/tag_chip.dart';
 
 import 'test_helpers.dart';
 
@@ -465,6 +466,62 @@ void main() {
     expect(find.byType(PosterCard), findsOneWidget);
   });
 
+  testWidgets('详情页点标签即在海报墙搜索它，搜索框里看得见这个词', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailScreen), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(TagChip, 'XKsub'));
+    await tester.pumpAndSettle();
+
+    // 退回海报墙，并把标签原文写进搜索框 (搜索框不是发起搜索的一方，要跟到状态后面)。
+    expect(find.byType(DetailScreen), findsNothing);
+    expect(state.query, 'XKsub');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'XKsub',
+    );
+    // 两个入口的目录名里都含 XKsub，所以两张版本仍在墙上。
+    expect(find.byType(PosterCard), findsOneWidget);
+
+    // 清空按钮把标签清掉，海报墙恢复。
+    await tester.tap(find.byTooltip('清空'));
+    await tester.pumpAndSettle();
+    expect(state.query, isEmpty);
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      isEmpty,
+    );
+  });
+
+  testWidgets('设置页里点标签同样回到海报墙并搜索', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+    expect(find.text('标签知识'), findsOneWidget);
+
+    final Finder chip = find.descendant(
+      of: find.byKey(const ValueKey<String>('tag-pool-unknown')),
+      matching: find.text('TRIGGER'),
+    );
+    await tester.ensureVisible(chip);
+    await tester.pumpAndSettle();
+    await tester.tap(chip);
+    await tester.pumpAndSettle();
+
+    expect(find.text('标签知识'), findsNothing, reason: '点标签应当退回海报墙');
+    expect(state.query, 'TRIGGER');
+    expect(
+      tester.widget<TextField>(find.byType(TextField)).controller!.text,
+      'TRIGGER',
+    );
+  });
+
   testWidgets('配置文件损坏的提示出现在海报墙上', (WidgetTester tester) async {
     final AppSettings liveSettings = AppSettings(
       libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
@@ -490,6 +547,33 @@ void main() {
 
     expect(find.textContaining('已从备份'), findsOneWidget);
     expect(state.configNotice, isNotNull);
+  });
+
+  testWidgets('旧配置里的标签名单被清空时给出提示，并把迁移结果落盘', (WidgetTester tester) async {
+    final AppSettings live = AppSettings(
+      libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+      hasCompletedFirstRun: true,
+    );
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      live,
+      loadResult: SettingsLoadResult(settings: live, tagKnowledgeReset: true),
+    );
+    final AppState state = AppState(
+      store: store,
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpApp(tester, state);
+
+    // 不内置标签是这次的行为变化，用户得知道名单为什么空了。
+    expect(find.textContaining('不再内置标签名单'), findsOneWidget);
+    // 迁移只做一次：丢掉名单的结果立刻按版本 4 落盘，下次启动读到的就是干净配置。
+    expect(store.saveCount, greaterThan(0));
+    expect(store.settings.tagKnowledge.isEmpty, isTrue);
   });
 
   testWidgets('未找到 mpv 时播放给出明确提示而不是崩溃', (WidgetTester tester) async {

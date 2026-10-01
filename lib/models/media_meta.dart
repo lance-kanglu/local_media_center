@@ -1,13 +1,16 @@
 import 'package:flutter/foundation.dart';
 
 /// 标签分类：把目录名里各个 `[...]` 片段归入可展示的分组。
-/// 分类只影响展示 (配色与分组)，分错也不影响功能。
+///
+/// 规格与语言由固定规则识别，制作公司与压制 / 字幕组只认设置里的「标签知识」
+/// 名单；两者都不是的一律算 [unknown]，等用户在设置页里归类。
+/// 分类只影响展示 (配色与分组) 与设置页的归类栏，分错也不影响功能。
 enum TagKind {
-  studio('制作'),
-  group('字幕 / 压制'),
+  studio('制作公司'),
+  group('压制 / 字幕组'),
   spec('规格'),
   language('语言'),
-  other('其他');
+  unknown('未知');
 
   const TagKind(this.label);
 

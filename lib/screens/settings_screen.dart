@@ -7,6 +7,7 @@ import '../services/settings_store.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import '../utils/tag_search.dart';
 import '../widgets/picker_actions.dart';
 import 'home_screen.dart' show kPagePadding;
 
@@ -645,9 +646,24 @@ class _WarningText extends StatelessWidget {
   }
 }
 
-/// 标签名单的编辑区：压制 / 字幕组与制作公司两张名单，可增删、可恢复默认。
+/// 标签归类栏。
+enum _TagBucket {
+  unknown('未知'),
+  studio('制作公司'),
+  group('压制 / 字幕组');
+
+  const _TagBucket(this.label);
+
+  /// 中文栏名，标题与提示文案共用。
+  final String label;
+}
+
+/// 标签知识的编辑区：把扫描到的标签拖进「制作公司」或「压制 / 字幕组」。
 ///
-/// 每次修改都会落盘并触发重新扫描，让新的归类立刻反映到海报墙。
+/// 程序不内置任何标签，因此这里是三栏而不是两张名单：「未知」栏的数据来自扫描结果
+/// (见 [AppState.unknownTags])，另外两栏是落盘的两张名单。三栏都同时是拖拽源与
+/// 放置目标，任意两栏之间都能互拖；归类后立即保存并重新扫描，海报墙与详情页
+/// 立刻按新归类展示。
 class _TagKnowledgeSection extends StatefulWidget {
   const _TagKnowledgeSection();
 
@@ -670,125 +686,181 @@ class _TagKnowledgeSectionState extends State<_TagKnowledgeSection> {
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
     final TagKnowledge knowledge = state.settings.tagKnowledge;
+    // 扫描进行中时先别改名单：改完马上又要重扫，两边会打架。
+    final bool enabled = !state.scanning;
+    // 当前扫描里出现过的标签；为 null 表示还没有扫描结果，无法判断，一律按「在库里」画。
+    final Set<String>? seen = state.scannedTagTexts;
 
     return _Panel(
       title: '标签知识',
       icon: Icons.label_outline_rounded,
-      trailing: TextButton.icon(
-        onPressed: knowledge.isDefault
-            ? null
-            : () => state.updateTagKnowledge(const TagKnowledge()),
-        icon: const Icon(Icons.restore_rounded, size: 15),
-        label: const Text('恢复默认名单'),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const Text(
-            '目录名里方括号标签的归类名单：命中「压制 / 字幕组」的片段按字幕压制组展示，'
-            '命中「制作公司」的按制作公司展示；名单之外的片段仍按常见关键词推断。'
-            '修改后立即保存并重新扫描。',
+            '目录名里方括号标签的归类名单，程序不内置任何标签：扫描到的制作公司、'
+            '字幕组与压制组都先落在「未知」栏里，把标签拖到「制作公司」或'
+            '「压制 / 字幕组」即完成归类，拖回「未知」即撤销归类，三栏之间都能自由拖动。'
+            '点击标签会在海报墙搜索它。修改后立即保存并重新扫描。',
             style: TextStyle(
               fontSize: 12.5,
               height: 1.7,
               color: AppTheme.textSecondary,
             ),
           ),
-          const SizedBox(height: 14),
-          _KnowledgeList(
-            state: state,
-            heading: '压制 / 字幕组',
-            entries: knowledge.groups,
-            controller: _groupController,
-            inputKey: const ValueKey<String>('tag-group-input'),
-            addButtonKey: const ValueKey<String>('tag-group-add'),
-            onAdded: (String value) => _add(state, isGroup: true, value: value),
-            onRemoved: (String value) =>
-                _remove(state, isGroup: true, value: value),
-          ),
           const SizedBox(height: 16),
-          _KnowledgeList(
-            state: state,
-            heading: '制作公司',
-            entries: knowledge.studios,
-            controller: _studioController,
-            inputKey: const ValueKey<String>('tag-studio-input'),
-            addButtonKey: const ValueKey<String>('tag-studio-add'),
-            onAdded: (String value) =>
-                _add(state, isGroup: false, value: value),
-            onRemoved: (String value) =>
-                _remove(state, isGroup: false, value: value),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: _TagPool(
+                  bucket: _TagBucket.unknown,
+                  entries: state.unknownTags,
+                  emptyHint: '媒体库里还没有需要归类的标签',
+                  enabled: enabled,
+                  onAccept: (String tag) =>
+                      _move(state, tag, _TagBucket.unknown),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _TagPool(
+                  bucket: _TagBucket.studio,
+                  entries: knowledge.studios,
+                  emptyHint: '还没有制作公司，从左边拖过来',
+                  seenTags: seen,
+                  enabled: enabled,
+                  onAccept: (String tag) =>
+                      _move(state, tag, _TagBucket.studio),
+                  onRemove: (String tag) =>
+                      _move(state, tag, _TagBucket.unknown),
+                  controller: _studioController,
+                  inputKey: const ValueKey<String>('tag-studio-input'),
+                  addButtonKey: const ValueKey<String>('tag-studio-add'),
+                  onAdded: (String value) =>
+                      _add(state, value, _TagBucket.studio),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _TagPool(
+                  bucket: _TagBucket.group,
+                  entries: knowledge.groups,
+                  emptyHint: '还没有压制 / 字幕组，从左边拖过来',
+                  seenTags: seen,
+                  enabled: enabled,
+                  onAccept: (String tag) => _move(state, tag, _TagBucket.group),
+                  onRemove: (String tag) =>
+                      _move(state, tag, _TagBucket.unknown),
+                  controller: _groupController,
+                  inputKey: const ValueKey<String>('tag-group-input'),
+                  addButtonKey: const ValueKey<String>('tag-group-add'),
+                  onAdded: (String value) =>
+                      _add(state, value, _TagBucket.group),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  void _add(AppState state, {required bool isGroup, required String value}) {
+  /// 把标签挪到某一栏。
+  ///
+  /// 先从两张名单里摘掉再写进目标名单，保证「一个标签只归一栏」；
+  /// 目标是「未知」时只摘不写 —— 「未知」栏本身是从扫描结果现算的，
+  /// 撤销归类的标签只要还在媒体库里就会自己回到那一栏。
+  void _move(AppState state, String tag, _TagBucket target) {
+    final TagKnowledge knowledge = state.settings.tagKnowledge;
+    final List<String> groups = <String>[
+      for (final String item in knowledge.groups)
+        if (!_sameTag(item, tag)) item,
+    ];
+    final List<String> studios = <String>[
+      for (final String item in knowledge.studios)
+        if (!_sameTag(item, tag)) item,
+    ];
+    if (target == _TagBucket.group) {
+      groups.add(tag);
+    } else if (target == _TagBucket.studio) {
+      studios.add(tag);
+    }
+    state.updateTagKnowledge(
+      TagKnowledge.sanitized(groups: groups, studios: studios),
+    );
+  }
+
+  /// 手动添加：同一栏里已有就提示，另一栏里有时直接挪过来。
+  void _add(AppState state, String value, _TagBucket target) {
     final String trimmed = value.trim();
     if (trimmed.isEmpty) {
       return;
     }
     final TagKnowledge knowledge = state.settings.tagKnowledge;
-    final Set<String> existing = isGroup
-        ? knowledge.normalizedGroups
-        : knowledge.normalizedStudios;
-    if (existing.contains(TagKnowledge.normalize(trimmed))) {
+    final bool exists = target == _TagBucket.group
+        ? knowledge.containsGroup(trimmed)
+        : knowledge.containsStudio(trimmed);
+    if (exists) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('名单里已经有「$trimmed」了')));
       return;
     }
-    final TagKnowledge updated = TagKnowledge.sanitized(
-      groups: isGroup
-          ? <String>[...knowledge.groups, trimmed]
-          : knowledge.groups,
-      studios: isGroup
-          ? knowledge.studios
-          : <String>[...knowledge.studios, trimmed],
-    );
-    (isGroup ? _groupController : _studioController).clear();
-    state.updateTagKnowledge(updated);
+    (target == _TagBucket.group ? _groupController : _studioController).clear();
+    _move(state, trimmed, target);
   }
 
-  void _remove(AppState state, {required bool isGroup, required String value}) {
-    final TagKnowledge knowledge = state.settings.tagKnowledge;
-    final TagKnowledge updated = TagKnowledge.sanitized(
-      groups: isGroup
-          ? knowledge.groups.where((String item) => item != value).toList()
-          : knowledge.groups,
-      studios: isGroup
-          ? knowledge.studios
-          : knowledge.studios.where((String item) => item != value).toList(),
-    );
-    state.updateTagKnowledge(updated);
-  }
+  /// 归一化比较：名单里的 `VCB-Studio` 与扫描出来的 `vcb-studio` 是同一个标签。
+  static bool _sameTag(String a, String b) =>
+      TagKnowledge.normalize(a) == TagKnowledge.normalize(b);
 }
 
-/// 单张名单：标题 + 词条 + 添加行。
-class _KnowledgeList extends StatelessWidget {
-  const _KnowledgeList({
-    required this.state,
-    required this.heading,
+/// 一栏标签：标题 + 计数 + 可拖放的标签区 (+ 手动添加行)。
+///
+/// 标签区是 [DragTarget]，栏里的每枚标签又是 [Draggable]，于是三栏之间可以互拖；
+/// 光标带着标签悬在某一栏上时，这一栏的底色与边框一起亮起来。
+class _TagPool extends StatelessWidget {
+  const _TagPool({
+    required this.bucket,
     required this.entries,
-    required this.controller,
-    required this.inputKey,
-    required this.addButtonKey,
-    required this.onAdded,
-    required this.onRemoved,
+    required this.emptyHint,
+    required this.enabled,
+    required this.onAccept,
+    this.seenTags,
+    this.onRemove,
+    this.controller,
+    this.inputKey,
+    this.addButtonKey,
+    this.onAdded,
   });
 
-  final AppState state;
-  final String heading;
+  final _TagBucket bucket;
   final List<String> entries;
-  final TextEditingController controller;
-  final Key inputKey;
-  final Key addButtonKey;
-  final ValueChanged<String> onAdded;
-  final ValueChanged<String> onRemoved;
+  final String emptyHint;
+
+  /// 当前扫描里出现过的标签 (归一化文本)；null 表示没有扫描结果，一律按「在库里」画。
+  /// 不在这一集合里的条目渲染成灰色，提示它当前扫描看不到。
+  final Set<String>? seenTags;
+
+  /// 扫描进行中时为 false：添加、删除都先禁用。
+  final bool enabled;
+
+  /// 有标签被拖到这一栏时调用。
+  final ValueChanged<String> onAccept;
+
+  /// 删除按钮的动作，为空时这一栏的标签没有删除按钮 (「未知」栏就是如此)。
+  final ValueChanged<String>? onRemove;
+
+  final TextEditingController? controller;
+  final Key? inputKey;
+  final Key? addButtonKey;
+  final ValueChanged<String>? onAdded;
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = this.state;
+    final TextEditingController? controller = this.controller;
+    final ValueChanged<String>? onAdded = this.onAdded;
+    final ValueChanged<String>? onRemove = this.onRemove;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -796,7 +868,7 @@ class _KnowledgeList extends StatelessWidget {
         Row(
           children: <Widget>[
             Text(
-              heading,
+              bucket.label,
               style: const TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.w600,
@@ -813,56 +885,253 @@ class _KnowledgeList extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 8),
-        if (entries.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
-            child: Text(
-              '名单为空，标签将完全按关键词推断。',
-              style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
-            ),
-          )
-        else
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 200),
-            child: SingleChildScrollView(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: <Widget>[
-                  for (final String entry in entries)
-                    InputChip(
-                      label: Text(entry, style: const TextStyle(fontSize: 12)),
-                      tooltip: '从名单移除 $entry',
-                      visualDensity: VisualDensity.compact,
-                      deleteIcon: const Icon(Icons.close_rounded, size: 15),
-                      onDeleted: state.scanning ? null : () => onRemoved(entry),
+        DragTarget<String>(
+          onWillAcceptWithDetails: (DragTargetDetails<String> details) =>
+              details.data.trim().isNotEmpty &&
+              !_hasEntry(entries, details.data),
+          onAcceptWithDetails: (DragTargetDetails<String> details) =>
+              onAccept(details.data),
+          builder:
+              (
+                BuildContext context,
+                List<String?> candidate,
+                List<Object?> rejected,
+              ) {
+                final bool active = candidate.isNotEmpty;
+                return AnimatedContainer(
+                  key: ValueKey<String>('tag-pool-${bucket.name}'),
+                  duration: const Duration(milliseconds: 120),
+                  constraints: const BoxConstraints(
+                    minHeight: 104,
+                    maxHeight: 232,
+                  ),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? AppTheme.accent.withValues(alpha: 0.14)
+                        : AppTheme.background,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: active ? AppTheme.accent : AppTheme.divider,
                     ),
-                ],
+                  ),
+                  child: entries.isEmpty
+                      ? Center(
+                          child: Text(
+                            emptyHint,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 11,
+                              height: 1.6,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        )
+                      : SingleChildScrollView(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: <Widget>[
+                              for (final String entry in entries)
+                                _KnowledgeChip(
+                                  text: entry,
+                                  seenInScan: _seen(entry),
+                                  onTap: () => searchTagInWall(context, entry),
+                                  onRemove: onRemove == null || !enabled
+                                      ? null
+                                      : () => onRemove(entry),
+                                ),
+                            ],
+                          ),
+                        ),
+                );
+              },
+        ),
+        if (controller != null && onAdded != null) ...<Widget>[
+          const SizedBox(height: 10),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  key: inputKey,
+                  controller: controller,
+                  enabled: enabled,
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: const InputDecoration(hintText: '输入名称'),
+                  onSubmitted: enabled ? onAdded : null,
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                key: addButtonKey,
+                onPressed: enabled ? () => onAdded(controller.text) : null,
+                icon: const Icon(Icons.add_rounded, size: 15),
+                label: const Text('添加'),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  static bool _hasEntry(List<String> entries, String tag) => entries.any(
+    (String item) =>
+        TagKnowledge.normalize(item) == TagKnowledge.normalize(tag),
+  );
+
+  /// 这一条在当前扫描里还看不看得见。没有扫描结果时不判断，一律按「看得见」处理。
+  bool _seen(String tag) =>
+      seenTags == null || seenTags!.contains(TagKnowledge.normalize(tag));
+}
+
+/// 标签知识栏里的一枚标签：可拖动 (换栏归类)，点击即在海报墙搜索它。
+///
+/// 带 [onRemove] 时右侧多一个小叉，点它等于把标签拖回「未知」。
+/// 当前扫描里已经没有这个标签时 ([seenInScan] 为 false) 画成灰色，提示它是个僵尸条目。
+class _KnowledgeChip extends StatefulWidget {
+  const _KnowledgeChip({
+    required this.text,
+    required this.onTap,
+    this.seenInScan = true,
+    this.onRemove,
+  });
+
+  final String text;
+  final VoidCallback onTap;
+
+  /// 当前扫描里有没有这个标签；false 时整枚标签画成灰色。
+  final bool seenInScan;
+
+  final VoidCallback? onRemove;
+
+  @override
+  State<_KnowledgeChip> createState() => _KnowledgeChipState();
+}
+
+class _KnowledgeChipState extends State<_KnowledgeChip> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Draggable<String>(
+      data: widget.text,
+      // 拖起来的是「标签本身」，反馈里不再带交互 (否则拖拽指针悬在反馈上会反复触发悬停态)。
+      feedback: Material(
+        color: Colors.transparent,
+        child: _TagPill(
+          text: widget.text,
+          seenInScan: widget.seenInScan,
+          elevated: true,
+        ),
+      ),
+      childWhenDragging: Opacity(
+        opacity: 0.3,
+        child: _TagPill(text: widget.text, seenInScan: widget.seenInScan),
+      ),
+      child: Tooltip(
+        // 窄栏里标签名会被省略号截断，悬停时给出完整的名字；不在库里的补一句说明。
+        message: widget.seenInScan
+            ? widget.text
+            : '${widget.text}\n当前扫描里没有这个标签',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hovered = true),
+          onExit: (_) => setState(() => _hovered = false),
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: _TagPill(
+              text: widget.text,
+              seenInScan: widget.seenInScan,
+              hovered: _hovered,
+              onRemove: widget.onRemove,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 标签胶囊的外观本体。
+///
+/// 归类过的标签用琥珀金强调色；当前扫描里已经没有的 (僵尸条目) 一律用次级文字色，
+/// 一眼能从这一栏里挑出来。
+class _TagPill extends StatelessWidget {
+  const _TagPill({
+    required this.text,
+    this.seenInScan = true,
+    this.hovered = false,
+    this.elevated = false,
+    this.onRemove,
+  });
+
+  final String text;
+
+  /// 当前扫描里有没有这个标签；false 时用灰色。
+  final bool seenInScan;
+
+  final bool hovered;
+
+  /// 拖动时的那份「浮起来」的样式。
+  final bool elevated;
+
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color color = seenInScan ? AppTheme.accent : AppTheme.textSecondary;
+    final bool highlight = hovered || elevated;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      padding: const EdgeInsets.only(left: 9, right: 5, top: 4, bottom: 4),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: highlight ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(
+          color: color.withValues(alpha: highlight ? 0.75 : 0.3),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          // 标签名长短不一，窄栏里放不下时宁可省略号，也不能把这一行撑破
+          // (拖拽时那份 feedback 用的是同一份布局)。
+          Flexible(
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.25,
+                color: color,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
-        const SizedBox(height: 10),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: TextField(
-                key: inputKey,
-                controller: controller,
-                style: const TextStyle(fontSize: 12.5),
-                decoration: const InputDecoration(hintText: '输入名称，回车或点「添加」'),
-                onSubmitted: onAdded,
+          if (onRemove != null) ...<Widget>[
+            const SizedBox(width: 4),
+            Tooltip(
+              message: '从名单里移除 $text',
+              child: GestureDetector(
+                // opaque：小叉自己吃掉点击，别让它继续冒泡成「点击标签去搜索」。
+                behavior: HitTestBehavior.opaque,
+                onTap: onRemove,
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 13,
+                    color: color.withValues(alpha: 0.75),
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 10),
-            OutlinedButton.icon(
-              key: addButtonKey,
-              onPressed: state.scanning ? null : () => onAdded(controller.text),
-              icon: const Icon(Icons.add_rounded, size: 15),
-              label: const Text('添加'),
-            ),
           ],
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

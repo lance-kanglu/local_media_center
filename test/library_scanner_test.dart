@@ -160,15 +160,28 @@ void main() {
   });
 
   test('设置里的标签名单会传进扫描 (isolate) 并影响归类', () async {
-    // 名单清空后，VCB-Studio 不再按名单命中为压制组（退回关键词规则被
-    // 认成制作公司）；XKsub 仍被 sub 特征词兜住，这正是关键词规则的设计意图。
-    final ScanReport report = await LibraryScanner.scan(<LibraryConfig>[
+    // 不传名单时，非规格 / 非语言的片段一律算「未知」。
+    final ScanReport plain = await LibraryScanner.scan(<LibraryConfig>[
       LibraryConfig(path: '${root.path}${Platform.pathSeparator}动画'),
-    ], knowledge: const TagKnowledge(groups: <String>[], studios: <String>[]));
+    ]);
+    for (final MediaEntry entry in plain.libraries.single.entries) {
+      expect(entry.meta.textsOf(TagKind.group), isEmpty);
+      expect(entry.meta.textsOf(TagKind.unknown), contains('VCB-Studio'));
+      expect(entry.meta.textsOf(TagKind.unknown), contains('XKsub'));
+    }
 
-    for (final MediaEntry entry in report.libraries.single.entries) {
-      expect(entry.meta.textsOf(TagKind.group).contains('VCB-Studio'), isFalse);
-      expect(entry.meta.textsOf(TagKind.group).contains('XKsub'), isTrue);
+    // 把 VCB-Studio 归进压制组名单后，同一批入口的归类随之改变。
+    final ScanReport withKnowledge = await LibraryScanner.scan(<LibraryConfig>[
+      LibraryConfig(path: '${root.path}${Platform.pathSeparator}动画'),
+    ], knowledge: const TagKnowledge(groups: <String>['VCB-Studio']));
+    for (final MediaEntry entry in withKnowledge.libraries.single.entries) {
+      expect(entry.meta.textsOf(TagKind.group), <String>['VCB-Studio']);
+      expect(
+        entry.meta.textsOf(TagKind.unknown),
+        isNot(contains('VCB-Studio')),
+      );
+      // 没归类的字幕组留在「未知」里等着。
+      expect(entry.meta.textsOf(TagKind.unknown), contains('XKsub'));
     }
   });
 }

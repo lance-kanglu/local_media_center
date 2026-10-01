@@ -215,14 +215,9 @@ void main() {
     expect(store.settings.subtitleFolderName, 'Subs');
   });
 
-  testWidgets('标签知识名单可以添加、删除并落盘', (WidgetTester tester) async {
-    // 名单给短一点，保证词条与输入行都落在视口内。
-    const TagKnowledge shortKnowledge = TagKnowledge(
-      groups: <String>['Default-G'],
-      studios: <String>['Default-S'],
-    );
+  testWidgets('标签知识：手动添加、重复提示、删除并落盘', (WidgetTester tester) async {
     final InMemorySettingsStore store = InMemorySettingsStore(
-      const AppSettings(tagKnowledge: shortKnowledge),
+      const AppSettings(),
     );
     final AppState state = AppState(
       store: store,
@@ -234,6 +229,13 @@ void main() {
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
+
+    // 不内置任何标签：两张名单一开始都是空的。
+    expect(state.settings.tagKnowledge.groups, isEmpty);
+    expect(state.settings.tagKnowledge.studios, isEmpty);
+    expect(find.text('未知'), findsOneWidget);
+    expect(find.text('制作公司'), findsOneWidget);
+    expect(find.text('压制 / 字幕组'), findsOneWidget);
 
     // 添加一个压制组，立即落盘。
     await tester.enterText(
@@ -261,29 +263,244 @@ void main() {
       isEmpty,
     );
 
-    // 删除词条同样立即生效。
-    final Finder chip = find.ancestor(
-      of: find.text('Mabors-Raws'),
-      matching: find.byType(InputChip),
-    );
+    // 删掉词条同样立即生效。
     await tester.tap(
-      find.descendant(of: chip, matching: find.byIcon(Icons.close_rounded)),
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('tag-pool-group')),
+        matching: find.byIcon(Icons.close_rounded),
+      ),
     );
     await tester.pumpAndSettle();
 
     expect(state.settings.tagKnowledge.groups, isNot(contains('Mabors-Raws')));
     expect(store.settings.tagKnowledge.groups, isNot(contains('Mabors-Raws')));
-    expect(state.settings.tagKnowledge.isDefault, isFalse);
-
-    // 「恢复默认名单」回到内置名单。
-    await tester.tap(find.text('恢复默认名单'));
-    await tester.pumpAndSettle();
-
-    expect(state.settings.tagKnowledge.isDefault, isTrue);
-    expect(store.settings.tagKnowledge.groups, TagKnowledge.defaultGroups);
 
     // 重复添加时弹出的 SnackBar 留有自动消失计时器，测试结束前排干它。
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('标签知识：扫描到的标签进「未知」栏，拖到其它栏即归类', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync(recursive: true);
+    _writeEntry(library, '[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio]');
+    _writeEntry(library, '[2022.10] 假面骑士黑日 [MagicStar]');
+
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    final AppState state = AppState(
+      store: store,
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+
+    // 扫描之后，制作公司与压制组的候选标签全都落在「未知」里。
+    expect(
+      state.unknownTags,
+      containsAll(<String>['TRIGGER', 'VCB-Studio', 'MagicStar']),
+    );
+
+    await pumpAt(tester, state, const SettingsScreen());
+
+    await _dragChip(tester, from: 'unknown', tag: 'TRIGGER', to: 'studio');
+    expect(state.settings.tagKnowledge.studios, <String>['TRIGGER']);
+    expect(store.settings.tagKnowledge.studios, <String>['TRIGGER']);
+    // 归类后重新扫描，它不再需要用户操心。
+    expect(state.unknownTags, isNot(contains('TRIGGER')));
+
+    await _dragChip(tester, from: 'unknown', tag: 'VCB-Studio', to: 'group');
+    expect(state.settings.tagKnowledge.groups, <String>['VCB-Studio']);
+    // 一个标签只归一栏。
+    expect(state.settings.tagKnowledge.studios, <String>['TRIGGER']);
+
+    // 拖回「未知」即撤销归类。
+    await _dragChip(tester, from: 'studio', tag: 'TRIGGER', to: 'unknown');
+    expect(state.settings.tagKnowledge.studios, isEmpty);
+    expect(state.unknownTags, contains('TRIGGER'));
+  });
+
+  testWidgets('标签知识：点标签等于在海报墙搜索它', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync(recursive: true);
+    _writeEntry(library, '[2018.10] SSSS.古立特 [TRIGGER]');
+
+    final AppState state = AppState(
+      store: InMemorySettingsStore(
+        AppSettings(
+          libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+          hasCompletedFirstRun: true,
+        ),
+      ),
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpAt(tester, state, const SettingsScreen());
+
+    expect(state.query, isEmpty);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('tag-pool-unknown')),
+        matching: find.text('TRIGGER'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(state.query, 'TRIGGER');
+  });
+
+  testWidgets('标签知识：当前扫描里没有的标签渲染成灰色', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync(recursive: true);
+    _writeEntry(library, '[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio]');
+
+    final AppState state = AppState(
+      store: InMemorySettingsStore(
+        AppSettings(
+          libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+          hasCompletedFirstRun: true,
+          // 每张名单里各有一条库里已经没有的标签 (媒体库变动后留下的僵尸条目)。
+          tagKnowledge: const TagKnowledge(
+            groups: <String>['VCB-Studio', '沸羊羊'],
+            studios: <String>['TRIGGER', 'WIT STUDIO'],
+          ),
+        ),
+      ),
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 库里还有的照旧用强调色。
+    expect(_chipColor(tester, 'studio', 'TRIGGER'), AppTheme.accent);
+    expect(_chipColor(tester, 'group', 'VCB-Studio'), AppTheme.accent);
+    // 库里已经没有的用次级文字色 (灰)。
+    expect(_chipColor(tester, 'studio', 'WIT STUDIO'), AppTheme.textSecondary);
+    expect(_chipColor(tester, 'group', '沸羊羊'), AppTheme.textSecondary);
+  });
+
+  testWidgets('标签知识：还没有扫描结果时不把整份名单判成「库里没有」', (WidgetTester tester) async {
+    // 一个媒体库都没有时 report 为 null，无从判断，因此一条都不画灰。
+    final AppState state = AppState(
+      store: InMemorySettingsStore(
+        const AppSettings(
+          tagKnowledge: TagKnowledge(studios: <String>['WIT STUDIO']),
+        ),
+      ),
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    expect(state.scannedTagTexts, isNull);
+
+    await pumpAt(tester, state, const SettingsScreen());
+    expect(_chipColor(tester, 'studio', 'WIT STUDIO'), AppTheme.accent);
+  });
+
+  testWidgets('停用的媒体库不参与扫描，它独有的标签在停用期间是灰的', (WidgetTester tester) async {
+    final Directory enabled = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync(recursive: true);
+    _writeEntry(enabled, '[2018.10] SSSS.古立特 [TRIGGER]');
+    final Directory disabled = Directory(
+      '${sandbox.path}${Platform.pathSeparator}影视',
+    )..createSync(recursive: true);
+    _writeEntry(disabled, '[2000.10] 某作 [WIT STUDIO]');
+
+    final AppState state = AppState(
+      store: InMemorySettingsStore(
+        AppSettings(
+          libraries: <LibraryConfig>[
+            LibraryConfig(path: enabled.path),
+            LibraryConfig(path: disabled.path, enabled: false),
+          ],
+          hasCompletedFirstRun: true,
+          tagKnowledge: const TagKnowledge(
+            studios: <String>['TRIGGER', 'WIT STUDIO'],
+          ),
+        ),
+      ),
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpAt(tester, state, const SettingsScreen());
+
+    expect(_chipColor(tester, 'studio', 'TRIGGER'), AppTheme.accent);
+    // 停用的库不参与扫描，于是它独有的标签在停用期间显灰；重新启用后就恢复强调色。
+    expect(_chipColor(tester, 'studio', 'WIT STUDIO'), AppTheme.textSecondary);
+  });
+}
+
+/// 取某一栏里某个标签的字色 —— 「当前扫描里没有」的灰度标记就落在它身上。
+Color _chipColor(WidgetTester tester, String pool, String tag) {
+  final Text text = tester.widget<Text>(
+    find.descendant(
+      of: find.byKey(ValueKey<String>('tag-pool-$pool')),
+      matching: find.text(tag),
+    ),
+  );
+  return text.style!.color!;
+}
+
+/// 造一个海报入口目录：直接含有 `Thumbs` 文件夹，目录名就是带标签的作品名。
+void _writeEntry(Directory library, String folderName) {
+  final File cover = File(
+    '${library.path}${Platform.pathSeparator}$folderName'
+    '${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png',
+  );
+  cover.parent.createSync(recursive: true);
+  cover.writeAsBytesSync(<int>[0]);
+}
+
+/// 把某一栏里的标签拖到另一栏。鼠标是精确指针，拖动超过 1 像素即成立，
+/// 这里先横向挪一段让拖拽识别器赢下手势竞争，再落到目标栏的中心。
+Future<void> _dragChip(
+  WidgetTester tester, {
+  required String from,
+  required String tag,
+  required String to,
+}) async {
+  final Finder source = find.descendant(
+    of: find.byKey(ValueKey<String>('tag-pool-$from')),
+    matching: find.text(tag),
+  );
+  final Finder target = find.byKey(ValueKey<String>('tag-pool-$to'));
+  await tester.ensureVisible(source);
+  await tester.pumpAndSettle();
+
+  final TestGesture gesture = await tester.startGesture(
+    tester.getCenter(source),
+  );
+  await tester.pump(const Duration(milliseconds: 60));
+  await gesture.moveBy(const Offset(30, 0));
+  await tester.pump();
+  await gesture.moveTo(tester.getCenter(target));
+  await tester.pump();
+  await gesture.up();
+  await tester.pumpAndSettle();
 }

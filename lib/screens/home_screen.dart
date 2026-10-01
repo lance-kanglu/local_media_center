@@ -125,11 +125,40 @@ class _TopBar extends StatefulWidget {
 
 class _TopBarState extends State<_TopBar> {
   final TextEditingController _controller = TextEditingController();
+  AppState? _state;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final AppState state = AppScope.of(context);
+    if (identical(state, _state)) {
+      return;
+    }
+    _state?.removeListener(_syncQueryFromState);
+    _state = state;
+    state.addListener(_syncQueryFromState);
+    _syncQueryFromState();
+  }
 
   @override
   void dispose() {
+    _state?.removeListener(_syncQueryFromState);
     _controller.dispose();
     super.dispose();
+  }
+
+  /// 搜索词也可能由别的页面写入 —— 详情页与设置页里点标签就是「在海报墙搜索它」，
+  /// 那条路径不经过输入框，所以这里要把输入框跟到状态后面，
+  /// 用户回到海报墙才看得到自己刚才点的是什么。
+  void _syncQueryFromState() {
+    final String query = _state?.query ?? '';
+    if (_controller.text == query) {
+      return;
+    }
+    _controller.value = TextEditingValue(
+      text: query,
+      selection: TextSelection.collapsed(offset: query.length),
+    );
   }
 
   @override

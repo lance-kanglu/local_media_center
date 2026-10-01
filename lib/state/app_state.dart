@@ -123,6 +123,11 @@ class AppState extends ChangeNotifier {
     if (loaded.hasNotice) {
       _configNotice = loaded.notice;
     }
+    if (loaded.tagKnowledgeReset) {
+      // 丢掉旧版标签名单是一次性的迁移：立刻按新版本落盘，
+      // 否则下次启动还会读到旧名单、再提示一遍。
+      await _persist();
+    }
     await _detectMpv();
     _booting = false;
     notifyListeners();
@@ -396,6 +401,69 @@ class AppState extends ChangeNotifier {
     return 0;
   }
 
+  /// 扫描结果里还没归类的标签：既不是规格 / 语言，也没落进「标签知识」的两张名单。
+  ///
+  /// 这不是一份持久化名单，而是从扫描结果现算的：用户在设置页把某个标签拖进
+  /// 制作公司或压制 / 字幕组之后，重新扫描时它就有了归属，自然从这里消失。
+  /// 排序先按出现次数从多到少，次数相同再按系统排序规则排，保证列表稳定。
+  List<String> get unknownTags {
+    final _ScanTagIndex index = _scanTagIndex();
+    final Map<String, String> display = index.unknownDisplay;
+    final List<String> result = <String>[
+      for (final String key in display.keys) display[key]!,
+    ];
+    result.sort((String a, String b) {
+      final int byCount = index.unknownCounts[TagKnowledge.normalize(b)]!
+          .compareTo(index.unknownCounts[TagKnowledge.normalize(a)]!);
+      return byCount != 0 ? byCount : TextCollator.compare(a, b);
+    });
+    return result;
+  }
+
+  /// 当前扫描结果里出现过的全部标签 (归一化文本)。
+  ///
+  /// 设置页拿它判断「名单里的条目还在不在库里」：不在的渲染成灰色。
+  /// 还没扫描过 ([report] 为 null，例如一个媒体库都没有、或全部停用) 时返回 null ——
+  /// 没有扫描结果就无从判断，此时不该把整份名单都判成「库里没有」。
+  Set<String>? get scannedTagTexts {
+    if (_report == null) {
+      return null;
+    }
+    return _scanTagIndex().all;
+  }
+
+  /// 把当前扫描结果里的标签过一遍，同时得到「全部标签」与「未归类标签的计数」。
+  ///
+  /// 两个 getter 都要走这一遍 (设置页一次构建里各调一次)，因此共用一个内部方法，
+  /// 免得两处各写一份同样的双层循环。
+  _ScanTagIndex _scanTagIndex() {
+    final Set<String> all = <String>{};
+    final Map<String, int> unknownCounts = <String, int>{};
+    final Map<String, String> unknownDisplay = <String, String>{};
+
+    for (final MediaEntry entry
+        in _report?.allEntries ?? const <MediaEntry>[]) {
+      for (final MediaTag tag in entry.meta.tags) {
+        final String key = TagKnowledge.normalize(tag.text);
+        if (key.isEmpty) {
+          continue;
+        }
+        all.add(key);
+        if (tag.kind != TagKind.unknown) {
+          continue;
+        }
+        unknownCounts[key] = (unknownCounts[key] ?? 0) + 1;
+        unknownDisplay.putIfAbsent(key, () => tag.text);
+      }
+    }
+
+    return _ScanTagIndex(
+      all: all,
+      unknownCounts: unknownCounts,
+      unknownDisplay: unknownDisplay,
+    );
+  }
+
   /// 按媒体库路径取出扫描到的入口，供详情页定位系列使用。
   List<MediaEntry> entriesOf(String libraryPath) {
     final ScanReport? report = _report;
@@ -653,4 +721,23 @@ class AppState extends ChangeNotifier {
     }
     return value;
   }
+}
+
+/// 一次「把扫描结果里的标签过一遍」的产物，见 [AppState._scanTagIndex]。
+@immutable
+class _ScanTagIndex {
+  const _ScanTagIndex({
+    required this.all,
+    required this.unknownCounts,
+    required this.unknownDisplay,
+  });
+
+  /// 归一化后的全部标签文本，用来判断名单里的条目还在不在库里。
+  final Set<String> all;
+
+  /// 未归类标签 (归一化文本) → 出现次数。
+  final Map<String, int> unknownCounts;
+
+  /// 未归类标签 (归一化文本) → 展示用原文 (第一次见到的那个写法)。
+  final Map<String, String> unknownDisplay;
 }
