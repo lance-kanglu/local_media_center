@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
@@ -156,6 +157,26 @@ void main() {
     final double fieldCenter = tester.getCenter(find.byType(TextField)).dy;
     expect(tester.getCenter(find.byIcon(Icons.search_rounded)).dy, fieldCenter);
     expect(tester.getCenter(find.text('搜索标题 / 标签 / 文件名')).dy, fieldCenter);
+  });
+
+  testWidgets('排序按钮的水波纹与按下高亮被裁进按钮圆角，不会露出方角', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    final Finder button = find.byType(PopupMenuButton<SortMode>);
+    // PopupMenuButton 会把 child 包进自己的 InkWell，ink (水波纹 + 按下/悬停高亮) 画在
+    // 按钮本体底下的 Material 上：不传 borderRadius 时它按整个矩形裁剪，圆角外那四块
+    // 方角就会从按钮外面露出来。两处圆角必须一致。
+    final InkWell ink = tester.widget<InkWell>(
+      find.descendant(of: button, matching: find.byType(InkWell)),
+    );
+    final Container body = tester.widget<Container>(
+      find.descendant(of: button, matching: find.byType(Container)),
+    );
+    final BoxDecoration decoration = body.decoration! as BoxDecoration;
+
+    expect(ink.borderRadius, isNotNull, reason: '不给 borderRadius，ink 就会按矩形裁剪');
+    expect(ink.borderRadius, decoration.borderRadius);
   });
 
   testWidgets('海报墙把同年同标题的多个入口归并成一张海报', (WidgetTester tester) async {

@@ -22,6 +22,11 @@ const double kPagePadding = 24;
 /// 顶部工具条里输入框与按钮共用的高度，保证它们等高。
 const double _kTopBarControlHeight = 36;
 
+/// 顶部工具条里排序按钮的圆角。
+///
+/// 按钮本体的圆角与它内部 InkWell 的圆角必须一致，见 [_SortButton]。
+const double _kTopBarControlRadius = 8;
+
 /// 海报墙首页。
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -270,6 +275,11 @@ class _SortButton extends StatelessWidget {
       onSelected: state.setSortMode,
       position: PopupMenuPosition.under,
       color: AppTheme.surfaceHigh,
+      // PopupMenuButton 的 child 会被它内部的 InkWell 包住，水波纹 (splash) 与按下高亮
+      // (highlight) 都画在 Material 的 ink 层上，也就是按钮本体底下：一旦 ink 的裁剪形状
+      // 与按钮圆角不一致 (不传 borderRadius 时它按整个矩形裁剪)，圆角处那四块矩形边角
+      // 就会从按钮外面露出来。传进与按钮本体相同的圆角，ink 才会被裁进按钮自己的形状里。
+      borderRadius: BorderRadius.circular(_kTopBarControlRadius),
       itemBuilder: (BuildContext context) => <PopupMenuEntry<SortMode>>[
         for (final SortMode mode in SortMode.values)
           PopupMenuItem<SortMode>(
@@ -297,7 +307,7 @@ class _SortButton extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(
           color: AppTheme.surfaceHigh,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(_kTopBarControlRadius),
           border: Border.all(color: AppTheme.divider),
         ),
         child: Row(
