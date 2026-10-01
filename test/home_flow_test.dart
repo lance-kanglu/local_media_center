@@ -227,6 +227,38 @@ void main() {
     );
   });
 
+  testWidgets('排序按钮悬停时底色与边框一起高亮', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    final Finder button = find.byType(PopupMenuButton<SortMode>);
+    // AnimatedContainer 内部生成的正是 Container，悬停前后各取一次它的 BoxDecoration。
+    BoxDecoration bodyDecoration() {
+      final Container body = tester.widget<Container>(
+        find.descendant(of: button, matching: find.byType(Container)),
+      );
+      return body.decoration! as BoxDecoration;
+    }
+
+    final BoxDecoration idle = bodyDecoration();
+    expect(idle.color, AppTheme.surfaceHigh);
+    expect((idle.border! as Border).top.color, AppTheme.divider);
+
+    final TestGesture gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(button));
+    await tester.pumpAndSettle();
+
+    // 按钮本体是一层不透明的底色，ink 层的悬停高亮被它整个盖住，所以高亮只能靠自己改
+    // 底色与边框，否则鼠标移上去毫无反馈。
+    final BoxDecoration hovered = bodyDecoration();
+    expect(hovered.color, AppTheme.surfaceHover, reason: '悬停要让底色亮一档');
+    expect((hovered.border! as Border).top.color, isNot(AppTheme.divider));
+  });
+
   testWidgets('海报墙把同年同标题的多个入口归并成一张海报', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);

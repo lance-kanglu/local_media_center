@@ -57,6 +57,12 @@ class AppTheme {
   /// 抬高一层的面板底色 (悬停、输入框)。
   static const Color surfaceHigh = Color(0xFF1C2230);
 
+  /// 本体已经是 [surfaceHigh] 的控件 (顶部工具条的排序按钮) 悬停时的底色。
+  ///
+  /// 取值是 [surfaceHigh] 上再叠一层 8% 白，与旁边图标按钮的悬停高亮 (Material
+  /// 给 `colorScheme.onSurfaceVariant` 配的 8% overlay) 强度一致，观感统一。
+  static const Color surfaceHover = Color(0xFF2E3441);
+
   /// 强调色，用于主要按钮、选中态、集数徽标。
   static const Color accent = Color(0xFFE5A00D);
 

@@ -264,8 +264,15 @@ class _SearchField extends StatelessWidget {
   }
 }
 
-class _SortButton extends StatelessWidget {
+class _SortButton extends StatefulWidget {
   const _SortButton();
+
+  @override
+  State<_SortButton> createState() => _SortButtonState();
+}
+
+class _SortButtonState extends State<_SortButton> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -302,22 +309,38 @@ class _SortButton extends StatelessWidget {
             ),
           ),
       ],
-      child: Container(
-        height: _kTopBarControlHeight,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: AppTheme.surfaceHigh,
-          borderRadius: BorderRadius.circular(_kTopBarControlRadius),
-          border: Border.all(color: AppTheme.divider),
-        ),
-        child: Row(
-          children: <Widget>[
-            const Icon(Icons.sort_rounded, size: 16),
-            const SizedBox(width: 8),
-            Text(state.sortMode.label, style: const TextStyle(fontSize: 12.5)),
-            const SizedBox(width: 4),
-            const Icon(Icons.expand_more_rounded, size: 16),
-          ],
+      // 悬停高亮只能靠自己改底色：按钮本体是一层不透明的 Container，ink 层的悬停高亮
+      // 被它整个盖住，看不见 (与按下高亮露出方角是同一个成因)。旁边图标按钮的悬停高亮
+      // 就是一层 8% 白，这里用同一强度的 [AppTheme.surfaceHover] 提亮底色。
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: _kTopBarControlHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: _hovered ? AppTheme.surfaceHover : AppTheme.surfaceHigh,
+            borderRadius: BorderRadius.circular(_kTopBarControlRadius),
+            border: Border.all(
+              color: _hovered
+                  ? AppTheme.accent.withValues(alpha: 0.45)
+                  : AppTheme.divider,
+            ),
+          ),
+          child: Row(
+            children: <Widget>[
+              const Icon(Icons.sort_rounded, size: 16),
+              const SizedBox(width: 8),
+              Text(
+                state.sortMode.label,
+                style: const TextStyle(fontSize: 12.5),
+              ),
+              const SizedBox(width: 4),
+              const Icon(Icons.expand_more_rounded, size: 16),
+            ],
+          ),
         ),
       ),
     );
