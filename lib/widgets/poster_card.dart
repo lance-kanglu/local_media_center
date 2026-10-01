@@ -7,7 +7,7 @@ import 'media_image.dart';
 /// 海报墙上的一张海报卡片。
 ///
 /// 结构参考主流媒体中心：海报保持 2:3 比例，标题与元信息放在海报下方，
-/// 悬停时海报轻微放大、出现描边与播放按钮。
+/// 悬停时海报轻微放大、投影加深并出现播放按钮。
 class PosterCard extends StatefulWidget {
   const PosterCard({
     super.key,
@@ -117,6 +117,10 @@ class _PosterFrame extends StatelessWidget {
   Widget build(BuildContext context) {
     return AspectRatio(
       aspectRatio: 2 / 3,
+      // 这里只画底色与投影，不要再加 1 像素描边：DecoratedBox 的边框画在子节点 (封面图)
+      // 之下，常态下正好被封面盖住看不见，可悬停时整张海报被 AnimatedScale 放大到非整数
+      // 尺寸，最外一圈像素的覆盖度只有两三成，边框就会从封面边缘渗出来，成了一条细细的
+      // 脏描边 (悬停才有，正是这个来路)。悬停强调交给放大、投影与播放按钮即可。
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: AppTheme.surface,
@@ -124,12 +128,6 @@ class _PosterFrame extends StatelessWidget {
           boxShadow: AppTheme.posterShadow(
             opacity: hovered ? 0.6 : 0.4,
             blur: hovered ? 26 : 16,
-          ),
-          border: Border.all(
-            color: hovered
-                ? AppTheme.accent.withValues(alpha: 0.75)
-                : Colors.white.withValues(alpha: 0.06),
-            width: 1,
           ),
         ),
         child: ClipRRect(

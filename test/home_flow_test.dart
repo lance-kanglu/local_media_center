@@ -179,6 +179,36 @@ void main() {
     expect(ink.borderRadius, decoration.borderRadius);
   });
 
+  testWidgets('海报卡片不画描边，悬停放大时海报边缘不会渗出细线', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    final TestGesture gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(find.byType(PosterCard)));
+    await tester.pumpAndSettle();
+
+    // 海报框 (带投影的那层 DecoratedBox) 一旦画上 1 像素描边，它就在封面图之下：
+    // 常态下正好被盖住，可悬停时整张海报被放大到非整数尺寸，最外一圈像素只有两三成
+    // 覆盖度，边框就从封面边缘渗出来变成一条脏描边。悬停强调只用放大、投影与播放按钮。
+    final DecoratedBox frame = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(PosterCard),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .firstWhere(
+          (DecoratedBox box) =>
+              box.decoration is BoxDecoration &&
+              (box.decoration as BoxDecoration).boxShadow != null,
+        );
+    expect((frame.decoration as BoxDecoration).border, isNull);
+  });
+
   testWidgets('海报墙把同年同标题的多个入口归并成一张海报', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);
