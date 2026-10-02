@@ -1,4 +1,4 @@
-# AGENTS.md — 给 AI 代理与维护者的工程手册
+# AGENTS.md
 
 面向改代码的人 (或代理)。用户视角的功能、部署与常见问题在 [README.md](README.md)。
 
