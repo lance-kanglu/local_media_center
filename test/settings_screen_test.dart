@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
+import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/settings_store.dart';
