@@ -5,6 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/screens/detail/detail_hero.dart'
+    show explorerOpenArguments;
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';

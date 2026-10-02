@@ -1,0 +1,264 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../models/media_entry.dart';
+import '../../models/media_meta.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/tag_search.dart';
+import '../../widgets/media_image.dart';
+import '../../widgets/tag_chip.dart';
+
+/// 详情页三个操作按钮 (播放全部 / 打开目录 / 复制路径) 共用的图标尺寸。
+///
+/// 按钮高度 = 「图标与文字里更高的那个」+ 同一份上下内边距，而 14 像素中文的行高
+/// 只有 18；原先三个按钮的图标分别是 20 / 17 / 15，量出来就是 36 / 34 / 34 个逻辑
+/// 像素，「播放全部」比旁边两个高出 2 像素。图标统一到 18 之后三者都不高于行高，
+/// 高度只由同一份内边距与行高决定，永远相等。
+const double _kHeroActionIconSize = 18;
+
+/// 详情页主视觉：左侧海报，右侧标题、标签与操作。
+class DetailHero extends StatelessWidget {
+  const DetailHero({
+    super.key,
+    required this.series,
+    required this.entry,
+    required this.onPlayAll,
+  });
+
+  final MediaSeries series;
+  final MediaEntry entry;
+  final VoidCallback onPlayAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final MediaMeta meta = entry.meta;
+    final List<MediaTag> credits = <MediaTag>[
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.studio),
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.group),
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.unknown),
+    ];
+    final List<MediaTag> technical = <MediaTag>[
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.spec),
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.language),
+    ];
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Hero(
+          tag: 'poster-${series.id}',
+          child: _Poster(series: series, meta: meta),
+        ),
+        const SizedBox(width: 34),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                series.title,
+                style: const TextStyle(
+                  fontSize: 30,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                  letterSpacing: 0.4,
+                ),
+              ),
+              const SizedBox(height: 12),
+              _MetaRow(series: series, entry: entry),
+              if (credits.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final MediaTag tag in credits)
+                      TagChip.of(
+                        tag,
+                        onTap: () => searchTagInWall(context, tag.text),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 22),
+              Row(
+                children: <Widget>[
+                  FilledButton.icon(
+                    onPressed: entry.episodes.isEmpty ? null : onPlayAll,
+                    icon: const Icon(
+                      Icons.play_arrow_rounded,
+                      size: _kHeroActionIconSize,
+                    ),
+                    label: const Text('播放全部'),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: () => openInExplorer(entry.dirPath),
+                    icon: const Icon(
+                      Icons.folder_open_rounded,
+                      size: _kHeroActionIconSize,
+                    ),
+                    label: const Text('打开目录'),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton.icon(
+                    onPressed: () async {
+                      final ScaffoldMessengerState messenger =
+                          ScaffoldMessenger.of(context);
+                      await Clipboard.setData(
+                        ClipboardData(text: entry.dirPath),
+                      );
+                      messenger.showSnackBar(
+                        const SnackBar(content: Text('已复制目录路径')),
+                      );
+                    },
+                    icon: const Icon(
+                      Icons.content_copy_rounded,
+                      size: _kHeroActionIconSize,
+                    ),
+                    label: const Text('复制路径'),
+                  ),
+                ],
+              ),
+              if (technical.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 20),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: <Widget>[
+                    for (final MediaTag tag in technical)
+                      TagChip.of(
+                        tag,
+                        onTap: () => searchTagInWall(context, tag.text),
+                      ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 18),
+              SelectableText(
+                entry.dirPath,
+                maxLines: 2,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppTheme.textSecondary,
+                  height: 1.5,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 详情页那张大海报，也是 `Hero` 的子节点。
+class _Poster extends StatelessWidget {
+  const _Poster({required this.series, required this.meta});
+
+  final MediaSeries series;
+  final MediaMeta meta;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget image = MediaImage(
+      path: series.coverPath,
+      label: series.title,
+      subtitle: meta.premiereText,
+      // 与海报墙用同一个解码宽度：这张图在墙上就已经解好了，
+      // Hero 飞行时直接命中缓存，不会先空一下再补上。
+      cacheWidth: AppTheme.coverCacheWidth(context),
+    );
+    return Container(
+      width: AppTheme.posterWidth,
+      height: AppTheme.posterHeight,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTheme.posterRadius),
+        boxShadow: AppTheme.posterShadow(opacity: 0.65, blur: 30),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppTheme.posterRadius - 1),
+        child: image,
+      ),
+    );
+  }
+}
+
+class _MetaRow extends StatelessWidget {
+  const _MetaRow({required this.series, required this.entry});
+
+  final MediaSeries series;
+  final MediaEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<String> parts = <String>[
+      entry.meta.premiereText ?? '首播日期未知',
+      '${entry.episodes.length} 集',
+      if (entry.subtitleDirs.isNotEmpty)
+        '外挂字幕 ${entry.subtitleDirs.join(' / ')}',
+    ];
+    return Row(
+      children: <Widget>[
+        for (int i = 0; i < parts.length; i++) ...<Widget>[
+          if (i > 0)
+            Container(
+              width: 3,
+              height: 3,
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: const BoxDecoration(
+                color: AppTheme.textSecondary,
+                shape: BoxShape.circle,
+              ),
+            ),
+          Text(
+            parts[i],
+            style: const TextStyle(
+              fontSize: 13,
+              color: AppTheme.textSecondary,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+        if (series.versionCount > 1) ...<Widget>[
+          Container(
+            width: 3,
+            height: 3,
+            margin: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: const BoxDecoration(
+              color: AppTheme.textSecondary,
+              shape: BoxShape.circle,
+            ),
+          ),
+          Text(
+            '共 ${series.versionCount} 个版本',
+            style: const TextStyle(fontSize: 13, color: AppTheme.accentCool),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// 打开入口目录时交给 `explorer.exe` 的参数。
+///
+/// 只把目录本身作为唯一参数，**不要**加 `/select,` 前缀。实测 (`Process.run`)：
+///
+/// - `/select,<目录>` 在目录**不含空格**时正常，含空格时只打开默认位置 (落在「文档」)；
+/// - 只传目录本身时，含空格、方括号、`&` 与日文的目录名都能正确打开。
+///
+/// 差别就在空格：Dart 在 Windows 上会给含空格的参数整体加引号 (单独传目录时正是靠它
+/// 才没被空格拆开)，而 explorer 认不出被引号包住的 `/select,` 开关。媒体库目录名里空格
+/// 是常态，所以旧的写法等于从未生效；现在打开的正是入口目录本身，按钮也随之改名。
+@visibleForTesting
+List<String> explorerOpenArguments(String path) => <String>[path];
+
+/// 在资源管理器里打开入口目录。
+void openInExplorer(String path) {
+  if (!Platform.isWindows) {
+    return;
+  }
+  Process.run('explorer.exe', explorerOpenArguments(path));
+}
