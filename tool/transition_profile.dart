@@ -32,7 +32,7 @@ import 'package:local_media_center/theme/app_theme.dart';
 /// 每一轮 push / pop 都测这么多轮。
 const int _rounds = 8;
 
-/// 一轮 push 或 pop 观察多久 (MaterialPageRoute 的 zoom 转场是 300 ms)。
+/// 一轮 push 或 pop 观察多久 (MaterialPageRoute 的转场时长是 300 ms)。
 const Duration _phaseWindow = Duration(milliseconds: 800);
 
 /// 一帧的耗时样本。
@@ -160,7 +160,7 @@ Future<void> main(List<String> args) async {
   exit(0);
 }
 
-/// 与正式代码走同一条路由：Material 的 zoom 转场 (默认带路由快照)。
+/// 与正式代码走同一条路由：转场由主题上的 FadePageTransitionsBuilder 决定。
 Route<void> _detailRoute(String seriesId) =>
     MaterialPageRoute<void>(builder: (_) => DetailScreen(seriesId: seriesId));
 

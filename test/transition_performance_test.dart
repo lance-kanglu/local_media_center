@@ -11,27 +11,35 @@ import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/fade_page_transitions_builder.dart';
 import 'package:local_media_center/widgets/media_image.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
 
 import 'test_helpers.dart';
 
-/// 「海报墙 ⇄ 详情页」转场不卡顿的几条不变量。
+/// 「海报墙 ⇄ 详情页」转场不卡顿的不变量。
 ///
-/// 背景：Material 的 zoom 转场会把**整条路由同步光栅化成一张快照**
-/// (`SnapshotWidget` → `Layer.toImageSync`)，所以在转场开头那一两帧里，路由里
-/// **任何**一次离屏渲染 (整屏高斯模糊、`Opacity` 图层、逐帧重画的模糊投影) 都会被
-/// 整块算进去。本机 2560 × 1600 @ 165 Hz 实测 (profile 模式 + `addTimingsCallback`)：
+/// 背景：Material 默认的 zoom 转场把进入 / 退出的两条路由**同步光栅化成一张
+/// 快照** (`SnapshotWidget` → `Layer.toImageSync`) 再缩放，路由里任何离屏渲染
+/// 都在这一刻一次性付清，还外加快照本身的固定开销。本机 (2278 × 1369 物理像素
+/// / DPR 2.0 / 165 Hz，profile 模式 + `addTimingsCallback`，8 轮取「每轮最差
+/// 一帧」的中位) 对照过三种方案：
 ///
-/// | 场景 | 每轮最差一帧的光栅耗时 (中位) |
-/// | --- | --- |
-/// | 修之前 (整屏 sigma 46 模糊 + `Opacity(0.5)`) | 进详情页 61.8 ms / 返回 59.2 ms |
-/// | 修之后 | 进详情页 48.4 ms / 返回 26.1 ms |
+/// | 转场方案 | 进详情页 | 返回海报墙 |
+/// | --- | --- | --- |
+/// | zoom 转场 (整条路由快照) | 42.5 ms | 30.5 ms |
+/// | zoom 转场但关掉快照 | 84.1 ms | (同量级，直接否决) |
+/// | **纯淡入转场 (现在)** | **10.0 ms** | **9.9 ms** |
 ///
-/// (平滑帧只要 0.8 ~ 2 ms；165 Hz 下每帧预算是 6.1 ms。)
-/// 剩下的部分主要是那次快照本身的固定开销：把两条路由都换成空页面后仍有 ~27 ms。
+/// (165 Hz 每帧预算 6.1 ms；平滑帧 0.8 ~ 2 ms。zoom 关掉快照反而更慢，是因为
+/// 每帧都要按新的缩放比例把整条路由重光栅一遍 —— 快照恰恰是 zoom 唯一付得起的
+/// 做法，所以根治只能换转场几何，见 [FadePageTransitionsBuilder]。)
 ///
-/// 因此下面几条用例守的不是「某个数字」，而是**别再把这些离屏渲染加回来**。
+/// 因此下面的用例守两类东西：
+///   1. **根因**：转场不许再出现整条路由的快照 —— 那是所有离屏渲染被一次付清
+///      的地方，也是本页一切历史教训的源头；
+///   2. **成本卫生**：首帧光栅与逐帧动画里别放整屏 / 逐卡片的离屏图层。这几条
+///      与转场机制无关，在任何转场设计下都要付全价。
 const String _coverPngBase64 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
@@ -115,19 +123,44 @@ void main() {
         .firstWhere((MediaImage image) => (image.cacheWidth ?? 0) > 64);
   }
 
+  testWidgets('转场不再把整条路由光栅化成快照', (WidgetTester tester) async {
+    // 根因守卫：只要有人把 zoom 快照转场加回来，SnapshotWidget 就会回到树上。
+    expect(
+      AppTheme.dark().pageTransitionsTheme.builders[TargetPlatform.windows],
+      isA<FadePageTransitionsBuilder>(),
+      reason: '页面转场必须走不快照的淡入转场',
+    );
+
+    final AppState state = await bootState();
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard).first);
+
+    // 转场中途看一次 (快照是转场一开始就要付清的)，落定后再看一次。
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(
+      find.byType(SnapshotWidget),
+      findsNothing,
+      reason: '转场不许把整条路由同步光栅化成快照',
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(DetailScreen), findsOneWidget);
+    expect(find.byType(SnapshotWidget), findsNothing);
+  });
+
   testWidgets('详情页背景用降采样的封面顶替整屏模糊，不再有离屏图层', (WidgetTester tester) async {
     final AppState state = await bootState();
     await pumpApp(tester, state);
     await openDetail(tester);
 
-    // 整屏高斯模糊 (ImageFiltered) 会随那次「同步光栅化成快照」整块砸在光栅线程上。
+    // 整屏高斯模糊在详情页首帧光栅与淡入期间都要付全价 (165 Hz 每帧预算 6.1 ms)。
     expect(
       find.byType(ImageFiltered),
       findsNothing,
       reason: '详情页背景不许再用整屏 ImageFiltered 模糊',
     );
 
-    // `Opacity` widget 会给整棵子树开一个离屏图层；压暗应当画进图片自己的 alpha 里。
+    // `Opacity` widget 会给整棵子树开一个全屏离屏图层；压暗画进图片自己的
+    // alpha 里则完全不走图层。
     expect(
       find.descendant(
         of: find.byType(DetailScreen),
@@ -199,7 +232,7 @@ void main() {
     );
 
     // 飞行是逐帧改尺寸的动画：穿梭 widget 里每多一层模糊投影 / 不透明度，
-    // 都要逐帧重新离屏渲染一次 (实测这一项占了进详情页那次卡顿的三成)。
+    // 都要逐帧重新离屏渲染一次，所以它只保留封面与圆角。
     expect(shuttle, isA<ClipRRect>());
     final MediaImage shuttleCover = (shuttle as ClipRRect).child as MediaImage;
     expect(
@@ -229,7 +262,7 @@ void main() {
         matching: find.byType(AnimatedOpacity),
       ),
       findsNothing,
-      reason: '一屏十几张选集卡就是十几个离屏图层，转场开头那次整屏快照要逐个合成',
+      reason: '一屏十几张选集卡就是十几个离屏图层，悬停动画期间要逐帧逐个合成',
     );
 
     final Icon icon = tester.widget<Icon>(

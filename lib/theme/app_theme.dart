@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../widgets/fade_page_transitions_builder.dart';
+
 /// 深色影院风格主题：近黑底 + 琥珀金强调色，接近主流媒体中心 (Plex / Jellyfin) 的观感。
 class AppTheme {
   const AppTheme._();
@@ -163,6 +165,18 @@ class AppTheme {
     );
 
     return base.copyWith(
+      // 页面转场见 FadePageTransitionsBuilder 的说明：Material 默认的 zoom
+      // 转场会把整条路由同步光栅化成快照，是「海报墙 ⇄ 详情页」转场卡顿的根源。
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: <TargetPlatform, PageTransitionsBuilder>{
+          TargetPlatform.android: FadePageTransitionsBuilder(),
+          TargetPlatform.iOS: FadePageTransitionsBuilder(),
+          TargetPlatform.linux: FadePageTransitionsBuilder(),
+          TargetPlatform.macOS: FadePageTransitionsBuilder(),
+          TargetPlatform.windows: FadePageTransitionsBuilder(),
+          TargetPlatform.fuchsia: FadePageTransitionsBuilder(),
+        },
+      ),
       textTheme: base.textTheme.apply(
         bodyColor: textPrimary,
         displayColor: textPrimary,
