@@ -45,7 +45,6 @@ Future<String?> pickMpvExecutable(BuildContext context) async {
       initialDirectory: _directoryOf(state.mpvExecutable),
       filterName: 'mpv (mpv.exe)',
       filterSpec: '*.exe',
-      defaultName: 'mpv.exe',
     ),
   );
   return result.ok ? result.path : null;
@@ -60,7 +59,7 @@ String? _directoryOf(String? executable) {
   return index < 0 ? null : executable.substring(0, index);
 }
 
-/// 原生对话框首次调用需要编译互操作代码，给一个明确的过程提示。
+/// 原生对话框弹出前给一个过程提示，避免按钮按下去毫无反馈的观感。
 Future<PickerResult> _withPickerHint(
   BuildContext context,
   Future<PickerResult> Function() action,
@@ -68,7 +67,7 @@ Future<PickerResult> _withPickerHint(
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
   messenger.showSnackBar(
     const SnackBar(
-      content: Text('正在打开系统选择器. . . (首次调用需要几秒准备)'),
+      content: Text('正在打开系统选择器. . .'),
       duration: Duration(seconds: 12),
     ),
   );
