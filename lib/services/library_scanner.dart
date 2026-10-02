@@ -8,6 +8,7 @@ import '../models/tag_knowledge.dart';
 import '../utils/text_collator.dart';
 import 'episode_name_parser.dart';
 import 'folder_name_parser.dart';
+import 'image_header.dart';
 
 /// 单个媒体库的原始扫描产物，用于从隔离线程传回主线程。
 class _LibraryScanPayload {
@@ -264,6 +265,11 @@ class _ScanContext {
             dirPath: dir.path,
             meta: folderParser.parse(baseNameOf(dir.path)),
             coverPath: cover,
+            // 封面是横向还是竖向决定海报从哪一侧裁切，所以扫描时就把尺寸读出来
+            // (只读文件头)；等图片解码出来再改对齐方式会看见封面跳一下。
+            coverAspectRatio: cover == null
+                ? null
+                : ImageHeader.readSync(cover)?.aspectRatio,
             episodes: media.episodes,
             modifiedAt: _modifiedAt(dir),
             subtitleDirs: media.subtitleDirs,

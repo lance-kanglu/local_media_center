@@ -129,6 +129,27 @@ class AppTheme {
               MediaQuery.devicePixelRatioOf(context))
           .round();
 
+  /// 「明显横向」的封面宽高比门槛 (宽 / 高)，见 [coverAlignment]。
+  ///
+  /// 本机真实媒体库实测 (45 张封面)：竖版海报全在 0.60 ~ 0.75，光盘包装那类横向
+  /// 封面在 1.42 ~ 1.49，**0.75 ~ 1.42 之间一张都没有** —— 门槛取 1.2 两边都留足
+  /// 余量，不会被渐变式的尺寸差异顶到。
+  static const double landscapeCoverRatio = 1.2;
+
+  /// 封面在 2:3 海报框里的裁切位置。
+  ///
+  /// 竖版封面本来就接近 2:3，居中裁最多切掉一点边；明显横向的 (光盘包装、宽幅剧照)
+  /// 按 2:3 裁要切掉一半以上的宽度，居中往往正好切在画面接缝 / 书脊上 —— 这类改成
+  /// 右对齐，露出画面右侧 (横幅图的主体通常在这一侧)。
+  ///
+  /// [aspectRatio] 来自扫描时读出的封面尺寸 (见 `ImageHeader`)，读不出时按居中处理。
+  static Alignment coverAlignment(double? aspectRatio) {
+    if (aspectRatio == null || aspectRatio < landscapeCoverRatio) {
+      return Alignment.center;
+    }
+    return Alignment.centerRight;
+  }
+
   /// 开关 (Switch) 滑块的颜色 —— 只跟着开关状态走，不跟着悬停 / 聚焦 / 按下变。
   ///
   /// Material 3 的默认值在这套配色下有两处会把「圆」吃掉：

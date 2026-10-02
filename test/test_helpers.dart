@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
@@ -5,6 +7,25 @@ import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/library_scanner.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/widgets/media_image.dart';
+
+/// 一段**只有文件头**的 PNG 字节 (签名 + IHDR)，用来造已知尺寸的测试封面。
+///
+/// 扫描时只读图片文件头拿尺寸 (见 `ImageHeader`)，所以这些用例不需要真实像素数据；
+/// 需要真图的用例 (见 `test/image_header_test.dart`) 另用引擎编一张出来。
+Uint8List pngHeaderBytes(int width, int height) => Uint8List.fromList(<int>[
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // PNG 签名
+  0x00, 0x00, 0x00, 0x0D, // IHDR 长度
+  0x49, 0x48, 0x44, 0x52, // "IHDR"
+  (width >> 24) & 0xFF,
+  (width >> 16) & 0xFF,
+  (width >> 8) & 0xFF,
+  width & 0xFF,
+  (height >> 24) & 0xFF,
+  (height >> 16) & 0xFF,
+  (height >> 8) & 0xFF,
+  height & 0xFF,
+  0x08, 0x02, 0x00, 0x00, 0x00, // 位深 8 / 真彩色 / 压缩 / 滤波 / 隔行
+]);
 
 /// 在 widget 测试的 `setUp` 里调用：关闭真实图片解码。
 ///

@@ -58,6 +58,7 @@ class ContinueWatching extends StatelessWidget {
                 return _RecentCard(
                   entry: item,
                   coverPath: series?.coverPath,
+                  coverAspectRatio: series?.coverAspectRatio,
                   onTap: series == null
                       ? null
                       : () => Navigator.of(context).push(
@@ -76,10 +77,19 @@ class ContinueWatching extends StatelessWidget {
 }
 
 class _RecentCard extends StatefulWidget {
-  const _RecentCard({required this.entry, required this.coverPath, this.onTap});
+  const _RecentCard({
+    required this.entry,
+    required this.coverPath,
+    this.coverAspectRatio,
+    this.onTap,
+  });
 
   final RecentPlay entry;
   final String? coverPath;
+
+  /// 封面的宽高比，用来决定缩略图从哪一侧裁切 (见 [AppTheme.coverAlignment])。
+  final double? coverAspectRatio;
+
   final VoidCallback? onTap;
 
   @override
@@ -123,6 +133,10 @@ class _RecentCardState extends State<_RecentCard> {
                       child: MediaImage(
                         path: widget.coverPath,
                         label: widget.entry.title,
+                        // 缩略图比海报更窄，横向封面这里也是右对齐，免得只看得到中间。
+                        alignment: AppTheme.coverAlignment(
+                          widget.coverAspectRatio,
+                        ),
                         cacheWidth: 120,
                       ),
                     ),

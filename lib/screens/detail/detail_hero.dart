@@ -202,6 +202,8 @@ class _Poster extends StatelessWidget {
       path: series.coverPath,
       label: series.title,
       subtitle: meta.premiereText,
+      // 明显横向的封面 (光盘包装那类) 右对齐，与海报墙用的是同一份判断。
+      alignment: AppTheme.coverAlignment(series.coverAspectRatio),
       // 与海报墙用同一个解码宽度：这张图在墙上就已经解好了，
       // Hero 飞行时直接命中缓存，不会先空一下再补上。
       cacheWidth: AppTheme.coverCacheWidth(context),

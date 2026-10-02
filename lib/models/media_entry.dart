@@ -13,6 +13,7 @@ class MediaEntry {
     required this.meta,
     required this.episodes,
     this.coverPath,
+    this.coverAspectRatio,
     this.modifiedAt,
     this.subtitleDirs = const <String>[],
   });
@@ -24,6 +25,12 @@ class MediaEntry {
 
   /// 封面图片的绝对路径，`Thumbs` 下找不到图片时为 null。
   final String? coverPath;
+
+  /// 封面的宽高比 (`宽 / 高`)，扫描时从图片文件头读出；读不出时为 null。
+  ///
+  /// 只用来决定海报从哪一侧裁切：明显横向的封面 (光盘包装那类) 居中裁会切在画面
+  /// 接缝上，改右对齐 (见 `AppTheme.coverAlignment`)。
+  final double? coverAspectRatio;
 
   final List<MediaEpisode> episodes;
 
@@ -87,6 +94,9 @@ class MediaSeries {
   int? get month => meta.month;
 
   String? get coverPath => primary.coverPath;
+
+  /// 主视觉那张封面的宽高比，读不出时为 null。
+  double? get coverAspectRatio => primary.coverAspectRatio;
 
   int get versionCount => versions.length;
 

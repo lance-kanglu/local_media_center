@@ -24,6 +24,7 @@ class MediaImage extends StatelessWidget {
     this.label = '',
     this.subtitle,
     this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
     this.cacheWidth,
     this.opacity = 1,
   });
@@ -37,6 +38,12 @@ class MediaImage extends StatelessWidget {
   final String? subtitle;
 
   final BoxFit fit;
+
+  /// 图片比目标框「胖」时保留哪一部分，见 [BoxFit.cover]。
+  ///
+  /// 海报封面用 `AppTheme.coverAlignment`：竖向封面居中，明显横向的 (光盘包装那类)
+  /// 改成右对齐。
+  final Alignment alignment;
 
   /// 解码宽度，控制内存占用。
   final int? cacheWidth;
@@ -57,6 +64,7 @@ class MediaImage extends StatelessWidget {
     return Image.file(
       File(source),
       fit: fit,
+      alignment: alignment,
       cacheWidth: cacheWidth,
       filterQuality: FilterQuality.medium,
       opacity: opacity >= 1 ? null : AlwaysStoppedAnimation<double>(opacity),

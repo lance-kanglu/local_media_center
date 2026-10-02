@@ -77,6 +77,11 @@ class _PosterCardState extends State<PosterCard> {
                       child: MediaImage(
                         path: series.coverPath,
                         label: series.title,
+                        // 裁切位置与墙上那张一致：不然飞行途中先居中、落回详情页
+                        // 才跳到右侧，看起来像图片自己动了。
+                        alignment: AppTheme.coverAlignment(
+                          series.coverAspectRatio,
+                        ),
                         // 与海报墙用同一个解码宽度：起飞那一刻图已经在缓存里。
                         cacheWidth:
                             widget.cacheWidth ??
@@ -193,6 +198,8 @@ class _PosterFrame extends StatelessWidget {
                   path: series.coverPath,
                   label: series.title,
                   subtitle: series.meta.premiereText,
+                  // 明显横向的封面 (光盘包装那类) 右对齐，别切在画面接缝上。
+                  alignment: AppTheme.coverAlignment(series.coverAspectRatio),
                   cacheWidth: cacheWidth,
                 ),
               ),

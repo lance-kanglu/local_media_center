@@ -7,6 +7,8 @@ import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/library_scanner.dart';
 
+import 'test_helpers.dart';
+
 /// 按真实媒体库的目录形态搭一棵临时目录树，验证扫描规则。
 void main() {
   late Directory root;
@@ -183,5 +185,44 @@ void main() {
       // 没归类的字幕组留在「未知」里等着。
       expect(entry.meta.textsOf(TagKind.unknown), contains('XKsub'));
     }
+  });
+
+  test('扫描时读出封面尺寸：横向与竖向各一张，读不出的算 null', () {
+    // 光盘包装那类横向封面 (真实媒体库实测 800×538)，以及正常的 2:3 竖版。
+    final Directory library = Directory(
+      '${root.path}${Platform.pathSeparator}封面尺寸',
+    )..createSync();
+    void writeCover(String folder, List<int> bytes) {
+      final File file = File(
+        '${library.path}${Platform.pathSeparator}$folder'
+        '${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png',
+      );
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(bytes);
+    }
+
+    writeCover('[2026.10] 光盘包装 [Tag]', pngHeaderBytes(800, 538));
+    writeCover('[2026.10] 正常海报 [Tag]', pngHeaderBytes(800, 1200));
+    // 不是图片的头 (扫描器只看扩展名)，解析不出尺寸。
+    writeCover('[2026.10] 坏封面 [Tag]', 'not an image'.codeUnits);
+
+    final LibraryScanResult result = LibraryScanner.scanSync(<LibraryConfig>[
+      LibraryConfig(path: library.path),
+    ]).libraries.single;
+
+    final MediaEntry wide = result.entries.firstWhere(
+      (MediaEntry e) => e.meta.title == '光盘包装',
+    );
+    final MediaEntry tall = result.entries.firstWhere(
+      (MediaEntry e) => e.meta.title == '正常海报',
+    );
+    final MediaEntry broken = result.entries.firstWhere(
+      (MediaEntry e) => e.meta.title == '坏封面',
+    );
+
+    expect(wide.coverAspectRatio, closeTo(800 / 538, 0.001));
+    expect(tall.coverAspectRatio, closeTo(800 / 1200, 0.001));
+    expect(broken.coverPath, isNotNull, reason: '扩展名像图片就算封面');
+    expect(broken.coverAspectRatio, isNull, reason: '读不出尺寸时按居中处理');
   });
 }
