@@ -5,6 +5,7 @@ import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/focus_ring.dart';
 import '../../widgets/focusable_card.dart';
 import '../../widgets/media_image.dart';
 import '../detail_screen.dart';
@@ -95,66 +96,72 @@ class _RecentCardState extends State<_RecentCard> {
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
       builder: (BuildContext context, bool hovered, bool focused) {
-        final bool highlighted = enabled && (hovered || focused);
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 130),
-          width: 208,
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: highlighted ? AppTheme.surfaceHigh : AppTheme.surface,
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: highlighted
-                  ? AppTheme.accent.withValues(alpha: 0.5)
-                  : AppTheme.divider,
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(5),
-                child: SizedBox(
-                  width: 38,
-                  height: 58,
-                  child: MediaImage(
-                    path: widget.coverPath,
-                    label: widget.entry.title,
-                    cacheWidth: 120,
+        // 焦点只由焦点环表达，卡片自身的底色与描边只跟着悬停走。
+        final bool highlighted = enabled && hovered;
+        return Stack(
+          children: <Widget>[
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 130),
+              width: 208,
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: highlighted ? AppTheme.surfaceHigh : AppTheme.surface,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
+                  color: highlighted
+                      ? AppTheme.accent.withValues(alpha: 0.5)
+                      : AppTheme.divider,
+                ),
+              ),
+              child: Row(
+                children: <Widget>[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(5),
+                    child: SizedBox(
+                      width: 38,
+                      height: 58,
+                      child: MediaImage(
+                        path: widget.coverPath,
+                        label: widget.entry.title,
+                        cacheWidth: 120,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      widget.entry.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        height: 1.3,
-                      ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          widget.entry.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            height: 1.3,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        Text(
+                          widget.entry.episodeLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppTheme.accent,
+                            height: 1.2,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 5),
-                    Text(
-                      widget.entry.episodeLabel,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppTheme.accent,
-                        height: 1.2,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            if (focused) Positioned.fill(child: FocusRing(radius: 8)),
+          ],
         );
       },
     );

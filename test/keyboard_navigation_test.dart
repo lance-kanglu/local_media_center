@@ -12,6 +12,7 @@ import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/focusable_card.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
 
 import 'test_helpers.dart';
@@ -278,5 +279,93 @@ void main() {
     expect(playLog.length, 1);
     expect(playLog.single.episodes.single.fileName, '${titles.first} [02].mp4');
     expect(playLog.single.episodeTitle, '第 02 集');
+  });
+
+  testWidgets('焦点环只在键盘操作后出现，鼠标点过就消失', (WidgetTester tester) async {
+    final AppState state = await bootState();
+    await pumpApp(tester, state);
+
+    await focusCard(tester, find.byType(PosterCard).at(0));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+
+    final Finder tile = find.byKey(const ValueKey<String>('episode-0'));
+
+    // 先用鼠标在空白处点一下：高亮模式切到 touch，与平时用鼠标操作过之后一样
+    // (前面那次 Enter 已经把模式切成 traditional，所以这里必须先点一下)。
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+
+    await focusCard(tester, tile);
+    expect(focusNodeOf(tester, tile).hasPrimaryFocus, isTrue);
+    expect(hasFocusRing(tester, tile), isFalse, reason: '鼠标点过之后不画焦点环');
+
+    // controlLeft 是修饰键，只把高亮模式切到 traditional，不会移动焦点。
+    await tester.sendKeyEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(hasFocusRing(tester, tile), isTrue, reason: '键盘操作过就要画出来');
+
+    // 鼠标点一下这张卡片：模式切回 touch，键盘焦点框立刻收走。
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(
+      focusNodeOf(tester, tile).hasPrimaryFocus,
+      isTrue,
+      reason: '点击不该把焦点丢掉',
+    );
+    expect(hasFocusRing(tester, tile), isFalse, reason: '用鼠标点过之后不该再留键盘焦点框');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(hasFocusRing(tester, tile), isTrue, reason: '再按键盘焦点环要回来');
+  });
+
+  testWidgets('标签知识里的标签不进焦点系统，同一栏的输入框与按钮照常可聚焦', (WidgetTester tester) async {
+    final AppState state = await bootState();
+    await pumpApp(tester, state);
+
+    await tester.tap(find.byTooltip('设置'));
+    await tester.pumpAndSettle();
+
+    final Finder pool = find.byKey(const ValueKey<String>('tag-pool-studio'));
+    await tester.ensureVisible(pool);
+    await tester.pumpAndSettle();
+
+    // 结构：标签胶囊是 Draggable + GestureDetector，没有 FocusableCard 那层焦点节点；
+    // 同一栏下方的输入框与「添加」按钮是正常控件，仍在焦点系统里。
+    expect(
+      find.descendant(of: pool, matching: find.byType(FocusableCard)),
+      findsNothing,
+      reason: '标签胶囊不该带焦点节点',
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey<String>('tag-studio-input')),
+        matching: find.byType(EditableText),
+      ),
+      findsOneWidget,
+      reason: '输入框仍然可聚焦可输入',
+    );
+
+    // 行为：键盘把整页走一遍，焦点一次都不该落进标签栏里。
+    final Element poolElement = tester.element(pool);
+    for (int i = 0; i < 40; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+      final BuildContext? focusContext =
+          FocusManager.instance.primaryFocus?.context;
+      if (focusContext is! Element) {
+        continue;
+      }
+      bool insidePool = false;
+      focusContext.visitAncestorElements((Element ancestor) {
+        if (identical(ancestor, poolElement)) {
+          insidePool = true;
+          return false;
+        }
+        return true;
+      });
+      expect(insidePool, isFalse, reason: 'Tab 第 ${i + 1} 次时焦点落进了标签栏');
+    }
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../models/media_entry.dart';
 import '../../models/media_episode.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/focus_ring.dart';
 import '../../widgets/focusable_card.dart';
 import 'section_title.dart';
 
@@ -73,93 +74,97 @@ class _EpisodeTileState extends State<EpisodeTile> {
       // 选集卡片上「确认」与「播放」是同一件事：Enter 与空格都播这一集。
       onActivate: widget.onTap,
       builder: (BuildContext context, bool hovered, bool focused) {
-        final bool highlighted = hovered || focused;
-        return AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: highlighted ? AppTheme.surfaceHigh : AppTheme.surface,
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: focused
-                  ? AppTheme.accent
-                  : (hovered
-                        ? AppTheme.accent.withValues(alpha: 0.65)
-                        : AppTheme.divider),
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 34,
-                height: 34,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
+        // 焦点只由最上层那圈焦点环表达，卡片自身的底色与描边只跟着悬停走。
+        final bool highlighted = hovered;
+        return Stack(
+          children: <Widget>[
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: highlighted ? AppTheme.surfaceHigh : AppTheme.surface,
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(
                   color: highlighted
-                      ? AppTheme.accent.withValues(alpha: 0.2)
-                      : Colors.white.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: episode.number == null
-                    ? const Icon(Icons.play_arrow_rounded, size: 18)
-                    : Text(
-                        episode.number!,
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w700,
-                          color: highlighted
-                              ? AppTheme.accent
-                              : AppTheme.textPrimary,
-                        ),
-                      ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: <Widget>[
-                    Text(
-                      episode.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12.5, height: 1.2),
-                    ),
-                    if (details.isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 3),
-                      Text(
-                        details.join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          color: AppTheme.textSecondary,
-                          height: 1.2,
-                        ),
-                      ),
-                    ],
-                  ],
+                      ? AppTheme.accent.withValues(alpha: 0.65)
+                      : AppTheme.divider,
                 ),
               ),
-              // 半透明的播放图标直接把 alpha 画进颜色里，不要用 `AnimatedOpacity`：
-              // 0.25 的不透明度会给这一行开一个离屏图层 (saveLayer)，一屏十几张卡片
-              // 就是十几个 —— 转场开头那次整屏快照要逐个合成它们。
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: highlighted ? 1 : 0),
-                duration: const Duration(milliseconds: 120),
-                builder: (BuildContext context, double t, Widget? child) =>
-                    Icon(
-                      Icons.play_circle_fill_rounded,
-                      size: 19,
-                      color: Color.lerp(
-                        AppTheme.textSecondary.withValues(alpha: 0.25),
-                        AppTheme.accent,
-                        t,
-                      ),
+              child: Row(
+                children: <Widget>[
+                  Container(
+                    width: 34,
+                    height: 34,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: highlighted
+                          ? AppTheme.accent.withValues(alpha: 0.2)
+                          : Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(6),
                     ),
+                    child: episode.number == null
+                        ? const Icon(Icons.play_arrow_rounded, size: 18)
+                        : Text(
+                            episode.number!,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: highlighted
+                                  ? AppTheme.accent
+                                  : AppTheme.textPrimary,
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 11),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: <Widget>[
+                        Text(
+                          episode.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5, height: 1.2),
+                        ),
+                        if (details.isNotEmpty) ...<Widget>[
+                          const SizedBox(height: 3),
+                          Text(
+                            details.join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: AppTheme.textSecondary,
+                              height: 1.2,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  // 半透明的播放图标直接把 alpha 画进颜色里，不要用 `AnimatedOpacity`：
+                  // 0.25 的不透明度会给这一行开一个离屏图层 (saveLayer)，一屏十几张卡片
+                  // 就是十几个 —— 转场开头那次整屏快照要逐个合成它们。
+                  TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0, end: highlighted ? 1 : 0),
+                    duration: const Duration(milliseconds: 120),
+                    builder: (BuildContext context, double t, Widget? child) =>
+                        Icon(
+                          Icons.play_circle_fill_rounded,
+                          size: 19,
+                          color: Color.lerp(
+                            AppTheme.textSecondary.withValues(alpha: 0.25),
+                            AppTheme.accent,
+                            t,
+                          ),
+                        ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+            if (focused) Positioned.fill(child: FocusRing(radius: 8)),
+          ],
         );
       },
     );

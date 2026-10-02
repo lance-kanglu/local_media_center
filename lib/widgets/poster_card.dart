@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/media_entry.dart';
 import '../theme/app_theme.dart';
 import 'device_pixel_snap.dart';
+import 'focus_ring.dart';
 import 'focusable_card.dart';
 import 'media_image.dart';
 
@@ -229,29 +230,12 @@ class _PosterFrame extends StatelessWidget {
                     child: Center(child: _PlayButton(onTap: onPlay!)),
                   ),
                 ),
-              if (focused) const Positioned.fill(child: _FocusRing()),
+              if (focused)
+                Positioned.fill(
+                  child: FocusRing(radius: AppTheme.posterRadius - 1),
+                ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 键盘焦点指示：一圈压在封面之上的强调色描边。
-///
-/// 画在 Stack 最上层而不是给海报框加 border，是因为海报框的边框画在封面图之下，
-/// 悬停放大到非整数尺寸时会从封面边缘渗出来 (见 [_PosterFrame] 的说明)。
-class _FocusRing extends StatelessWidget {
-  const _FocusRing();
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppTheme.posterRadius - 1),
-          border: Border.all(color: AppTheme.accent, width: 2),
         ),
       ),
     );

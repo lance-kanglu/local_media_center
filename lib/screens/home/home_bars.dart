@@ -4,6 +4,7 @@ import '../../models/media_library.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/focus_ring.dart';
 import '../../widgets/focusable_card.dart';
 import '../../widgets/picker_actions.dart';
 import '../page_layout.dart';
@@ -89,45 +90,59 @@ class _LibraryChipState extends State<_LibraryChip> {
         onActivate: widget.onTap,
         builder: (BuildContext context, bool hovered, bool focused) {
           final bool active = widget.selected;
-          final Color border = active || focused
+          // 焦点不再改描边与字重，改由最上层那圈焦点环表达 (全应用统一)；
+          // 这里的描边只反映「选中」与「悬停」两种状态。
+          final Color border = active
               ? AppTheme.accent
               : (hovered
                     ? AppTheme.accent.withValues(alpha: 0.45)
                     : AppTheme.divider);
-          return Opacity(
-            opacity: widget.dimmed && !active ? 0.5 : 1,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              decoration: BoxDecoration(
-                color: active
-                    ? AppTheme.accent.withValues(alpha: 0.14)
-                    : AppTheme.surface,
-                borderRadius: BorderRadius.circular(7),
-                border: Border.all(color: border),
-              ),
-              child: Row(
-                children: <Widget>[
-                  Text(
-                    widget.label,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: active || focused
-                          ? FontWeight.w600
-                          : FontWeight.w500,
-                      color: active ? AppTheme.accent : AppTheme.textPrimary,
-                    ),
+          return Stack(
+            children: <Widget>[
+              Opacity(
+                opacity: widget.dimmed && !active ? 0.5 : 1,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${widget.count}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: AppTheme.textSecondary,
-                    ),
+                  decoration: BoxDecoration(
+                    color: active
+                        ? AppTheme.accent.withValues(alpha: 0.14)
+                        : AppTheme.surface,
+                    borderRadius: BorderRadius.circular(7),
+                    border: Border.all(color: border),
                   ),
-                ],
+                  child: Row(
+                    children: <Widget>[
+                      Text(
+                        widget.label,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: active
+                              ? AppTheme.accent
+                              : AppTheme.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${widget.count}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
+              // 焦点环画在 Opacity 之外：停用的媒体库胶囊整体压暗，但焦点指示
+              // 仍要是满不透明的，否则键盘走到哪一颗都看不清。
+              if (focused) Positioned.fill(child: FocusRing(radius: 6)),
+            ],
           );
         },
       ),

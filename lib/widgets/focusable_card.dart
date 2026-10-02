@@ -12,6 +12,9 @@ class _SpaceIntent extends Intent {
 }
 
 /// 接收悬停与焦点状态后构建卡片内容的函数。
+///
+/// [focused] 为 true 时卡片应当画一圈 [FocusRing]；它只会在键盘操作后为 true
+/// (鼠标点过之后 `FocusManager.highlightMode` 变成 touch，这里一律给 false)。
 typedef FocusableCardBuilder = Widget Function(
   BuildContext context,
   bool hovered,
@@ -25,10 +28,13 @@ typedef FocusableCardBuilder = Widget Function(
 /// 导航到，Enter (含小键盘回车) 触发 [onActivate]，空格触发 [onSpace]
 /// (留空时退化为 [onActivate]，例如选集卡片按空格就是播这一集)。
 ///
-/// 悬停与焦点状态一并交给 [builder]，由卡片自己决定怎么表现 —— 悬停放大、
-/// 焦点画一圈强调色描边之类，都在卡片内部完成。两种状态都由
-/// `FocusableActionDetector` 统一管理：鼠标指针与悬停高亮不再需要各自的
-/// `MouseRegion`，也就不会出现「焦点在卡片上但鼠标指针不变」这类不一致。
+/// 悬停与焦点状态一并交给 [builder]，由卡片自己决定怎么表现 —— 悬停放大、提亮
+/// 底色，焦点则一律画 [FocusRing]。两种状态都由 `FocusableActionDetector` 统一
+/// 管理：鼠标指针与悬停高亮不再需要各自的 `MouseRegion`，也就不会出现「焦点在
+/// 卡片上但鼠标指针不变」这类不一致。
+///
+/// **焦点只认键盘**：鼠标点过之后焦点环消失，再按键盘才回来。规则与实现见
+/// [_FocusableCardState._keyboardHighlight]。
 class FocusableCard extends StatefulWidget {
   const FocusableCard({
     super.key,
@@ -60,11 +66,42 @@ class _FocusableCardState extends State<FocusableCard> {
   bool _hovered = false;
   bool _focused = false;
 
+  /// 当前是否处于「键盘高亮」模式。
+  ///
+  /// 鼠标一按下，`FocusManager.highlightMode` 就从 traditional 切到 touch：此后
+  /// 焦点环与悬停高亮都不该再画 —— 用鼠标点过的界面不该留着键盘的焦点框。再按一下
+  /// 键盘又切回来。`FocusableActionDetector` 的 `onShowFocusHighlight` 本身也受同一
+  /// 门控，这里再显式判断一次，是为了让「只在键盘操作时显示焦点环」这条规则写在
+  /// 本文件里、看得见也测得到，而不是靠框架内部行为碰巧成立。
+  bool _keyboardHighlight =
+      FocusManager.instance.highlightMode == FocusHighlightMode.traditional;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
+    super.dispose();
+  }
+
+  void _handleHighlightMode(FocusHighlightMode mode) {
+    final bool next = mode == FocusHighlightMode.traditional;
+    if (next != _keyboardHighlight) {
+      setState(() => _keyboardHighlight = next);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final VoidCallback? activate = widget.onActivate;
     final VoidCallback? space = widget.onSpace ?? activate;
     final bool enabled = activate != null || space != null;
+    // 焦点环与悬停一起交给 builder：焦点环只在键盘模式下画。
+    final bool showFocus = _focused && _keyboardHighlight;
 
     return FocusableActionDetector(
       autofocus: widget.autofocus,
@@ -107,7 +144,7 @@ class _FocusableCardState extends State<FocusableCard> {
         behavior: enabled
             ? HitTestBehavior.opaque
             : HitTestBehavior.deferToChild,
-        child: widget.builder(context, _hovered, _focused),
+        child: widget.builder(context, _hovered, showFocus),
       ),
     );
   }

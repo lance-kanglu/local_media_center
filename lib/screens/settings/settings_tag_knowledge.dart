@@ -355,6 +355,11 @@ class _TagPool extends StatelessWidget {
 ///
 /// 带 [onRemove] 时右侧多一个小叉，点它等于把标签拖回「未知」。
 /// 当前扫描里已经没有这个标签时 ([seenInScan] 为 false) 画成灰色，提示它是个僵尸条目。
+///
+/// **这里的标签刻意不进焦点系统**：`Draggable` 与 `GestureDetector` 都不是可聚焦
+/// 控件，键盘 Tab 与方向键都不会停在标签上，因此标签也没有焦点环 —— 归类只能靠
+/// 拖拽与点击 (鼠标)。同一栏下方的输入框与「添加」按钮是正常控件，键盘照常可用，
+/// 想用键盘归类就在目标栏里手动输入名字再添加。这是产品决定，不是漏了焦点环。
 class _KnowledgeChip extends StatefulWidget {
   const _KnowledgeChip({
     required this.text,
