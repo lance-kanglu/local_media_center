@@ -68,6 +68,7 @@ class AppSettings {
     this.subtitleFolderName = defaultSubtitleFolderName,
     this.recent = const <RecentPlay>[],
     this.sortMode = SortMode.titleAsc,
+    this.activeLibraryPath = '',
     this.hasCompletedFirstRun = false,
     this.tagKnowledge = const TagKnowledge(),
   });
@@ -93,6 +94,12 @@ class AppSettings {
 
   final SortMode sortMode;
 
+  /// 上次选中的媒体库路径，空串表示「全部媒体库」。
+  ///
+  /// 用空串而不是 null 当「全部」：`copyWith` 的 null 语义是「这一项不动」，
+  /// 而这个字段需要能显式写回「全部」。
+  final String activeLibraryPath;
+
   /// 是否已经完成首次引导，用于决定是否自动弹出「添加媒体库」。
   final bool hasCompletedFirstRun;
 
@@ -112,6 +119,7 @@ class AppSettings {
     String? subtitleFolderName,
     List<RecentPlay>? recent,
     SortMode? sortMode,
+    String? activeLibraryPath,
     bool? hasCompletedFirstRun,
     TagKnowledge? tagKnowledge,
   }) {
@@ -123,6 +131,7 @@ class AppSettings {
       subtitleFolderName: subtitleFolderName ?? this.subtitleFolderName,
       recent: recent ?? this.recent,
       sortMode: sortMode ?? this.sortMode,
+      activeLibraryPath: activeLibraryPath ?? this.activeLibraryPath,
       hasCompletedFirstRun: hasCompletedFirstRun ?? this.hasCompletedFirstRun,
       tagKnowledge: tagKnowledge ?? this.tagKnowledge,
     );
@@ -153,7 +162,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 4,
+    'version': 5,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
@@ -165,6 +174,7 @@ class AppSettings {
       for (final RecentPlay item in recent) item.toJson(),
     ],
     'sortMode': sortMode.name,
+    'activeLibraryPath': activeLibraryPath,
     'hasCompletedFirstRun': hasCompletedFirstRun,
     'tagKnowledge': tagKnowledge.toJson(),
   };
@@ -230,6 +240,8 @@ class AppSettings {
       ),
       recent: List<RecentPlay>.unmodifiable(recent),
       sortMode: sortMode,
+      // 旧版配置里没有这个键：默认「全部媒体库」。
+      activeLibraryPath: (json['activeLibraryPath'] as String?) ?? '',
       hasCompletedFirstRun: (json['hasCompletedFirstRun'] as bool?) ?? false,
       tagKnowledge: knowledge,
     );
@@ -239,6 +251,7 @@ class AppSettings {
   ///
   /// 版本 4 起不再内置任何标签名单：旧配置里那份名单 (内置默认，或用户在内置默认
   /// 上改过的结果) 整份丢掉，改由用户在设置页里现归；留着它等于这次改动没落地。
+  /// 版本 5 起多记一个「上次选中的媒体库」([activeLibraryPath])，旧配置读到空串。
   static int _configVersion(Map<String, dynamic> json) =>
       (json['version'] as num?)?.toInt() ?? 1;
 

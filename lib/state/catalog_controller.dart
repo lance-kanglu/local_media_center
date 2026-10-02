@@ -68,12 +68,44 @@ class CatalogController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setActiveLibrary(String? path) {
+  /// 改选中的媒体库并落盘；[path] 为 null 表示「全部媒体库」。
+  ///
+  /// 落盘是异步的 (与 [setSortMode] 同一条队列)，界面先按新选择重画。
+  Future<void> setActiveLibrary(String? path) {
     if (_activeLibraryPath == path) {
-      return;
+      return Future<void>.value();
     }
     _activeLibraryPath = path;
     notifyListeners();
+    return _settings.update(
+      (AppSettings current) => current.copyWith(activeLibraryPath: path ?? ''),
+    );
+  }
+
+  /// 启动时把上次选中的媒体库接回来。
+  ///
+  /// 只在它仍然是「已配置且启用」的库时接管：库被删掉或被停用之后不能再把海报墙
+  /// 过滤成空墙 (停用的库不参与扫描，选中它只会得到一面空墙)。遇到这种过期选择
+  /// 就地清掉，免得每次启动都白试一遍。
+  void restoreStoredSelection() {
+    final AppSettings settings = _settings.settings;
+    final String stored = settings.activeLibraryPath;
+    if (stored.isEmpty) {
+      return;
+    }
+    final bool usable = settings.libraries.any(
+      (LibraryConfig library) => library.path == stored && library.enabled,
+    );
+    if (usable) {
+      if (_activeLibraryPath != stored) {
+        _activeLibraryPath = stored;
+        notifyListeners();
+      }
+      return;
+    }
+    _settings.update(
+      (AppSettings current) => current.copyWith(activeLibraryPath: ''),
+    );
   }
 
   /// 改排序方式并落盘；展示结果在下次取 [visibleSeries] 时按新方式重算。

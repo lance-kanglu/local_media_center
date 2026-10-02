@@ -637,4 +637,107 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
   });
+
+  testWidgets('媒体库选择与排序方式会落盘，下次启动接着用', (WidgetTester tester) async {
+    // 第二个媒体库：另建一个目录，放一部标题不同的作品。
+    final Directory second = Directory(
+      '${sandbox.path}${Platform.pathSeparator}影视',
+    )..createSync();
+    const String other =
+        '[2003.10] 银河英雄传说 [Studio][BDRip 1080p AVC-8bit AAC][zh-Hans]';
+    final Directory entry = Directory(
+      '${second.path}${Platform.pathSeparator}$other',
+    )..createSync(recursive: true);
+    Directory('${entry.path}${Platform.pathSeparator}Thumbs')
+        .createSync(recursive: true);
+    File(
+      '${entry.path}${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png',
+    ).writeAsBytesSync(base64Decode(_coverPngBase64));
+    File('${entry.path}${Platform.pathSeparator}银河英雄传说 [01].mkv')
+        .writeAsBytesSync(<int>[0]);
+
+    final InMemorySettingsStore live = InMemorySettingsStore(
+      AppSettings(
+        libraries: <LibraryConfig>[
+          LibraryConfig(path: library.path),
+          LibraryConfig(path: second.path),
+        ],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    final AppState state = AppState(
+      store: live,
+      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpApp(tester, state);
+
+    // 两个库各一部作品，媒体库栏这时才出现。
+    expect(find.byType(PosterCard), findsNWidgets(2));
+    await tester.tap(find.text('影视'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PosterCard), findsOneWidget);
+    expect(find.text('银河英雄传说'), findsWidgets);
+    expect(live.settings.activeLibraryPath, second.path, reason: '选中要落盘');
+
+    // 排序方式同样落盘 (这两项都是「下次打开还在这儿」的会话状态)。
+    await tester.tap(find.byType(PopupMenuButton<SortMode>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('最近修改').last);
+    await tester.pumpAndSettle();
+    expect(live.settings.sortMode, SortMode.recent);
+
+    // 「重启」：同一份配置再起一个 AppState，选择与排序都该接回来。
+    final AppState restarted = AppState(
+      store: live,
+      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await restarted.bootstrap();
+    expect(restarted.activeLibraryPath, second.path);
+    expect(restarted.sortMode, SortMode.recent);
+    expect(
+      restarted.visibleSeries.map((dynamic s) => s.title).toList(),
+      <String>['银河英雄传说'],
+    );
+  });
+
+  testWidgets('存下来的媒体库已经被停用或删掉时，回到「全部媒体库」而不是空墙', (WidgetTester tester) async {
+    final Directory second = Directory(
+      '${sandbox.path}${Platform.pathSeparator}影视',
+    )..createSync();
+    final InMemorySettingsStore live = InMemorySettingsStore(
+      AppSettings(
+        libraries: <LibraryConfig>[
+          LibraryConfig(path: library.path),
+          // 这个库被停用了：不参与扫描，选中它只会得到一面空墙。
+          LibraryConfig(path: second.path, enabled: false),
+        ],
+        activeLibraryPath: second.path,
+        hasCompletedFirstRun: true,
+      ),
+    );
+    final AppState state = AppState(
+      store: live,
+      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
+      consoleCheckHandler: (String path) async => false,
+      scanHandler: scanWithoutIsolate,
+      playHandler: (MpvPlayRequest request) async =>
+          MpvLaunchResult.success(request.executable, request.episodes.length),
+    );
+    await state.bootstrap();
+    await pumpApp(tester, state);
+
+    expect(state.activeLibraryPath, isNull, reason: '过期的选择要退回全部媒体库');
+    expect(find.byType(PosterCard), findsOneWidget);
+    // 过期选择就地清掉，免得每次启动都白试一遍。
+    expect(live.settings.activeLibraryPath, isEmpty);
+  });
 }

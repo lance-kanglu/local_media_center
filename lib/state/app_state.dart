@@ -121,6 +121,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     await _settings.load();
+    // 先把上次选中的媒体库与排序方式接回来，再扫描 —— 首次画出来的墙就是用户
+    // 上次离开时的样子，不会先闪一下「全部媒体库」再切成某个库。
+    _catalog.restoreStoredSelection();
     await _player.detect();
     _booting = false;
     notifyListeners();
@@ -160,7 +163,9 @@ class AppState extends ChangeNotifier {
   Future<void> updateTagKnowledge(TagKnowledge knowledge) =>
       _library.updateTagKnowledge(knowledge);
 
-  void setActiveLibrary(String? path) => _catalog.setActiveLibrary(path);
+  /// 切换媒体库并落盘；传 null 表示「全部媒体库」。
+  Future<void> setActiveLibrary(String? path) =>
+      _catalog.setActiveLibrary(path);
 
   void setQuery(String value) => _catalog.setQuery(value);
 

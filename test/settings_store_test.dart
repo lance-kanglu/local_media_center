@@ -26,6 +26,7 @@ void main() {
     expect(result.settings.libraries, isEmpty);
     expect(result.settings.mpvPath, '');
     expect(result.settings.sortMode, SortMode.titleAsc);
+    expect(result.settings.activeLibraryPath, isEmpty);
     expect(result.settings.recent, isEmpty);
     // mpv 相关选项的默认值：不全屏、自动读取字幕子目录、目录名 Subs。
     expect(result.settings.mpvFullscreen, isFalse);
@@ -49,6 +50,7 @@ void main() {
       autoLoadSubtitles: false,
       subtitleFolderName: 'Subtitles',
       sortMode: SortMode.yearDesc,
+      activeLibraryPath: r'D:\资源\[03] 兴趣\影视',
       hasCompletedFirstRun: true,
       recent: <RecentPlay>[
         RecentPlay(
@@ -76,6 +78,8 @@ void main() {
     expect(loaded.autoLoadSubtitles, isFalse);
     expect(loaded.subtitleFolderName, 'Subtitles');
     expect(loaded.sortMode, SortMode.yearDesc);
+    // 上次选中的媒体库跟着配置走，空串表示「全部媒体库」。
+    expect(loaded.activeLibraryPath, r'D:\资源\[03] 兴趣\影视');
     expect(loaded.hasCompletedFirstRun, isTrue);
     expect(loaded.recent.single.title, '片名');
     expect(loaded.recent.single.playedAt.millisecondsSinceEpoch, 1700000000000);
@@ -110,6 +114,8 @@ void main() {
     expect(loaded.mpvFullscreen, isFalse);
     expect(loaded.autoLoadSubtitles, isTrue);
     expect(loaded.subtitleFolderName, 'Subs');
+    // 旧版配置里没有「上次选中的媒体库」这个键，按「全部媒体库」处理。
+    expect(loaded.activeLibraryPath, isEmpty);
   });
 
   test('配置里没有 tagKnowledge 键 (旧版配置) 时名单为空', () async {
