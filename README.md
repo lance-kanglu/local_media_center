@@ -2,7 +2,7 @@
 
 以海报墙浏览本地媒体库的 Windows 桌面应用：**扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集**，所有视频播放一律启动本机已安装的 mpv，元数据全部由目录名与文件名推断，**不做任何刮削**。
 
-> 当前版本：**v1.8** (版本号以 `pubspec.yaml` 为准)
+> 当前版本：**v1.9** (版本号以 `pubspec.yaml` 为准)
 
 ## 部署流程
 
@@ -184,6 +184,32 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 - **窗口拖不小了**：窗口模式下最小尺寸限制为 960 × 600 逻辑像素，低于此宽度海报墙排不出可用的列数；全屏模式不受这条限制。
 
 ## 更新说明
+
+### v1.9
+
+**文件选择器重写 (告别 PowerShell)**：
+
+- 「选择文件夹 / 选择 mpv」原先靠内嵌 PowerShell 脚本 + `Add-Type` 现场编译 COM 互操作 DLL 实现：首次调用要把 C# 源码编译成 `folder_picker.dll` 缓存到 `%APPDATA%\local_media_center\bin\`，中文标题与过滤器要经环境变量传递绕开控制台代码页，还依赖系统装了 powershell.exe；
+- 现在改为在 `windows/runner` 里注册方法通道 (`local_media_center/picker`)，用 C++ 直接调 `IFileOpenDialog` (与官方 `file_selector_windows` 同一做法)：进程内调用，点下去对话框立刻弹出，不再有「首次调用需要几秒准备」的等待，中文标题经 UTF-8 通道直传，错误码保持 ASCII、中文文案集中在 Dart 侧映射；
+- 新增 `test/folder_picker_test.dart` 5 条用例，守住通道返回值的三种形态 (路径 / 取消 / 平台错误)。用例总数 125 个。
+
+**界面代码分家**：
+
+- 三个大屏文件按区块拆开，行为不变：`home_screen.dart` (1069 行) 拆出工具条、筛选栏 / 提示条、海报网格、继续观看、引导页五个文件；`detail_screen.dart` (865 行) 拆出背景、主视觉、版本切换、选集、小节标题；`settings_screen.dart` (1210 行) 拆出媒体库、播放器、标签知识、扫描规则与面板外壳。页面本体只剩骨架组装与播放调度；
+- 页面统一留白 `kPagePadding` 移到 `lib/screens/page_layout.dart`，设置页不再从首页借常量。
+
+**播放全部写进「继续观看」**：
+
+- 原先只有单集播放才写播放记录，连播完一整部作品后「继续观看」里永远不会出现它。现在播放成功就写记录，记的是连播的**起点那一集**：悬停播放据此把第一集交给 mpv，实际续播进度仍由 mpv 的 `--save-position-on-quit` 自己记，应用层不追踪连播在 mpv 里停在哪。
+
+**测试稳定性**：
+
+- 本机 `flutter test` 抖动的根因落锤：`flutter_tester.exe` 随机 access violation (退出码 `-1073741819`)，属 Flutter 上游已知问题 ([flutter/flutter#92428](https://github.com/flutter/flutter/issues/92428)，Windows 独有)，现象是失败一律 `did not complete`、无断言差异、挂点漂移、事后残留进程；
+- 应对方式从「人肉重跑」升级为 `utils\test.ps1`：跑前清残留 `flutter_tester`，失败时按特征判别 (有 `did not complete` 等特征串且没有 `Expected:` / `Actual:` 即抖动) 自动重跑最多三轮，出现真断言差异立即判回归。
+
+**文档**：
+
+- README 收缩为面向使用者的部署、使用与常见问题；工程约束、项目结构地图、打包脚本的坑与性能不变量移入新增的 [AGENTS.md](AGENTS.md)。
 
 ### v1.8
 
