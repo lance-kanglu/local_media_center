@@ -14,7 +14,7 @@
 | Visual Studio | 2022 | Flutter Windows 桌面端的编译工具链，需勾选「使用 C++ 的桌面开发」 |
 | mpv | ≥0.41 | 实际播放视频的外部程序，程序启动时自动探测 |
 
-本应用**零第三方运行时依赖**，只用 Flutter SDK 与 `dart:io` / `dart:ffi` 标准库；`pubspec.yaml` 里的其它包仅用于测试与 lint。
+本应用**零第三方运行时依赖**，只用 Flutter SDK 与 `dart:io` / `dart:ffi` 标准库。
 
 ### 具体步骤
 
@@ -30,43 +30,20 @@ flutter pub get
 flutter build windows --release
 
 # 4. 跑单元测试与界面流程测试 (可选)
-flutter test
+pwsh -File utils\test.ps1
 
 # 5. 提交前格式化并做静态检查 (可选)
 dart format lib test
 flutter analyze
 ```
 
-编译产物位于 `build\windows\x64\runner\Release\`，整个目录拷走即可分发，双击其中的 `local_media_center.exe` 运行；想做成能双击安装的安装器，见下面的「打包分发」。
+编译产物位于 `build\windows\x64\runner\Release\`，整个目录拷走即可分发，双击其中的 `local_media_center.exe` 运行；想做成能双击安装的安装器，见下面「打包分发」。
 
 开发调试直接跑 `flutter run -d windows`。
 
-> **测试注意：** widget 测试里**不允许出现「不被等待的真实异步文件 I/O」** —— 这类悬挂的 Future 在 `testWidgets` 的 FakeAsync 区里永远不会完成，会让测试 isolate 静默退出，现象是同套件后续用例全部 `did not complete` 且日志无任何报错。因此配置读写走内存替身 (`InMemorySettingsStore`)、扫描走同步通道 (`scanWithoutIsolate`)、图片解码由 `debugSkipMediaImageLoading` 关闭，相关约束都写在 `test/test_helpers.dart` 顶部。
+> **注意：** 跑测试请优先用 `pwsh -File utils\test.ps1` 而不是裸 `flutter test`：Flutter 测试运行器在本机会偶发抖动 (失败一律 `did not complete` 且日志没有断言差异，属上游已知问题，与项目代码无关)，脚本会自动判别并重跑。判别依据与细节见 [AGENTS.md](AGENTS.md)。
 
 **部署验证**：双击 `local_media_center.exe`，程序以**全屏**启动 (无标题栏，铺满整块屏幕)，窗口标题为「本地媒体中心」，首次启动显示「添加你的第一个媒体库」引导页，点「选择文件夹」指定媒体库根目录后海报墙即刻出现。
-
-> **提示：** 需要把真实 mpv 拉起来做端到端验证时，跑 `flutter test test_integration/mpv_launch_test.dart`。该用例会真实启动 mpv 播放一集样本视频，几秒后只结束它自己拉起的那个进程，因此不放在 `test/` 里、不会被 `flutter test` 顺带执行。
-
-重新生成应用图标 (可选)：图标源是仓库根目录的 `icon_windows.png` (256 × 256)，换图标就替换这张图，再跑：
-
-```bash
-uv run --with pillow --no-project python tool/generate_icon.py
-```
-
-脚本把它降采样成多尺寸的 `windows\runner\resources\app_icon.ico`，`flutter build windows` 时由 `Runner.rc` 嵌进可执行文件。
-
-复现转场性能数字 (可选)：`tool\transition_profile.dart` 是一个性能测量台 —— 用真实配置扫描媒体库，再反复「打开详情页 → 返回」，用 `addTimingsCallback` 收集每一帧的 build / raster 耗时，报告写到 `build\profile_report.txt`。**必须用 profile 模式跑**，debug 模式的数字没有意义：
-
-```bash
-# 测量：窗口模式跑，别用全屏，免得挡住整块屏幕
-flutter run -d windows --profile -t tool/transition_profile.dart --dart-entrypoint-args=--windowed
-
-# 只想看一眼详情页长什么样：加 --capture，截图写到 build\profile_detail.png
-flutter build windows --profile -t tool/transition_profile.dart
-build\windows\x64\runner\Profile\local_media_center.exe --windowed --capture
-```
-
-它只读配置、**绝不写盘**，`%APPDATA%\local_media_center\config.json` 不会被改动。
 
 ### 打包分发 (utils 三脚本)
 
@@ -86,17 +63,11 @@ pwsh -File utils\build.ps1
 pwsh -File utils\install.ps1
 ```
 
-打包与安装还需要两个**只在分发时用到**的外部程序：
-
-| 程序 | 版本 | 说明 |
-| --- | :-: | --- |
-| 7-Zip | ≥26 | 提供 `7za.exe`：`drop.ps1` 用它压缩，安装脚本用它解压 (装了完整版 7-Zip 亦可) |
-| Gen-InstallScript3.exe | ≥3.3 | 生成 `Setup.ps1` + `Setup.cmd`，需在 `Path` 中 |
-
 双击桌面上的 `Setup.cmd` 即开始安装：解压到 `%LocalAppData%\Programs\local_media_center\`，并在桌面创建名为 **「本地媒体中心」** 的快捷方式。
 
 > **注意：** 三个脚本是 `.ps1` 而不是 `.cmd` —— 快捷方式名是中文，`.cmd` 的参数要过系统 ANSI 代码页，中文会被写坏。`.ps1` 双击默认不运行 (执行策略与文件关联)，请用上面的 `pwsh -File ...`，或右键「使用 PowerShell 运行」。
 > **注意：** `drop.ps1` 会**先删掉**桌面上同名的 `local_media_center\` 文件夹再重建，别往那个文件夹里放别的东西。
+> **注意：** 打包还需要 `7za.exe` (7-Zip ≥26) 与 `Gen-InstallScript3.exe` (≥3.3) 两个只在分发时用到的程序，后者需在 `Path` 中。
 
 ## 使用说明
 
@@ -105,7 +76,7 @@ pwsh -File utils\install.ps1
 1. 启动后点「**选择文件夹**」，指定一个媒体库根目录，例如 `D:\资源\[03] 兴趣\动画`；
 2. 程序立即扫描，海报墙上出现该库下所有海报入口的封面；
 3. **单击海报**进入详情页，看得到标题、首播时间、制作 / 字幕压制 / 规格 / 语言标签，以及选集列表；
-4. 在详情页**点某一集**只播这一集，点「**播放全部**」把当前版本的全部集数按顺序交给 mpv 连播；旁边的「**打开目录**」在资源管理器里打开这个入口目录，「**复制路径**」把目录路径放进剪贴板；
+4. 在详情页**点某一集**只播这一集，点「**播放全部**」把当前版本的全部集数按顺序交给 mpv 连播，并写进「继续观看」；旁边的「**打开目录**」在资源管理器里打开这个入口目录，「**复制路径**」把目录路径放进剪贴板；
 5. 海报墙上**悬停海报**会出现播放按钮，有播放记录时续播上次那一集，否则从第一集开始；
 6. 顶部工具条可以搜索、切换排序方式、重新扫描；配置了多个媒体库时，下方会出现媒体库切换栏；
 7. 「**设置**」页可以增删媒体库、启停某个媒体库、手动指定 mpv 路径并验证 mpv 是否可用；「播放器 (mpv)」里还有 mpv 全屏与字幕子目录两个开关，「标签知识」里用拖放给标签归类；
@@ -201,7 +172,6 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 - **点击播放提示「未找到 mpv」**：在「设置 → 播放器」里点「浏览」指定 `mpv.exe`，或把 mpv 所在目录加进 `Path`。程序默认按 `where mpv.exe` 与几个常见安装位置探测。
 - **播放时闪出一个黑色控制台窗口**：选中的是控制台子系统程序 (通常是 `mpv.com`)。设置页会给出提示，改用同目录下的 `mpv.exe` 即可。
 - **想用窗口模式**：加 `--windowed` 启动 (逻辑尺寸 1152 × 720 并居中)，或启动后按 **Alt + Enter** 在全屏与窗口之间切换。
-- **第一次点「选择文件夹」要等几秒**：文件夹选择器由内嵌的 PowerShell + `IFileOpenDialog` 实现，首次调用会把互操作代码编译成 DLL 缓存到 `%APPDATA%\local_media_center\bin\`，之后调用很快。
 - **外挂字幕没有加载**：字幕需与视频同目录，或放在入口目录下**一层**子目录 (默认是 `Subs\`) 里，文件名要与视频文件名对得上，mpv 才能模糊匹配；字幕目录名不叫 `Subs` 时，到「设置 → 播放器 → 字幕文件夹名」改成实际的名字。**注意**目录名会被清掉 `/ \ : * ? " < > | ;` 这些字符 (它们会破坏 mpv 的参数)，清空后退回默认的 `Subs`。
 - **想让 mpv 全屏播放**：打开「设置 → 播放器 → 播放时让 mpv 全屏」，播放时会附加 `--fullscreen=yes`；关掉时不传这个参数，mpv 自己 `mpv.conf` 里的设置照常生效。
 - **同一部作品出现了两张海报**：只有首播年月与标题都相同才会归并。若目录名里的年份或标题写法不一致，会被当成两部作品。
@@ -211,17 +181,6 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 - **怎么卸载**：安装器只负责装，不带卸载 —— 删掉安装目录 `%LocalAppData%\Programs\local_media_center\` 与桌面上的「本地媒体中心」快捷方式即可。媒体库配置与播放记录在 `%APPDATA%\local_media_center\config.json`，要一并清干净就删这个文件夹。
 - **启动参数里的路径没有生效**：路径含空格或方括号时必须用双引号包住，否则会被拆成多个参数，程序只会拿到其中的第一段。
 - **界面里的汉字字形是日文字形**：字体族与汉字回退链写在 `lib/theme/app_theme.dart` 的 `AppTheme.fontFamily` / `AppTheme.fontFamilyFallback` 里，顺序固定为简体 (CN / SC) → 繁体 (TC / HK) → 日文 (JP) → 韩文 (KR)；要让繁体字形优先，把繁体那几款字库挪到简体前面即可。
-- **`flutter test` 偶发报 `did not complete` 或 `Connection closed before test suite loaded`**：这是本机 `flutter test` 运行器与测试 isolate 之间连接中断导致的，**与本项目代码无关**。实测数据 (每组各跑 12 次)：
-
-  | 组合 | 通过次数 |
-  | --- | :-: |
-  | 只跑纯单元测试 (36 个 `test()`) | 12 / 12 |
-  | 只跑 widget 测试 (11 个 `testWidgets`) | 8 / 12 |
-  | 只跑 8 个最简 `testWidgets` 的空白对照套件 | 10 / 12 |
-
-  空白套件同样会挂，说明与本项目无关；纯单元测试则稳定全绿。遇到时直接重跑，或只跑出问题的那个文件。仓库里的 `dart_test.yaml` 已把套件改成串行执行，可降低触发概率。
-
-  补充一条 v1.6 期间的观察：报告器似乎也有影响 —— 同一批用例用 `--reporter compact` 全量跑了 17 次只绿了 2 次，改用 `--reporter expanded` 跑单套件十余次全部通过 (非受控对照，样本也小，仅供参考)。另外失败一律是 `did not complete`、日志里没有 `Expected:` / `Actual:`，这是判断「运行器抖动」还是「真回归」最快的一条依据。
 - **窗口拖不小了**：窗口模式下最小尺寸限制为 960 × 600 逻辑像素，低于此宽度海报墙排不出可用的列数；全屏模式不受这条限制。
 
 ## 更新说明
@@ -252,7 +211,7 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 
 **性能测量台**：
 
-- 新增 `tool\transition_profile.dart`：用真实配置扫描媒体库，再反复「打开详情页 → 返回」，用 `addTimingsCallback` 收集每一帧的 build / raster 耗时并按轮次汇总；它只读配置、**绝不写盘**，用法见上面「具体步骤」里的说明。
+- 新增 `tool\transition_profile.dart`：用真实配置扫描媒体库，再反复「打开详情页 → 返回」，用 `addTimingsCallback` 收集每一帧的 build / raster 耗时并按轮次汇总；它只读配置、**绝不写盘**，用法见 [AGENTS.md](AGENTS.md) 的「工具脚本」。
 
 **测试**：新增 `test/transition_performance_test.dart` 的 5 条用例，守的都是「别把这些离屏渲染加回来」—— 详情页背景不许出现 `ImageFiltered` 与 `Opacity`、海报墙与详情页必须用同一个解码宽度、`Hero` 的穿梭 widget 只有封面与圆角且用墙上那个解码宽度、选集卡片不许出现 `AnimatedOpacity`、海报墙最宽的格子不超过共用的解码宽度。用例总数 120 个。
 

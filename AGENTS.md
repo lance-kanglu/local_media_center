@@ -1,0 +1,136 @@
+# AGENTS.md — 给 AI 代理与维护者的工程手册
+
+面向改代码的人 (或代理)。用户视角的功能、部署与常见问题在 [README.md](README.md)。
+
+## 项目速览
+
+Flutter Windows 桌面应用：扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集。播放一律启动本机 mpv，元数据全部由目录名与文件名推断，**不做任何刮削**。
+
+**运行时零第三方依赖**是项目的明确取舍：只用 Flutter SDK 与 `dart:io` / `dart:ffi` 标准库，平台能力自建 (选择器在 `windows/runner` 里用 C++ 调 `IFileOpenDialog`，中文排序 FFI 调 `CompareStringEx`，PE 头解析手写)。引入任何 pub 依赖前先想清楚是否值得打破这条。
+
+## 常用命令
+
+```bash
+flutter pub get                # 拉取依赖
+flutter analyze                # 静态检查，提交前必须零告警
+dart format lib test           # 提交前格式化
+pwsh -File utils/test.ps1      # 跑测试 (见下文「测试」)
+flutter test test/xxx_test.dart          # 单跑某个套件 (也可能碰上抖动)
+flutter test test_integration/mpv_launch_test.dart   # 真实拉起 mpv 的端到端用例
+flutter build windows --release          # 构建产物在 build\windows\x64\runner\Release\
+flutter run -d windows                   # 开发调试
+```
+
+> **注意：** 跑测试一律优先用 `utils\test.ps1` 而不是裸 `flutter test`，原因见「测试稳定性」。
+
+## 项目结构
+
+```
+lib/
+  main.dart                  # 入口：主题、AppScope、启动参数解析交给 --windowed 壳
+  models/                    # 纯数据：MediaEntry / MediaEpisode / MediaSeries /
+                             #   MediaMeta / TagKnowledge / LibraryConfig
+  services/
+    library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)
+    folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析
+    episode_name_parser.dart # 集数与标记解析
+    mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查
+    folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
+    settings_store.dart      # config.json 原子写入 + 备份恢复
+  state/app_state.dart       # 全局状态 (ChangeNotifier)，全部 handler 可注入替身
+  theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
+  screens/
+    home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页
+    detail_screen.dart + detail/    # 详情页：背景 / 主视觉 / 版本 / 选集
+    settings_screen.dart + settings/  # 设置页：媒体库 / 播放器 / 标签知识 / 扫描规则
+  widgets/                   # 跨屏复用组件 (PosterCard、FocusableCard、MediaImage...)
+test/                        # 单元 + widget 测试；test_helpers.dart 顶部有硬约束
+test_integration/            # 真实拉起 mpv 的端到端用例，不进 flutter test
+tool/
+  transition_profile.dart    # 转场性能测量台 (profile 模式跑)
+  generate_icon.py           # icon_windows.png → windows 多尺寸 .ico
+utils/                       # PowerShell：build / drop / install / test
+windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_picker 插件
+```
+
+## 测试
+
+### 硬约束：widget 测试里不允许出现「不被等待的真实异步文件 I/O」
+
+这类悬挂的 Future 在 `testWidgets` 的 FakeAsync 区里永远不会完成，会让测试 isolate 悬挂，现象是**同套件后续用例全部 `did not complete` 且日志无任何报错**。因此：
+
+- 配置读写走内存替身 `InMemorySettingsStore`；
+- 扫描走同步通道 `LibraryScanner.scanWithoutIsolate` (即 `scanSync`)；
+- 图片解码由 `debugSkipMediaImageLoading` 关闭；
+- mpv 探测 / 控制台检查 / 播放动作全部经 `AppState` 构造参数注入替身。
+
+新增用例前先读 `test/test_helpers.dart` 顶部的说明。
+
+### 测试稳定性：上游运行器抖动
+
+`flutter_tester.exe` 在 Windows 上随机 access violation (退出码 `-1073741819`，上游 [flutter/flutter#92428](https://github.com/flutter/flutter/issues/92428)，Flutter 2.x 起长期存在)。**与项目代码无关**，判别依据：
+
+- 失败一律是 `did not complete`、`Connection closed before test suite loaded` 或 exit 79 `No tests were found`；
+- 日志里**没有** `Expected:` / `Actual:`；
+- 挂点每轮漂移 (同一套件这轮第 3 条挂、下轮第 11 条挂)，且从挂点起整个 isolate 的后续用例全部连坐；
+- 事后残留 `flutter_tester.exe` 进程；
+- 真回归则一定有 `Expected:` / `Actual:` 断言差异。
+
+处理方式已自动化：`pwsh -File utils\test.ps1` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。`dart_test.yaml` 已设 `concurrency: 1` (并行编译更易触发)。
+
+## 打包分发 (utils 三脚本)
+
+`utils\` 下三个 PowerShell 脚本串起 **编译 → 打包 → 安装** 链路：
+
+| 脚本 | 职责 | 产物 |
+| --- | --- | --- |
+| `utils\build.ps1` | `flutter build windows --release`，并把产物归拢到 `dist\` | `dist\` (exe + `data\` + 运行库) |
+| `utils\drop.ps1` | 把 `dist\` 压成 `Setup.7z`，再用 Gen-InstallScript3 生成安装脚本 | 桌面 `local_media_center\` 下的 `Setup.7z` / `Setup.ps1` / `Setup.cmd` |
+| `utils\install.ps1` | 依次跑 build → drop，再新窗口启动桌面上的 `Setup.cmd` | — |
+
+```powershell
+pwsh -File utils\build.ps1      # 只编译 (产物进 dist\)
+pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
+```
+
+打包还需要两个只在分发时用到的外部程序：`7za.exe` (7-Zip ≥26) 与 `Gen-InstallScript3.exe` (≥3.3，需在 `Path`)。
+
+> **注意：** 三个脚本是 `.ps1` 而不是 `.cmd` —— 桌面快捷方式名是中文，`.cmd` 的参数要过系统 ANSI 代码页，中文会被写坏。含中文的 `.ps1` 必须存成 UTF-8 带 BOM，否则 Windows PowerShell 5.1 按 ANSI 解码会乱码。
+> **注意：** `drop.ps1` 会**先删掉**桌面上同名的 `local_media_center\` 文件夹再重建，别往那个文件夹里放别的东西。
+> **注意：** 引入 Flutter 插件 (如 `file_selector`) 需要 symlink 权限 (开发者模式)，零依赖壳方案可绕开这一步。
+
+## 工具脚本
+
+- **转场性能测量台** `tool\transition_profile.dart`：用真实配置扫描媒体库，反复「打开详情页 → 返回」，`addTimingsCallback` 收集每帧 build / raster 耗时，报告写 `build\profile_report.txt`。**必须用 profile 模式跑**，debug 数字没有意义：
+
+  ```bash
+  flutter run -d windows --profile -t tool/transition_profile.dart --dart-entrypoint-args=--windowed
+  # 只看详情页长相：加 --capture，截图写 build\profile_detail.png
+  flutter build windows --profile -t tool/transition_profile.dart
+  build\windows\x64\runner\Profile\local_media_center.exe --windowed --capture
+  ```
+
+  它只读配置、**绝不写盘**，`%APPDATA%\local_media_center\config.json` 不会被改动。
+
+- **应用图标**：源是仓库根目录的 `icon_windows.png` (256 × 256)，替换后跑：
+
+  ```bash
+  uv run --with pillow --no-project python tool/generate_icon.py
+  ```
+
+  脚本把它降采样成多尺寸 `windows\runner\resources\app_icon.ico`，构建时由 `Runner.rc` 嵌进可执行文件。
+
+## 性能不变量 (有测试守着)
+
+「海报墙 ⇄ 详情页」转场曾因整屏离屏渲染卡顿 (profile 实测最差一帧光栅 61.8 ms，修后 42.5 / 25.4 ms；165 Hz 每帧预算 6.1 ms)。根因是 Material zoom 转场把整条路由同步光栅化成快照，路由里**任何**离屏渲染都被整块算进去。以下不变量由 `test/transition_performance_test.dart` 守着，改 UI 时别破坏：
+
+- 详情页背景不许出现 `ImageFiltered` 与 `Opacity` (压暗画进 `MediaImage.opacity`)；
+- 海报墙与详情页共用同一个封面解码宽度 (`AppTheme.coverCacheWidth`)；
+- `Hero` 穿梭 widget 只画封面与圆角；
+- 选集卡片不许用 `AnimatedOpacity` (透明度画进颜色里)。
+
+## 文档维护约定
+
+- 每个功能 / 修复批次：更新 `pubspec.yaml` 版本号 → README「更新说明」加条目 (写清 root cause 与实测数据，能复现的给数字) → `chore: 更新项目版本号` + `docs: 更新项目文档` 两条提交，tag 打在 docs 上；
+- commit message 遵循个人 Angular 规范变体：type 中文动词开头、无 scope、半角括号外侧空格；
+- 用户可见的功能、FAQ 写进 README；工程约束、脚本、性能背景、踩坑记录写进本文件。README 面向「用它的人」，本文件面向「改它的人」。
