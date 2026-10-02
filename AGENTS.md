@@ -46,7 +46,7 @@ lib/
     detail_screen.dart + detail/    # 详情页：背景 / 主视觉 / 版本 / 选集
     settings_screen.dart + settings/  # 设置页：媒体库 / 播放器 / 标签知识 / 扫描规则
   widgets/                   # 跨屏复用组件 (PosterCard、FocusableCard、FocusRing、
-                             #   MediaImage...)
+                             #   EdgeCrop、MediaImage...)
 test/                        # 单元 + widget 测试；test_helpers.dart 顶部有硬约束
 test_integration/            # 真实拉起 mpv 的端到端用例，不进 flutter test
 tool/
@@ -136,7 +136,8 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 - **焦点只有一种表达**：谁拿到键盘焦点，谁就被一圈 2 像素琥珀金 `FocusRing` 圈住。它**只在键盘操作之后出现** (`FocusableCard` 判断 `FocusManager.highlightMode`，鼠标一按下就收走)，卡片自己的底色 / 描边 / 字重只跟着悬停走；「标签知识」的标签胶囊刻意不进焦点系统 (只能用鼠标拖拽归类)，同一栏的输入框与按钮照常可聚焦；
 - **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据；
 - **会换行或被收窄的按钮组用 `Wrap`，不要用 `Row`**：详情页四个操作按钮 (续播 / 从头播放 / 打开目录 / 复制路径) 在 760 逻辑像素宽的窗口下用 `Row` 溢出过 123 像素；
-- 贴边绘制的东西先确认它画在子节点之上：`DecoratedBox` 的 `border` 画在子节点**之下**，封面那层 `ClipRRect` 的圆角小 1 像素时，描边就会从那条缝里透出来 (海报卡片与详情页海报各踩过一次)。
+- 贴边绘制的东西先确认它画在子节点之上：`DecoratedBox` 的 `border` 画在子节点**之下**，封面那层 `ClipRRect` 的圆角小 1 像素时，描边就会从那条缝里透出来 (海报卡片与详情页海报各踩过一次)；
+- **封面最外一圈要切掉**：源图自带的亮边 (`BoxFit.cover` 在源图比 2:3 更宽时不裁上下) 会在海报上下边缘留一条 1 像素亮线，看着像描边 —— 本机实测第一行亮度比内部行高 11、最后一行高 32。海报墙与详情页主视觉都套 `EdgeCrop` (切 `AppTheme.posterEdgeCrop` 个逻辑像素)，`coverCacheWidth` 也把这 1 像素算进解码宽度；新增展示封面的位置照做，缩放倍数别随手改大 (`test/edge_crop_test.dart` 同时钉住「对照组看得见线」与「裁边组齐平」)。
 
 ## 文档维护约定
 
