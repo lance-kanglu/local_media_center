@@ -55,6 +55,19 @@ uv run --with pillow --no-project python tool/generate_icon.py
 
 脚本把它降采样成多尺寸的 `windows\runner\resources\app_icon.ico`，`flutter build windows` 时由 `Runner.rc` 嵌进可执行文件。
 
+复现转场性能数字 (可选)：`tool\transition_profile.dart` 是一个性能测量台 —— 用真实配置扫描媒体库，再反复「打开详情页 → 返回」，用 `addTimingsCallback` 收集每一帧的 build / raster 耗时，报告写到 `build\profile_report.txt`。**必须用 profile 模式跑**，debug 模式的数字没有意义：
+
+```bash
+# 测量：窗口模式跑，别用全屏，免得挡住整块屏幕
+flutter run -d windows --profile -t tool/transition_profile.dart --dart-entrypoint-args=--windowed
+
+# 只想看一眼详情页长什么样：加 --capture，截图写到 build\profile_detail.png
+flutter build windows --profile -t tool/transition_profile.dart
+build\windows\x64\runner\Profile\local_media_center.exe --windowed --capture
+```
+
+它只读配置、**绝不写盘**，`%APPDATA%\local_media_center\config.json` 不会被改动。
+
 ### 打包分发 (utils 三脚本)
 
 `utils\` 下三个 PowerShell 脚本串起一条 **编译 → 打包 → 安装** 链路，把整个 Release 目录做成可双击安装的安装包：
