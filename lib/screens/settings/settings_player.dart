@@ -1,0 +1,304 @@
+import 'package:flutter/material.dart';
+
+import '../../services/mpv_launcher.dart';
+import '../../services/settings_store.dart';
+import '../../state/app_scope.dart';
+import '../../state/app_state.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/picker_actions.dart';
+import 'settings_panel.dart';
+
+/// 设置页的播放器 (mpv) 面板。
+class PlayerSection extends StatefulWidget {
+  const PlayerSection({super.key});
+
+  @override
+  State<PlayerSection> createState() => _PlayerSectionState();
+}
+
+class _PlayerSectionState extends State<PlayerSection> {
+  final TextEditingController _controller = TextEditingController();
+  final TextEditingController _subtitleFolderController =
+      TextEditingController();
+  bool _initialized = false;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _subtitleFolderController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final AppState state = AppScope.of(context);
+
+    if (!_initialized) {
+      _controller.text = state.settings.mpvPath;
+      _subtitleFolderController.text = state.settings.subtitleFolderName;
+      _initialized = true;
+    }
+
+    final String? detected = state.mpvExecutable;
+    final bool ready = detected != null;
+    final AppSettings settings = state.settings;
+
+    return SettingsPanel(
+      title: '播放器 (mpv)',
+      icon: Icons.play_circle_outline_rounded,
+      trailing: TextButton.icon(
+        onPressed: () => _verify(context, state),
+        icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
+        label: const Text('验证'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          const Text(
+            '本程序不具备任何播放能力，播放视频一律调用本机的 mpv。'
+            '留空表示按 PATH 与常见安装位置自动探测。',
+            style: TextStyle(
+              fontSize: 12.5,
+              height: 1.7,
+              color: AppTheme.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Icon(
+                ready
+                    ? Icons.check_circle_rounded
+                    : Icons.warning_amber_rounded,
+                size: 15,
+                color: ready ? const Color(0xFF6FCF97) : AppTheme.accent,
+              ),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  ready ? '已识别：$detected' : '未找到 mpv，请手动指定 mpv.exe 的路径',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              ),
+            ],
+          ),
+          if (ready && state.mpvIsConsoleBuild) ...<Widget>[
+            const SizedBox(height: 10),
+            const WarningText(
+              text:
+                  '当前选中的是控制台子系统程序 (.com 或控制台构建)，'
+                  '播放时会闪出一个黑色控制台窗口，建议改用同目录下的 mpv.exe。',
+            ),
+          ],
+          const SizedBox(height: 14),
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: TextField(
+                  key: const ValueKey<String>('mpv-path-input'),
+                  controller: _controller,
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: const InputDecoration(
+                    hintText: r'例如 C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
+                  ),
+                  onSubmitted: state.setMpvPath,
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton(
+                onPressed: () async {
+                  final String? picked = await pickMpvExecutable(context);
+                  if (picked == null || !context.mounted) {
+                    return;
+                  }
+                  _controller.text = picked;
+                  await state.setMpvPath(picked);
+                },
+                child: const Text('浏览. . .'),
+              ),
+              const SizedBox(width: 10),
+              FilledButton(
+                onPressed: () => state.setMpvPath(_controller.text),
+                child: const Text('应用'),
+              ),
+              const SizedBox(width: 10),
+              TextButton(
+                onPressed: () async {
+                  _controller.clear();
+                  await state.setMpvPath('');
+                },
+                child: const Text('自动探测'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          const Divider(height: 1),
+          const SizedBox(height: 8),
+          _SwitchRow(
+            title: '播放时让 mpv 全屏',
+            description:
+                '以 --fullscreen=yes 启动 mpv，播放立刻铺满屏幕；'
+                '关闭时由 mpv 自己的配置决定。',
+            switchKey: const ValueKey<String>('mpv-fullscreen-switch'),
+            value: settings.mpvFullscreen,
+            onChanged: state.setMpvFullscreen,
+          ),
+          _SwitchRow(
+            title: '自动读取子目录里的外挂字幕',
+            description:
+                '把字幕所在子目录作为 --sub-file-paths 交给 mpv；'
+                '关闭后 mpv 只会在视频同目录里找字幕。',
+            switchKey: const ValueKey<String>('subtitle-auto-switch'),
+            value: settings.autoLoadSubtitles,
+            onChanged: state.setAutoLoadSubtitles,
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: <Widget>[
+              SizedBox(
+                width: 220,
+                child: Text(
+                  '字幕文件夹名',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: settings.autoLoadSubtitles
+                        ? AppTheme.textPrimary
+                        : AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 180,
+                child: TextField(
+                  key: const ValueKey<String>('subtitle-folder-input'),
+                  controller: _subtitleFolderController,
+                  enabled: settings.autoLoadSubtitles,
+                  style: const TextStyle(fontSize: 12.5),
+                  decoration: InputDecoration(
+                    hintText: AppSettings.defaultSubtitleFolderName,
+                    isDense: true,
+                  ),
+                  onSubmitted: (String value) => _applySubtitleFolder(state),
+                ),
+              ),
+              const SizedBox(width: 10),
+              OutlinedButton(
+                onPressed: settings.autoLoadSubtitles
+                    ? () => _applySubtitleFolder(state)
+                    : null,
+                child: const Text('应用'),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  '相对视频目录，默认 ${AppSettings.defaultSubtitleFolderName}。',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// 应用字幕文件夹名：规范化后写进配置，并把输入框回写成落盘的值，
+  /// 让用户一眼看到非法字符被清掉了 (例如 `Sub/s` 会变成 `Subs`)。
+  Future<void> _applySubtitleFolder(AppState state) async {
+    await state.setSubtitleFolderName(_subtitleFolderController.text);
+    if (!mounted) {
+      return;
+    }
+    _subtitleFolderController.text = state.settings.subtitleFolderName;
+  }
+
+  Future<void> _verify(BuildContext context, AppState state) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final String? executable = state.mpvExecutable;
+    if (executable == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('还没有可用的 mpv 路径')));
+      return;
+    }
+    final String? version = await MpvLauncher.version(executable);
+    if (!context.mounted) {
+      return;
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('mpv 检测结果', style: TextStyle(fontSize: 16)),
+        content: SelectableText(
+          version == null
+              ? '无法执行 $executable --version'
+              : '$executable\n\n$version',
+          style: const TextStyle(fontSize: 12.5, height: 1.7),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 一行开关设置：左边标题与说明，右边开关。
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.title,
+    required this.description,
+    required this.value,
+    required this.onChanged,
+    this.switchKey,
+  });
+
+  final String title;
+  final String description;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Key? switchKey;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: <Widget>[
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    height: 1.5,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Switch(key: switchKey, value: value, onChanged: onChanged),
+        ],
+      ),
+    );
+  }
+}
