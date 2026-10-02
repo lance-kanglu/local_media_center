@@ -37,7 +37,8 @@ lib/
     mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
     settings_store.dart      # config.json 原子写入 + 备份恢复
-  state/app_state.dart       # 全局状态 (ChangeNotifier)，全部 handler 可注入替身
+  state/app_state.dart       # 组合根：启动编排 + 统一门面，四个领域控制器在
+                             #   同级文件 (settings / library / catalog / player)
   theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
   screens/
     home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页
@@ -122,12 +123,10 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 
 ## 性能不变量 (有测试守着)
 
-「海报墙 ⇄ 详情页」转场曾因整屏离屏渲染卡顿 (profile 实测最差一帧光栅 61.8 ms，修后 42.5 / 25.4 ms；165 Hz 每帧预算 6.1 ms)。根因是 Material zoom 转场把整条路由同步光栅化成快照，路由里**任何**离屏渲染都被整块算进去。以下不变量由 `test/transition_performance_test.dart` 守着，改 UI 时别破坏：
+「海报墙 ⇄ 详情页」转场的卡顿根治史与对照数据见 `test/transition_performance_test.dart` 顶部注释与 `CHANGELOG.md` 的 v1.8 / v1.10：zoom 转场把整条路由同步光栅化成快照 (`SnapshotWidget` → `toImageSync`) 是一切离屏渲染被一次付清的地方；现在转场是不快照的纯淡入 (`FadePageTransitionsBuilder`，挂在 `AppTheme` 的 `pageTransitionsTheme` 上)，进详情页最差一帧从 42.5 ms 降到 10.0 ms。改 UI 时守住两类东西：
 
-- 详情页背景不许出现 `ImageFiltered` 与 `Opacity` (压暗画进 `MediaImage.opacity`)；
-- 海报墙与详情页共用同一个封面解码宽度 (`AppTheme.coverCacheWidth`)；
-- `Hero` 穿梭 widget 只画封面与圆角；
-- 选集卡片不许用 `AnimatedOpacity` (透明度画进颜色里)。
+- **根因**：页面转场不许再出现整条路由的快照 (用例直接断言 `SnapshotWidget` 不上树)；也别换回「每帧改几何」的转场 (缩放 / 平移都算) —— 实测 zoom 不快照 84.1 ms、纯平移 63.9 ms，都比带快照更糟；
+- **成本卫生** (与转场机制无关，任何设计下都是每帧 / 首帧的真金白银)：详情页背景不许出现 `ImageFiltered` 与 `Opacity` (压暗画进 `MediaImage.opacity`)；`Hero` 穿梭 widget 只画封面与圆角；选集卡片不许用 `AnimatedOpacity` (透明度画进颜色里)；海报墙与详情页共用同一个封面解码宽度 (`AppTheme.coverCacheWidth`)。
 
 ## 文档维护约定
 
