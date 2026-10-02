@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/media_entry.dart';
 import '../../models/media_episode.dart';
+import '../../models/resume_point.dart';
 import '../../services/mpv_launcher.dart';
 import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
@@ -101,7 +102,11 @@ class PosterWall extends StatelessWidget {
   }
 }
 
-/// 悬停播放按钮的行为：有播放记录就续播那一集，否则播第一集。
+/// 悬停播放按钮 (以及焦点在海报上按空格) 的行为：有续播点就从那一集接着看，
+/// 否则从第一集开始。
+///
+/// 续播点由 [AppState.resumePointFor] 给出：连播播到第几集只有 mpv 的 watch_later
+/// 知道，所以这里不能只看应用自己的播放记录 (它记的是起播那一集)。
 Future<void> _playPreferred(
   BuildContext context,
   AppState state,
@@ -109,40 +114,27 @@ Future<void> _playPreferred(
 ) async {
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 
-  RecentPlay? lastWatched;
-  for (final RecentPlay item in state.recentPlays) {
-    if (item.seriesKey == series.id) {
-      lastWatched = item;
-      break;
+  final ResumePoint? resume = state.resumePointFor(series);
+  if (resume != null) {
+    final MpvLaunchResult resumed = await state.playFrom(series, resume);
+    if (!resumed.ok && resumed.message != null) {
+      messenger.showSnackBar(SnackBar(content: Text(resumed.message!)));
     }
-  }
-
-  MediaEpisode? target;
-  if (lastWatched != null) {
-    for (final MediaEntry version in series.versions) {
-      for (final MediaEpisode episode in version.episodes) {
-        if (episode.path == lastWatched.episodePath) {
-          target = episode;
-          break;
-        }
-      }
-      if (target != null) {
-        break;
-      }
-    }
+    return;
   }
 
   final MediaEntry primary = series.primary;
-  target ??= primary.episodes.isEmpty ? null : primary.episodes.first;
-
-  if (target == null) {
+  final MediaEpisode? first = primary.episodes.isEmpty
+      ? null
+      : primary.episodes.first;
+  if (first == null) {
     messenger.showSnackBar(const SnackBar(content: Text('该入口下没有找到视频文件')));
     return;
   }
 
   final MpvLaunchResult result = await state.play(series, <MediaEpisode>[
-    target,
-  ], episodeLabel: target.label);
+    first,
+  ], episodeLabel: first.label);
   if (!result.ok && result.message != null) {
     messenger.showSnackBar(SnackBar(content: Text(result.message!)));
   }

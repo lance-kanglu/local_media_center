@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../models/media_entry.dart';
 import '../../models/media_meta.dart';
+import '../../models/resume_point.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/tag_search.dart';
 import '../../widgets/media_image.dart';
@@ -25,11 +26,21 @@ class DetailHero extends StatelessWidget {
     required this.series,
     required this.entry,
     required this.onPlayAll,
+    this.resume,
+    this.onResume,
   });
 
   final MediaSeries series;
   final MediaEntry entry;
+
+  /// 从头连播当前版本的全部集数。
   final VoidCallback onPlayAll;
+
+  /// 当前版本的续播点，为空表示这一版没有看过。
+  final ResumePoint? resume;
+
+  /// 「续播 第 N 集」，[resume] 为空时为 null (主按钮退回「播放全部」)。
+  final VoidCallback? onResume;
 
   @override
   Widget build(BuildContext context) {
@@ -82,17 +93,42 @@ class DetailHero extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 22),
-              Row(
+              // 用 Wrap 而不是 Row：看过这一版时有四个按钮 (续播 / 从头播放 / 打开目录 /
+              // 复制路径)，窗口一窄 (或「播放全部」刚被换成「续播 第 N 集」) 这一行就
+              // 放不下 —— Row 会直接溢出，Wrap 换行，宽窗口下仍是一行。
+              Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
-                  FilledButton.icon(
-                    onPressed: entry.episodes.isEmpty ? null : onPlayAll,
-                    icon: const Icon(
-                      Icons.play_arrow_rounded,
-                      size: _kHeroActionIconSize,
+                  // 看过这一版时主按钮是「续播 第 N 集」：进来最想干的事是接着看，
+                  // 不是从第一集重来。四个按钮里只有它是填充色，主次一眼分得开。
+                  if (resume != null && onResume != null) ...<Widget>[
+                    FilledButton.icon(
+                      onPressed: onResume,
+                      icon: const Icon(
+                        Icons.play_arrow_rounded,
+                        size: _kHeroActionIconSize,
+                      ),
+                      label: Text('续播 ${resume!.episode.label}'),
                     ),
-                    label: const Text('播放全部'),
-                  ),
-                  const SizedBox(width: 12),
+                    OutlinedButton.icon(
+                      onPressed: entry.episodes.isEmpty ? null : onPlayAll,
+                      icon: const Icon(
+                        Icons.replay_rounded,
+                        size: _kHeroActionIconSize,
+                      ),
+                      label: const Text('从头播放'),
+                    ),
+                  ] else
+                    FilledButton.icon(
+                      onPressed: entry.episodes.isEmpty ? null : onPlayAll,
+                      icon: const Icon(
+                        Icons.play_arrow_rounded,
+                        size: _kHeroActionIconSize,
+                      ),
+                      label: const Text('播放全部'),
+                    ),
                   OutlinedButton.icon(
                     onPressed: () => openInExplorer(entry.dirPath),
                     icon: const Icon(
@@ -101,7 +137,6 @@ class DetailHero extends StatelessWidget {
                     ),
                     label: const Text('打开目录'),
                   ),
-                  const SizedBox(width: 12),
                   OutlinedButton.icon(
                     onPressed: () async {
                       final ScaffoldMessengerState messenger =

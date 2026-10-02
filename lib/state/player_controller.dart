@@ -4,8 +4,10 @@ import 'package:flutter/foundation.dart';
 
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
+import '../models/resume_point.dart';
 import '../services/mpv_launcher.dart';
 import '../services/settings_store.dart';
+import '../services/watch_later_store.dart';
 import 'settings_controller.dart';
 
 /// mpv 的探测与播放调度：找到 mpv、拼好命令行拉起它，并把播放写进「继续观看」。
@@ -15,12 +17,14 @@ class PlayerController extends ChangeNotifier {
     MpvPlayHandler? playHandler,
     MpvDetectHandler? detectHandler,
     MpvConsoleCheckHandler? consoleCheckHandler,
+    WatchLaterStore? watchLater,
   }) : _playHandler = playHandler ?? MpvLauncher.play,
        _detectHandler =
            detectHandler ??
            ((String preferred) => MpvLauncher.detect(preferred: preferred)),
        _consoleCheckHandler =
-           consoleCheckHandler ?? MpvLauncher.isConsoleSubsystem;
+           consoleCheckHandler ?? MpvLauncher.isConsoleSubsystem,
+       _watchLater = watchLater ?? const WatchLaterStore();
 
   final SettingsController _settings;
 
@@ -32,6 +36,13 @@ class PlayerController extends ChangeNotifier {
 
   /// 控制台子系统检查，测试里替换成同步替身（见 [MpvConsoleCheckHandler]）。
   final MpvConsoleCheckHandler _consoleCheckHandler;
+
+  /// mpv 的续播记录，用来回答「上次看到第几集」。
+  final WatchLaterStore _watchLater;
+
+  /// 解析过的续播记录与它对应的目录指纹，见 [_watchLaterEntries]。
+  Map<String, WatchLaterEntry>? _watchLaterCache;
+  String? _watchLaterSignature;
 
   String? _mpvExecutable;
   bool _mpvConsoleBuild = false;
@@ -112,6 +123,7 @@ class PlayerController extends ChangeNotifier {
         title: series.title,
         episodeTitle: episodeLabel,
         fullscreen: appSettings.mpvFullscreen,
+        watchLaterDir: _watchLater.resolveDirectory().path,
         subtitleDirs: MpvLauncher.subtitleDirsFor(
           autoLoad: appSettings.autoLoadSubtitles,
           folderName: appSettings.subtitleFolderName,
@@ -120,9 +132,10 @@ class PlayerController extends ChangeNotifier {
         ),
       ),
     );
-    // 播放记录写连播的起点 (第一集)：海报上的悬停播放据此把第一集交给 mpv，
-    // 具体跳到哪一集的哪个进度由 mpv 的 --save-position-on-quit 自己续，
-    // 应用层不追踪连播在 mpv 里实际停在哪。
+    // 播放记录写下这一批的起点 (第一集)：它是「本次是从哪一集起播的」，连播时
+    // 真正的进度只有 mpv 的 watch_later 知道，所以续播先问 [resumePointFor]，
+    // 这条记录只是 mpv 记录读不到时的兜底。mpv 退出时若把条目删掉 (播完一整集
+    // 就会删)，兜底也不会指着一集已经看完的。
     if (result.ok) {
       await _settings.update(
         (AppSettings current) => current.withRecent(
@@ -146,6 +159,68 @@ class PlayerController extends ChangeNotifier {
         (AppSettings current) => current.copyWith(recent: const <RecentPlay>[]),
       ),
     );
+  }
+
+  /// 这部作品该从哪一集接着看；完全没有记录时返回 null (从头开始)。
+  ///
+  /// 先看 mpv 的 watch_later：它记的是「真的播过哪个文件」，连播 (「播放全部」) 时
+  /// 播到了第几集只有它知道 —— 应用自己的播放记录只记下起播的那一集，用它续播会
+  /// 从第一集重来。watch_later 读不到时 (用户在 mpv 配置里关了续播、或目录被清过)
+  /// 退回应用记录，仍然比「永远从头」强。
+  ResumePoint? resumePointFor(MediaSeries series) {
+    final Map<String, WatchLaterEntry> watched = _watchLaterEntries();
+    ResumePoint? best;
+    DateTime? bestAt;
+    for (int i = 0; i < series.versions.length; i++) {
+      for (final MediaEpisode episode in series.versions[i].episodes) {
+        final WatchLaterEntry? entry =
+            watched[normalizeWatchLaterPath(episode.path)];
+        if (entry == null) {
+          continue;
+        }
+        if (bestAt == null || entry.updatedAt.isAfter(bestAt)) {
+          bestAt = entry.updatedAt;
+          best = ResumePoint(
+            episode: episode,
+            versionIndex: i,
+            position: entry.position,
+          );
+        }
+      }
+    }
+    if (best != null) {
+      return best;
+    }
+
+    for (final RecentPlay item in recentPlays) {
+      if (item.seriesKey != series.id) {
+        continue;
+      }
+      for (int i = 0; i < series.versions.length; i++) {
+        for (final MediaEpisode episode in series.versions[i].episodes) {
+          if (episode.path == item.episodePath) {
+            return ResumePoint(episode: episode, versionIndex: i);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /// 续播记录按「目录指纹」记忆化：目录内容没变时只做一次 listSync + statSync。
+  ///
+  /// 指纹里含最新修改时间，所以 mpv 退出写完条目之后下一次查询就会重读 —— 这正是
+  /// 「看完第 7 集退出，回来点续播」那条路径必须拿到新数据的地方。
+  Map<String, WatchLaterEntry> _watchLaterEntries() {
+    final String signature = _watchLater.signatureSync();
+    final Map<String, WatchLaterEntry>? cached = _watchLaterCache;
+    if (cached != null && signature == _watchLaterSignature) {
+      return cached;
+    }
+    final Map<String, WatchLaterEntry> entries = _watchLater.readSync();
+    _watchLaterSignature = signature;
+    _watchLaterCache = entries;
+    return entries;
   }
 
   /// 找出这些集数所属的入口目录，用来取该目录的外挂字幕搜索路径。

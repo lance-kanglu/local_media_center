@@ -16,6 +16,7 @@ class MpvPlayRequest {
     this.episodeTitle,
     this.subtitleDirs = const <String>[],
     this.fullscreen = false,
+    this.watchLaterDir,
   });
 
   /// mpv 可执行文件的绝对路径。
@@ -35,6 +36,13 @@ class MpvPlayRequest {
 
   /// 让 mpv 全屏播放 (`--fullscreen=yes`)。
   final bool fullscreen;
+
+  /// 交给 mpv 的续播记录目录 (`--watch-later-directory`)。
+  ///
+  /// 指到应用自己的数据目录里，并让 mpv 把文件名写进条目 (`--write-filename-in-
+  /// watch-later-config=yes`)：这样「上次看到第几集」应用自己也读得到，见
+  /// `WatchLaterStore`。为空时不传这两个参数，mpv 用自己的默认位置。
+  final String? watchLaterDir;
 }
 
 /// 实际拉起 mpv 的函数签名，便于测试注入替身。
@@ -188,6 +196,13 @@ class MpvLauncher {
     return <String>[
       '--save-position-on-quit=yes',
       '--keep-open=no',
+      // 续播记录写进应用自己的目录，并带上文件名注释 —— 前者让记录不混进用户的
+      // mpv 配置目录，后者让应用读得出「上次看的是哪一集」(见 WatchLaterStore)。
+      if (request.watchLaterDir != null &&
+          request.watchLaterDir!.trim().isNotEmpty) ...<String>[
+        '--watch-later-directory=${request.watchLaterDir!.trim()}',
+        '--write-filename-in-watch-later-config=yes',
+      ],
       // 全屏与否交给用户决定：关掉时不传 --fullscreen，mpv 自己的配置仍然生效。
       if (request.fullscreen) '--fullscreen=yes',
       // 外挂字幕可能放在子目录里，逐个目录加进 mpv 的搜索路径。
@@ -228,6 +243,17 @@ class MpvLauncher {
     }
 
     final List<String> args = buildArguments(request, existing);
+
+    // mpv 不会创建还不存在的续播目录 (实测：目录不在时它只是不写记录)，先建好；
+    // 建不出来也不拦播放，续播会退回应用自己的播放记录。
+    final String? watchLaterDir = request.watchLaterDir?.trim();
+    if (watchLaterDir != null && watchLaterDir.isNotEmpty) {
+      try {
+        await Directory(watchLaterDir).create(recursive: true);
+      } on Object {
+        // 建不出来就交给 mpv 自己决定，播放本身不受影响。
+      }
+    }
 
     final String workDir = File(existing.first).parent.path;
     try {

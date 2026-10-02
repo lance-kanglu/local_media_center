@@ -21,6 +21,7 @@ void main() {
     String? title = '作品名',
     String? episodeTitle,
     int episodeCount = 1,
+    String? watchLaterDir,
   }) {
     return MpvPlayRequest(
       executable: r'C:\tools\mpv.exe',
@@ -31,6 +32,7 @@ void main() {
       episodeTitle: episodeTitle,
       subtitleDirs: subtitleDirs,
       fullscreen: fullscreen,
+      watchLaterDir: watchLaterDir,
     );
   }
 
@@ -51,6 +53,36 @@ void main() {
 
     test('打开全屏开关时传 --fullscreen=yes', () {
       expect(argsFor(request(fullscreen: true)), contains('--fullscreen=yes'));
+    });
+
+    test('指定续播目录时同时要求 mpv 把文件名写进条目', () {
+      final List<String> args = argsFor(
+        request(
+          watchLaterDir:
+              r'C:\Users\me\AppData\Roaming\local_media_center\watch_later',
+        ),
+      );
+      expect(
+        args,
+        contains(
+          r'--watch-later-directory=C:\Users\me\AppData\Roaming\local_media_center\watch_later',
+        ),
+        reason: '续播记录要写进应用自己的目录，别混进用户的 mpv 配置目录',
+      );
+      expect(
+        args,
+        contains('--write-filename-in-watch-later-config=yes'),
+        reason: '条目文件名是路径哈希，不写文件名注释就读不出对应哪一集',
+      );
+    });
+
+    test('没指定续播目录时两个参数都不传，交给 mpv 自己的默认位置', () {
+      final List<String> args = argsFor(request());
+      expect(args.where((String a) => a.startsWith('--watch-later')), isEmpty);
+      expect(
+        args.where((String a) => a.startsWith('--write-filename')),
+        isEmpty,
+      );
     });
 
     test('每个字幕子目录一条 --sub-file-paths，空白项被跳过', () {

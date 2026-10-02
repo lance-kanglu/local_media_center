@@ -3,9 +3,11 @@ import 'package:flutter/foundation.dart';
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
 import '../models/media_library.dart';
+import '../models/resume_point.dart';
 import '../models/tag_knowledge.dart';
 import '../services/mpv_launcher.dart';
 import '../services/settings_store.dart';
+import '../services/watch_later_store.dart';
 import 'catalog_controller.dart';
 import 'library_controller.dart';
 import 'player_controller.dart';
@@ -25,6 +27,7 @@ class AppState extends ChangeNotifier {
     MpvDetectHandler? detectHandler,
     MpvConsoleCheckHandler? consoleCheckHandler,
     LibraryScanHandler? scanHandler,
+    WatchLaterStore? watchLaterStore,
   }) {
     final SettingsController settings = SettingsController(store: store);
     final LibraryController library = LibraryController(
@@ -40,6 +43,7 @@ class AppState extends ChangeNotifier {
         playHandler: playHandler,
         detectHandler: detectHandler,
         consoleCheckHandler: consoleCheckHandler,
+        watchLater: watchLaterStore,
       ),
     );
   }
@@ -191,6 +195,25 @@ class AppState extends ChangeNotifier {
     List<MediaEpisode> episodes, {
     String? episodeLabel,
   }) => _player.play(series, episodes, episodeLabel: episodeLabel);
+
+  /// 这部作品的续播点；没有任何记录时返回 null (从头开始)。
+  ResumePoint? resumePointFor(MediaSeries series) =>
+      _player.resumePointFor(series);
+
+  /// 从续播点接着看：把该集及其之后的集数一起交给 mpv。
+  ///
+  /// 后面几集是为了连播不断档 —— mpv 从续播那一集的位置接着放，放完自动进下一集，
+  /// 与「播放全部」是同一种连播，只是起点不同。
+  Future<MpvLaunchResult> playFrom(MediaSeries series, ResumePoint resume) {
+    final MediaEntry entry = series.versions[resume.versionIndex];
+    final int at = entry.episodes.indexWhere(
+      (MediaEpisode episode) => episode.path == resume.episode.path,
+    );
+    final List<MediaEpisode> episodes = at < 0
+        ? <MediaEpisode>[resume.episode]
+        : entry.episodes.sublist(at);
+    return play(series, episodes, episodeLabel: resume.episode.label);
+  }
 
   void clearRecent() => _player.clearRecent();
 

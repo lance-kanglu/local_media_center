@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
+import '../models/resume_point.dart';
 import '../services/mpv_launcher.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
@@ -24,7 +25,11 @@ class DetailScreen extends StatefulWidget {
 }
 
 class _DetailScreenState extends State<DetailScreen> {
-  int _versionIndex = 0;
+  /// 用户手动选过的版本；为空时跟随续播点 (没续播点就是第一个版本)。
+  ///
+  /// 用「没选过」而不是「默认 0」：上次看的是 HEVC 版时，进来就该停在 HEVC 版，
+  /// 而不是每次都被重置回第一个版本。
+  int? _pickedVersion;
 
   @override
   Widget build(BuildContext context) {
@@ -35,9 +40,17 @@ class _DetailScreenState extends State<DetailScreen> {
       return _MissingPane(onBack: () => Navigator.of(context).maybePop());
     }
 
-    final int index = math.min(_versionIndex, series.versions.length - 1);
+    final ResumePoint? resume = state.resumePointFor(series);
+    final int index = math.min(
+      _pickedVersion ?? resume?.versionIndex ?? 0,
+      series.versions.length - 1,
+    );
     final MediaEntry entry = series.versions[index];
     final List<MediaEpisode> episodes = entry.episodes;
+    // 续播点只对「它自己那个版本」有意义：用户切到别的版本后，那一版的续播点
+    // 未必是它，此时主按钮回到「播放全部」。
+    final ResumePoint? resumeHere =
+        resume != null && resume.versionIndex == index ? resume : null;
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -74,6 +87,10 @@ class _DetailScreenState extends State<DetailScreen> {
                       entry: entry,
                       onPlayAll: () =>
                           _play(context, state, series, episodes, null),
+                      resume: resumeHere,
+                      onResume: resumeHere == null
+                          ? null
+                          : () => _resume(context, state, series, resumeHere),
                     ),
                   ),
                 ),
@@ -85,7 +102,7 @@ class _DetailScreenState extends State<DetailScreen> {
                         series: series,
                         selected: index,
                         onSelect: (int value) =>
-                            setState(() => _versionIndex = value),
+                            setState(() => _pickedVersion = value),
                       ),
                     ),
                   ),
@@ -150,6 +167,20 @@ class _DetailScreenState extends State<DetailScreen> {
       episodes,
       episodeLabel: label,
     );
+    if (!result.ok && result.message != null) {
+      messenger.showSnackBar(SnackBar(content: Text(result.message!)));
+    }
+  }
+
+  /// 「续播 第 N 集」：从续播点那一集起连播。
+  Future<void> _resume(
+    BuildContext context,
+    AppState state,
+    MediaSeries series,
+    ResumePoint resume,
+  ) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final MpvLaunchResult result = await state.playFrom(series, resume);
     if (!result.ok && result.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(result.message!)));
     }
