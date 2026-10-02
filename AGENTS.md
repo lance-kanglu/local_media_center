@@ -39,6 +39,9 @@ lib/
     settings_store.dart      # config.json 原子写入 + 备份恢复
     watch_later_store.dart   # 读 mpv 的续播记录 (同步 API)，定「续播点」
     image_header.dart        # 图片文件头的尺寸解析 (判断封面横向 / 竖向)
+    cover_palette.dart       # 主色调提取 + Mica 管线的纯函数 (移植自参考实现)
+    cover_backdrop.dart      # 详情页背景：解码 → 烘焙 Mica → 树外模糊 + 缓存
+    image_decode_switch.dart # 测试用的全局图片解码开关
   state/app_state.dart       # 组合根：启动编排 + 统一门面，四个领域控制器在
                              #   同级文件 (settings / library / catalog / player)
   theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
@@ -139,7 +142,8 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 - **会换行或被收窄的按钮组用 `Wrap`，不要用 `Row`**：详情页四个操作按钮 (续播 / 从头播放 / 打开目录 / 复制路径) 在 760 逻辑像素宽的窗口下用 `Row` 溢出过 123 像素；
 - 贴边绘制的东西先确认它画在子节点之上：`DecoratedBox` 的 `border` 画在子节点**之下**，封面那层 `ClipRRect` 的圆角小 1 像素时，描边就会从那条缝里透出来 (海报卡片与详情页海报各踩过一次)；
 - **封面最外一圈要切掉**：源图自带的亮边 (`BoxFit.cover` 在源图比 2:3 更宽时不裁上下) 会在海报上下边缘留一条 1 像素亮线，看着像描边 —— 本机实测第一行亮度比内部行高 11、最后一行高 32。海报墙与详情页主视觉都套 `EdgeCrop` (切 `AppTheme.posterEdgeCrop` 个逻辑像素)，`coverCacheWidth` 也把这 1 像素算进解码宽度；新增展示封面的位置照做，缩放倍数别随手改大 (`test/edge_crop_test.dart` 同时钉住「对照组看得见线」与「裁边组齐平」)；
-- **横向封面按右侧裁切**：明显横向的封面 (宽高比 ≥ `AppTheme.landscapeCoverRatio`，光盘包装那类) 用 `Alignment.centerRight`，其余居中 —— 判据来自扫描时读出的 `MediaEntry.coverAspectRatio` (`ImageHeader` 只读图片文件头，别看扩展名)。**不要在 widget 里等图片解码再决定**：那样用户会看见封面先居中、随后跳一下。新增展示封面的位置都要带上 `AppTheme.coverAlignment(...)`，`Hero` 穿梭 widget 尤其不能漏 (漏了飞行途中画面与落点不一致)。
+- **横向封面按右侧裁切**：明显横向的封面 (宽高比 ≥ `AppTheme.landscapeCoverRatio`，光盘包装那类) 用 `Alignment.centerRight`，其余居中 —— 判据来自扫描时读出的 `MediaEntry.coverAspectRatio` (`ImageHeader` 只读图片文件头，别看扩展名)。**不要在 widget 里等图片解码再决定**：那样用户会看见封面先居中、随后跳一下。新增展示封面的位置都要带上 `AppTheme.coverAlignment(...)`，`Hero` 穿梭 widget 尤其不能漏 (漏了飞行途中画面与落点不一致)；
+- **详情页背景走 Mica 管线，模糊在 widget 树外烘焙**：`CoverBackdropLoader` 把封面解码到 96 像素宽 → `cover_palette.dart` 的纯函数取主色调并算 Mica 像素 (调对比度 → 黑遮罩 → 往主色调染色) → 放大 2 倍后用**一次性**的离屏 `ImageFilter` 模糊 → 出图交给 `RawImage` 铺满。**不许**把模糊搬回树上 (`ImageFiltered` / `BackdropFilter`)：那会变成每帧的整屏代价 (v1.8 ~ v1.10 的教训)。主色调只用于这层背景的染色 —— 参考实现把它交给窗口强调色 (标题栏 / 按钮)，本应用的品牌强调色是琥珀金，**按钮 / 标题 / 选中态不要跟着封面变**。
 
 ## 文档维护约定
 
