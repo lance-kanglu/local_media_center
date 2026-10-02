@@ -1,0 +1,278 @@
+import 'package:flutter/foundation.dart';
+
+import '../models/media_entry.dart';
+import '../models/media_library.dart';
+import '../models/media_meta.dart';
+import '../models/tag_knowledge.dart';
+import '../services/library_scanner.dart';
+import '../services/settings_store.dart';
+import '../utils/text_collator.dart';
+import 'settings_controller.dart';
+
+/// 全量扫描的函数签名，便于测试替换成不做 isolate 隔离的同步版本。
+typedef LibraryScanHandler = Future<ScanReport> Function(
+  List<LibraryConfig> libraries, {
+  void Function(int index, LibraryScanResult result)? onProgress,
+  TagKnowledge? knowledge,
+});
+
+/// 媒体库清单与扫描结果：添加 / 移除 / 启停媒体库、全量重扫、
+/// 扫描状态与结果查询，以及从扫描结果现算的标签索引。
+class LibraryController extends ChangeNotifier {
+  LibraryController(this._settings, {LibraryScanHandler? scanHandler})
+    : _scanHandler = scanHandler ?? LibraryScanner.scan;
+
+  final SettingsController _settings;
+  final LibraryScanHandler _scanHandler;
+
+  ScanReport? _report;
+  bool _scanning = false;
+  String? _scanStatus;
+  String? _scanError;
+
+  ScanReport? get report => _report;
+
+  bool get scanning => _scanning;
+
+  /// 扫描进度文本，形如 `正在扫描 动画 (1/2)`。
+  String? get scanStatus => _scanStatus;
+
+  String? get scanError => _scanError;
+
+  /// 扫描耗时，未扫描过时为 null。
+  Duration? get lastScanElapsed => _report?.elapsed;
+
+  /// 已经扫描到的海报入口总数。
+  int get totalEntryCount => _report?.totalEntries ?? 0;
+
+  /// 全量重扫所有启用的媒体库。
+  Future<void> rescan() async {
+    final List<LibraryConfig> libraries = _settings.settings.libraries;
+    if (libraries.every((LibraryConfig library) => !library.enabled)) {
+      _report = null;
+      notifyListeners();
+      return;
+    }
+
+    _scanning = true;
+    _scanError = null;
+    _scanStatus = '准备扫描. . .';
+    notifyListeners();
+
+    final List<LibraryConfig> enabled = <LibraryConfig>[
+      for (final LibraryConfig library in libraries)
+        if (library.enabled) library,
+    ];
+
+    try {
+      final ScanReport report = await _scanHandler(
+        libraries,
+        onProgress: (int index, LibraryScanResult result) {
+          _scanStatus =
+              '正在扫描 ${result.library.displayName} (${index + 1}/${enabled.length})';
+          notifyListeners();
+        },
+        knowledge: _settings.settings.tagKnowledge,
+      );
+      _report = report;
+
+      final List<String> failures = <String>[
+        for (final LibraryScanResult result in report.libraries)
+          if (!result.ok) '${result.library.displayName}：${result.error}',
+      ];
+      _scanError = failures.isEmpty ? null : failures.join('；');
+    } on Object catch (error) {
+      _scanError = '扫描失败：$error';
+    } finally {
+      _scanning = false;
+      _scanStatus = null;
+      notifyListeners();
+    }
+  }
+
+  /// 添加一个媒体库并立即扫描；返回非 null 时是不能添加的原因。
+  Future<String?> addLibrary(String path) async {
+    final String normalized = _normalizePath(path);
+    final String? invalid = await ScanReport.validateLibraryPath(normalized);
+    if (invalid != null) {
+      return invalid;
+    }
+    final bool exists = _settings.settings.libraries.any(
+      (LibraryConfig library) =>
+          library.path.toLowerCase() == normalized.toLowerCase(),
+    );
+    if (exists) {
+      return '该文件夹已经在媒体库列表中';
+    }
+
+    await _settings.update(
+      (AppSettings current) => current.copyWith(
+        libraries: <LibraryConfig>[
+          ...current.libraries,
+          LibraryConfig(path: normalized),
+        ],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    await rescan();
+    return null;
+  }
+
+  /// 移除一个媒体库并立即扫描。
+  Future<void> removeLibrary(String path) async {
+    await _settings.update(
+      (AppSettings current) => current.copyWith(
+        libraries: <LibraryConfig>[
+          for (final LibraryConfig library in current.libraries)
+            if (library.path != path) library,
+        ],
+      ),
+    );
+    await rescan();
+  }
+
+  /// 启用 / 停用一个媒体库并立即扫描。
+  Future<void> toggleLibrary(String path) async {
+    await _settings.update(
+      (AppSettings current) => current.copyWith(
+        libraries: <LibraryConfig>[
+          for (final LibraryConfig library in current.libraries)
+            if (library.path == path)
+              library.copyWith(enabled: !library.enabled)
+            else
+              library,
+        ],
+      ),
+    );
+    await rescan();
+  }
+
+  /// 更新标签名单并重新扫描，让新的归类立刻反映到海报墙。
+  Future<void> updateTagKnowledge(TagKnowledge knowledge) async {
+    if (knowledge == _settings.settings.tagKnowledge) {
+      return;
+    }
+    await _settings.update(
+      (AppSettings current) => current.copyWith(tagKnowledge: knowledge),
+    );
+    await rescan();
+  }
+
+  /// 某个媒体库扫描到的入口数，用于设置页统计。
+  int entryCountOf(String libraryPath) {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return 0;
+    }
+    for (final LibraryScanResult result in report.libraries) {
+      if (result.library.path == libraryPath) {
+        return result.entries.length;
+      }
+    }
+    return 0;
+  }
+
+  /// 按媒体库路径取出扫描到的入口，供详情页定位系列使用。
+  List<MediaEntry> entriesOf(String libraryPath) {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return const <MediaEntry>[];
+    }
+    for (final LibraryScanResult result in report.libraries) {
+      if (result.library.path == libraryPath) {
+        return result.entries;
+      }
+    }
+    return const <MediaEntry>[];
+  }
+
+  /// 扫描结果里还没归类的标签：既不是规格 / 语言，也没落进「标签知识」的两张名单。
+  ///
+  /// 这不是一份持久化名单，而是从扫描结果现算的：用户在设置页把某个标签拖进
+  /// 制作公司或压制 / 字幕组之后，重新扫描时它就有了归属，自然从这里消失。
+  /// 排序先按出现次数从多到少，次数相同再按系统排序规则排，保证列表稳定。
+  List<String> get unknownTags {
+    final _ScanTagIndex index = _scanTagIndex();
+    final Map<String, String> display = index.unknownDisplay;
+    final List<String> result = <String>[
+      for (final String key in display.keys) display[key]!,
+    ];
+    result.sort((String a, String b) {
+      final int byCount = index.unknownCounts[TagKnowledge.normalize(b)]!
+          .compareTo(index.unknownCounts[TagKnowledge.normalize(a)]!);
+      return byCount != 0 ? byCount : TextCollator.compare(a, b);
+    });
+    return result;
+  }
+
+  /// 当前扫描结果里出现过的全部标签 (归一化文本)。
+  ///
+  /// 设置页拿它判断「名单里的条目还在不在库里」：不在的渲染成灰色。
+  /// 还没扫描过 ([report] 为 null，例如一个媒体库都没有、或全部停用) 时返回 null ——
+  /// 没有扫描结果就无从判断，此时不该把整份名单都判成「库里没有」。
+  Set<String>? get scannedTagTexts {
+    if (_report == null) {
+      return null;
+    }
+    return _scanTagIndex().all;
+  }
+
+  /// 把当前扫描结果里的标签过一遍，同时得到「全部标签」与「未归类标签的计数」。
+  ///
+  /// 两个 getter 都要走这一遍 (设置页一次构建里各调一次)，因此共用一个内部方法，
+  /// 免得两处各写一份同样的双层循环。
+  _ScanTagIndex _scanTagIndex() {
+    final Set<String> all = <String>{};
+    final Map<String, int> unknownCounts = <String, int>{};
+    final Map<String, String> unknownDisplay = <String, String>{};
+
+    for (final MediaEntry entry
+        in _report?.allEntries ?? const <MediaEntry>[]) {
+      for (final MediaTag tag in entry.meta.tags) {
+        final String key = TagKnowledge.normalize(tag.text);
+        if (key.isEmpty) {
+          continue;
+        }
+        all.add(key);
+        if (tag.kind != TagKind.unknown) {
+          continue;
+        }
+        unknownCounts[key] = (unknownCounts[key] ?? 0) + 1;
+        unknownDisplay.putIfAbsent(key, () => tag.text);
+      }
+    }
+
+    return _ScanTagIndex(
+      all: all,
+      unknownCounts: unknownCounts,
+      unknownDisplay: unknownDisplay,
+    );
+  }
+
+  static String _normalizePath(String path) {
+    var value = path.trim();
+    if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+      value = value.substring(1, value.length - 1).trim();
+    }
+    return value;
+  }
+}
+
+/// 一次「把扫描结果里的标签过一遍」的产物，见 [LibraryController._scanTagIndex]。
+@immutable
+class _ScanTagIndex {
+  const _ScanTagIndex({
+    required this.all,
+    required this.unknownCounts,
+    required this.unknownDisplay,
+  });
+
+  /// 归一化后的全部标签文本，用来判断名单里的条目还在不在库里。
+  final Set<String> all;
+
+  /// 未归类标签 (归一化文本) → 出现次数。
+  final Map<String, int> unknownCounts;
+
+  /// 未归类标签 (归一化文本) → 展示用原文 (第一次见到的那个写法)。
+  final Map<String, String> unknownDisplay;
+}

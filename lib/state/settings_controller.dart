@@ -1,0 +1,61 @@
+import 'package:flutter/foundation.dart';
+
+import '../services/settings_store.dart';
+
+/// 配置的落盘通道：持有当前 [AppSettings]，把修改串成队列依次写入磁盘。
+///
+/// 这里只有「读配置 / 换配置 / 落盘」三件事；什么时候改、改什么由各领域控制器
+/// (媒体库、浏览视图、播放) 自己决定，它们都通过 [update] 换出新配置。
+class SettingsController extends ChangeNotifier {
+  SettingsController({SettingsStore? store})
+    : _store = store ?? const SettingsStore();
+
+  final SettingsStore _store;
+
+  AppSettings _settings = const AppSettings();
+  String? _configNotice;
+  Future<void> _persistQueue = Future<void>.value();
+
+  /// 当前配置快照。
+  AppSettings get settings => _settings;
+
+  /// 配置文件损坏时的说明 (已恢复或已按默认值启动)，正常时为 null。
+  String? get configNotice => _configNotice;
+
+  /// 读取配置。损坏恢复等意外情况记进 [configNotice]。
+  Future<void> load() async {
+    final SettingsLoadResult loaded = await _store.load();
+    _settings = loaded.settings;
+    if (loaded.hasNotice) {
+      _configNotice = loaded.notice;
+    }
+    if (loaded.tagKnowledgeReset) {
+      // 丢掉旧版标签名单是一次性的迁移：立刻按新版本落盘，
+      // 否则下次启动还会读到旧名单、再提示一遍。
+      await _persist();
+    }
+    notifyListeners();
+  }
+
+  /// 用 [mutate] 换出新配置，通知界面并落盘；返回的 Future 在落盘完成后结束。
+  Future<void> update(AppSettings Function(AppSettings current) mutate) async {
+    _settings = mutate(_settings);
+    notifyListeners();
+    await _persist();
+  }
+
+  /// 把保存动作串成队列，避免两次写入交叠出半个 JSON；
+  /// 排在后面的保存拿到的总是最新快照。
+  Future<void> _persist() {
+    final Future<void> next = _persistQueue.then((_) async {
+      final AppSettings snapshot = _settings;
+      try {
+        await _store.save(snapshot);
+      } on Object catch (error) {
+        debugPrint('保存配置失败：$error');
+      }
+    });
+    _persistQueue = next;
+    return next;
+  }
+}
