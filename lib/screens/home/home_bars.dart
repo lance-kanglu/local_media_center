@@ -118,7 +118,7 @@ class _LibraryChipState extends State<_LibraryChip> {
                       Text(
                         widget.label,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 13,
                           fontWeight: active
                               ? FontWeight.w600
                               : FontWeight.w500,
@@ -131,7 +131,7 @@ class _LibraryChipState extends State<_LibraryChip> {
                       Text(
                         '${widget.count}',
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 11.5,
                           color: AppTheme.textSecondary,
                         ),
                       ),
@@ -172,10 +172,7 @@ class ScanBar extends StatelessWidget {
           const SizedBox(width: 12),
           Text(
             state.scanStatus ?? '正在扫描. . .',
-            style: const TextStyle(
-              fontSize: 12.5,
-              color: AppTheme.textSecondary,
-            ),
+            style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
           ),
           const SizedBox(width: 16),
           const Expanded(
@@ -216,7 +213,7 @@ class NoticeBar extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: TextStyle(fontSize: 12.5, color: color, height: 1.4),
+              style: TextStyle(fontSize: 13, color: color, height: 1.4),
             ),
           ),
         ],

@@ -101,7 +101,7 @@ class _VersionChipState extends State<_VersionChip> {
                   Text(
                     widget.label,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: 13,
                       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                       color: active ? AppTheme.accent : AppTheme.textPrimary,
                     ),
@@ -110,7 +110,7 @@ class _VersionChipState extends State<_VersionChip> {
                   Text(
                     '${widget.episodes} 集',
                     style: const TextStyle(
-                      fontSize: 11,
+                      fontSize: 11.5,
                       color: AppTheme.textSecondary,
                     ),
                   ),

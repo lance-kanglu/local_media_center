@@ -309,7 +309,7 @@ class _Badge extends StatelessWidget {
       child: Text(
         text,
         style: TextStyle(
-          fontSize: 11,
+          fontSize: 11.5,
           height: 1.1,
           fontWeight: FontWeight.w600,
           color: color ?? Colors.white.withValues(alpha: 0.92),
@@ -334,7 +334,7 @@ class _MetaLine extends StatelessWidget {
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(
-        fontSize: 11,
+        fontSize: 11.5,
         color: AppTheme.textSecondary,
         height: 1.2,
       ),

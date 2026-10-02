@@ -19,7 +19,7 @@ class SectionTitle extends StatelessWidget {
         Text(
           text,
           style: const TextStyle(
-            fontSize: 14.5,
+            fontSize: 15,
             fontWeight: FontWeight.w600,
             letterSpacing: 0.3,
           ),

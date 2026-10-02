@@ -35,7 +35,7 @@ class ContinueWatching extends StatelessWidget {
               const SizedBox(width: 8),
               const Text(
                 '继续观看',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               const Spacer(),
               TextButton(
@@ -138,7 +138,7 @@ class _RecentCardState extends State<_RecentCard> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 12,
+                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                             height: 1.3,
                           ),
@@ -149,7 +149,7 @@ class _RecentCardState extends State<_RecentCard> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             color: AppTheme.accent,
                             height: 1.2,
                           ),

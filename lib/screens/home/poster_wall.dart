@@ -170,7 +170,7 @@ class _NoResultPane extends StatelessWidget {
           const SizedBox(height: 16),
           Text(
             searching ? '没有匹配「$query」的作品' : '没有找到任何海报入口',
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
           const SizedBox(
@@ -179,7 +179,7 @@ class _NoResultPane extends StatelessWidget {
               '请确认媒体库目录下的子文件夹里直接含有 Thumbs 文件夹，且 Thumbs 下有 Cover 图片。',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: 13,
                 height: 1.6,
                 color: AppTheme.textSecondary,
               ),

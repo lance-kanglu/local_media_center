@@ -26,13 +26,16 @@ class EpisodeHeader extends StatelessWidget {
         const SizedBox(width: 10),
         Text(
           '$count 集',
-          style: const TextStyle(fontSize: 12.5, color: AppTheme.textSecondary),
+          style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
         ),
         const Spacer(),
         if (totalBytes > 0)
           Text(
             '合计 ${_humanSize(totalBytes)}',
-            style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: AppTheme.textSecondary,
+            ),
           ),
       ],
     );
@@ -107,7 +110,7 @@ class _EpisodeTileState extends State<EpisodeTile> {
                         : Text(
                             episode.number!,
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 13,
                               fontWeight: FontWeight.w700,
                               color: highlighted
                                   ? AppTheme.accent
@@ -125,7 +128,7 @@ class _EpisodeTileState extends State<EpisodeTile> {
                           episode.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12.5, height: 1.2),
+                          style: const TextStyle(fontSize: 13, height: 1.2),
                         ),
                         if (details.isNotEmpty) ...<Widget>[
                           const SizedBox(height: 3),
@@ -134,7 +137,7 @@ class _EpisodeTileState extends State<EpisodeTile> {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              fontSize: 10.5,
+                              fontSize: 11.5,
                               color: AppTheme.textSecondary,
                               height: 1.2,
                             ),

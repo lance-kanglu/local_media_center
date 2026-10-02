@@ -82,7 +82,7 @@ class _HomeTopBarState extends State<HomeTopBar> {
           const Text(
             '本地媒体中心',
             style: TextStyle(
-              fontSize: 16,
+              fontSize: 17,
               fontWeight: FontWeight.w700,
               letterSpacing: 0.3,
             ),
@@ -127,7 +127,7 @@ class _StatsText extends StatelessWidget {
     if (!state.hasLibraries) {
       return const Text(
         '尚未添加媒体库',
-        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+        style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       );
     }
     final List<String> parts = <String>[
@@ -141,7 +141,7 @@ class _StatsText extends StatelessWidget {
       parts.join('  ·  '),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+      style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
     );
   }
 }
@@ -263,10 +263,7 @@ class _SortButtonState extends State<_SortButton> {
             children: <Widget>[
               const Icon(Icons.sort_rounded, size: 16),
               const SizedBox(width: 8),
-              Text(
-                state.sortMode.label,
-                style: const TextStyle(fontSize: 12.5),
-              ),
+              Text(state.sortMode.label, style: const TextStyle(fontSize: 13)),
               const SizedBox(width: 4),
               const Icon(Icons.expand_more_rounded, size: 16),
             ],

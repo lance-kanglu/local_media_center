@@ -44,6 +44,20 @@ class AppTheme {
     'Noto Sans CJK KR',
   ];
 
+  /// 全项目只有这五档字号，写新界面时先看这张表，别再引入第六档：
+  ///
+  /// | 档位 | 用途 |
+  /// | --- | --- |
+  /// | **30** | 详情页作品标题 |
+  /// | **17** | 页面标题、应用名、对话框标题 |
+  /// | **15** | 区块标题 (小节标题、设置面板标题) |
+  /// | **13** | 正文、控件标签、列表项主标题、提示与警告文案 |
+  /// | **11.5** | 说明文字、辅助数据、角标、标签胶囊 |
+  ///
+  /// 收敛之前这里有 14 档：10.5 ~ 18 之间挤了 11 / 11.5 / 12 / 12.5 / 13 / 13.5
+  /// 六档，0.5 像素的差别读不出层级，只是噪声。守这条规则的用例在
+  /// `test/app_theme_test.dart`，它扫 `lib/` 下每一处字号声明，出现表外的值就红。
+  ///
   /// 带统一字体与汉字回退链的样式基座，所有自定义 [TextStyle] 都由它派生。
   ///
   /// 组件主题里的样式会整份替换掉默认文本样式 (`DefaultTextStyle`)，光靠
@@ -201,7 +215,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(6),
           border: Border.all(color: divider),
         ),
-        textStyle: _fontBase.copyWith(color: textPrimary, fontSize: 12),
+        textStyle: _fontBase.copyWith(color: textPrimary, fontSize: 11.5),
         waitDuration: const Duration(milliseconds: 500),
       ),
       scrollbarTheme: ScrollbarThemeData(
@@ -221,7 +235,7 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: _fontBase.copyWith(
-            fontSize: 14,
+            fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
         ),
@@ -233,7 +247,7 @@ class AppTheme {
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: _fontBase.copyWith(
-            fontSize: 14,
+            fontSize: 13,
             fontWeight: FontWeight.w500,
           ),
         ),

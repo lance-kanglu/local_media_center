@@ -125,7 +125,7 @@ class _Placeholder extends StatelessWidget {
                       note,
                       style: const TextStyle(
                         color: AppTheme.textSecondary,
-                        fontSize: 11,
+                        fontSize: 11.5,
                         letterSpacing: 0.6,
                       ),
                     ),

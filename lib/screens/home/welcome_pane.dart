@@ -51,7 +51,7 @@ class WelcomePane extends StatelessWidget {
                       child: Text(
                         '添加你的第一个媒体库',
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: 17,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -121,7 +121,7 @@ class WelcomePane extends StatelessWidget {
                             ? '已找到 mpv：${state.mpvExecutable}'
                             : '未找到 mpv，播放前请在设置里指定 mpv.exe 的路径',
                         style: const TextStyle(
-                          fontSize: 12,
+                          fontSize: 11.5,
                           color: AppTheme.textSecondary,
                         ),
                       ),
@@ -159,7 +159,7 @@ class _RuleLine extends StatelessWidget {
             child: Text(
               text,
               style: const TextStyle(
-                fontSize: 12,
+                fontSize: 11.5,
                 height: 1.5,
                 color: AppTheme.textSecondary,
               ),

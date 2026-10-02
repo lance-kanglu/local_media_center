@@ -58,7 +58,7 @@ class _PlayerSectionState extends State<PlayerSection> {
             '本程序不具备任何播放能力，播放视频一律调用本机的 mpv。'
             '留空表示按 PATH 与常见安装位置自动探测。',
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.7,
               color: AppTheme.textSecondary,
             ),
@@ -79,7 +79,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                   ready ? '已识别：$detected' : '未找到 mpv，请手动指定 mpv.exe 的路径',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: 12.5),
+                  style: const TextStyle(fontSize: 13),
                 ),
               ),
             ],
@@ -99,7 +99,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                 child: TextField(
                   key: const ValueKey<String>('mpv-path-input'),
                   controller: _controller,
-                  style: const TextStyle(fontSize: 12.5),
+                  style: const TextStyle(fontSize: 13),
                   decoration: const InputDecoration(
                     hintText: r'例如 C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
                   ),
@@ -162,7 +162,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                 child: Text(
                   '字幕文件夹名',
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                     color: settings.autoLoadSubtitles
                         ? AppTheme.textPrimary
@@ -176,7 +176,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                   key: const ValueKey<String>('subtitle-folder-input'),
                   controller: _subtitleFolderController,
                   enabled: settings.autoLoadSubtitles,
-                  style: const TextStyle(fontSize: 12.5),
+                  style: const TextStyle(fontSize: 13),
                   decoration: InputDecoration(
                     hintText: AppSettings.defaultSubtitleFolderName,
                     isDense: true,
@@ -232,12 +232,12 @@ class _PlayerSectionState extends State<PlayerSection> {
     await showDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: const Text('mpv 检测结果', style: TextStyle(fontSize: 16)),
+        title: const Text('mpv 检测结果', style: TextStyle(fontSize: 17)),
         content: SelectableText(
           version == null
               ? '无法执行 $executable --version'
               : '$executable\n\n$version',
-          style: const TextStyle(fontSize: 12.5, height: 1.7),
+          style: const TextStyle(fontSize: 13, height: 1.7),
         ),
         actions: <Widget>[
           TextButton(
@@ -279,7 +279,7 @@ class _SwitchRow extends StatelessWidget {
                 Text(
                   title,
                   style: const TextStyle(
-                    fontSize: 12.5,
+                    fontSize: 13,
                     fontWeight: FontWeight.w600,
                   ),
                 ),

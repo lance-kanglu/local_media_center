@@ -36,7 +36,7 @@ class SettingsPanel extends StatelessWidget {
               Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 14.5,
+                  fontSize: 15,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -70,7 +70,7 @@ class WarningText extends StatelessWidget {
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 12,
+          fontSize: 13,
           height: 1.65,
           color: AppTheme.accent,
         ),

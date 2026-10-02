@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/gestures.dart';
@@ -95,6 +96,30 @@ void main() {
     ]) {
       expect(chain, isNot(contains(removed)), reason: '$removed 已从回退链移除');
     }
+  });
+
+  test('字号只用五档，别再把 12 / 12.5 这类中间档加回来', () {
+    // 字号是纯数据，扫源码就能守住：收敛前 10.5 ~ 18 之间挤了六档，0.5 像素的
+    // 差别读不出层级；档位表与各档用途写在 AppTheme 的字号阶梯注释里。
+    const Set<String> allowed = <String>{'30', '17', '15', '13', '11.5'};
+    final RegExp pattern = RegExp(r'fontSize:\s*([0-9.]+)');
+    final List<String> offenders = <String>[];
+
+    final Directory lib = Directory('lib');
+    for (final FileSystemEntity entity in lib.listSync(recursive: true)) {
+      if (entity is! File || !entity.path.endsWith('.dart')) {
+        continue;
+      }
+      final List<String> lines = entity.readAsLinesSync();
+      for (int i = 0; i < lines.length; i++) {
+        final RegExpMatch? match = pattern.firstMatch(lines[i]);
+        if (match != null && !allowed.contains(match.group(1))) {
+          offenders.add('${entity.path}:${i + 1} fontSize: ${match.group(1)}');
+        }
+      }
+    }
+
+    expect(offenders, isEmpty, reason: '表外字号：${offenders.join('、')}');
   });
 
   testWidgets('普通文字、按钮、输入框提示、提示气泡与浮动提示都用同一套字体', (WidgetTester tester) async {

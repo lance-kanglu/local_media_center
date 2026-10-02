@@ -71,7 +71,7 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
             '「压制 / 字幕组」即完成归类，拖回「未知」即撤销归类，三栏之间都能自由拖动。'
             '点击标签会在海报墙搜索它。修改后立即保存并重新扫描。',
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: 13,
               height: 1.7,
               color: AppTheme.textSecondary,
             ),
@@ -237,16 +237,13 @@ class _TagPool extends StatelessWidget {
           children: <Widget>[
             Text(
               bucket.label,
-              style: const TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
-              ),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
             ),
             const SizedBox(width: 8),
             Text(
               '${entries.length} 个',
               style: const TextStyle(
-                fontSize: 11,
+                fontSize: 11.5,
                 color: AppTheme.textSecondary,
               ),
             ),
@@ -287,7 +284,7 @@ class _TagPool extends StatelessWidget {
                             emptyHint,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                              fontSize: 11,
+                              fontSize: 11.5,
                               height: 1.6,
                               color: AppTheme.textSecondary,
                             ),
@@ -322,7 +319,7 @@ class _TagPool extends StatelessWidget {
                   key: inputKey,
                   controller: controller,
                   enabled: enabled,
-                  style: const TextStyle(fontSize: 12.5),
+                  style: const TextStyle(fontSize: 13),
                   decoration: const InputDecoration(hintText: '输入名称'),
                   onSubmitted: enabled ? onAdded : null,
                 ),

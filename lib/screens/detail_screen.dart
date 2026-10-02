@@ -214,7 +214,7 @@ class _InlineNotice extends StatelessWidget {
             child: Text(
               text,
               style: const TextStyle(
-                fontSize: 12.5,
+                fontSize: 13,
                 color: AppTheme.textSecondary,
                 height: 1.5,
               ),
@@ -244,7 +244,7 @@ class _MissingPane extends StatelessWidget {
               color: AppTheme.textSecondary,
             ),
             const SizedBox(height: 14),
-            const Text('找不到该作品，媒体库可能已重新扫描', style: TextStyle(fontSize: 13.5)),
+            const Text('找不到该作品，媒体库可能已重新扫描', style: TextStyle(fontSize: 13)),
             const SizedBox(height: 16),
             OutlinedButton(onPressed: onBack, child: const Text('返回海报墙')),
           ],

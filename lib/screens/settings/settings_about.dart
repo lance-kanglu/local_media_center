@@ -63,7 +63,7 @@ class _AboutLine extends StatelessWidget {
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 12.5,
+          fontSize: 13,
           height: 1.7,
           color: AppTheme.textSecondary,
         ),

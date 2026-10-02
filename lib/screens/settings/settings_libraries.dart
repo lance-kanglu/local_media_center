@@ -33,7 +33,7 @@ class LibrariesSection extends StatelessWidget {
               child: Text(
                 '还没有媒体库。添加一个本地文件夹，程序会在其中寻找含 Thumbs 文件夹的目录作为海报入口。',
                 style: TextStyle(
-                  fontSize: 12.5,
+                  fontSize: 13,
                   height: 1.7,
                   color: AppTheme.textSecondary,
                 ),
@@ -82,7 +82,7 @@ class _LibraryRow extends StatelessWidget {
                   Text(
                     library.displayName,
                     style: const TextStyle(
-                      fontSize: 13.5,
+                      fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -148,7 +148,7 @@ class _LibraryRow extends StatelessWidget {
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: const Text('移除媒体库', style: TextStyle(fontSize: 16)),
+        title: const Text('移除媒体库', style: TextStyle(fontSize: 17)),
         content: Text(
           '将「${library.displayName}」从媒体库列表移除？\n'
           '磁盘上的文件不会被删除，只影响本程序的索引。',
