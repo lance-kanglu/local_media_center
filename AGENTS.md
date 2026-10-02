@@ -131,6 +131,6 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 
 ## 文档维护约定
 
-- 每个功能 / 修复批次：更新 `pubspec.yaml` 版本号 → README「更新说明」加条目 (写清 root cause 与实测数据，能复现的给数字) → `chore: 更新项目版本号` + `docs: 更新项目文档` 两条提交，tag 打在 docs 上；
+- 每个功能 / 修复批次：更新 `pubspec.yaml` 版本号 → `CHANGELOG.md` 加完整条目 (写清 root cause 与实测数据，能复现的给数字)，README「更新说明」加一行结论 → `chore: 更新项目版本号` + `docs: 更新项目文档` 两条提交，tag 打在 docs 上；
 - commit message 遵循个人 Angular 规范变体：type 中文动词开头、无 scope、半角括号外侧空格；
-- 用户可见的功能、FAQ 写进 README；工程约束、脚本、性能背景、踩坑记录写进本文件。README 面向「用它的人」，本文件面向「改它的人」。
+- 用户可见的功能、FAQ 写进 README；更新说明的完整记录写进 `CHANGELOG.md`；工程约束、脚本、性能背景、踩坑记录写进本文件。README 面向「用它的人」，本文件面向「改它的人」。
