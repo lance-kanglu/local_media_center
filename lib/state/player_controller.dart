@@ -34,7 +34,7 @@ class PlayerController extends ChangeNotifier {
   /// mpv 探测动作，测试里替换成替身以免执行 where.exe。
   final MpvDetectHandler _detectHandler;
 
-  /// 控制台子系统检查，测试里替换成同步替身（见 [MpvConsoleCheckHandler]）。
+  /// 控制台子系统检查，测试里替换成同步替身 (见 [MpvConsoleCheckHandler])。
   final MpvConsoleCheckHandler _consoleCheckHandler;
 
   /// mpv 的续播记录，用来回答「上次看到第几集」。

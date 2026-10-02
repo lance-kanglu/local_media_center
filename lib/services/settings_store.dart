@@ -251,7 +251,7 @@ class AppSettings {
   ///
   /// 版本 4 起不再内置任何标签名单：旧配置里那份名单 (内置默认，或用户在内置默认
   /// 上改过的结果) 整份丢掉，改由用户在设置页里现归；留着它等于这次改动没落地。
-  /// 版本 5 起多记一个「上次选中的媒体库」([activeLibraryPath])，旧配置读到空串。
+  /// 版本 5 起多记一个「上次选中的媒体库」 ([activeLibraryPath])，旧配置读到空串。
   static int _configVersion(Map<String, dynamic> json) =>
       (json['version'] as num?)?.toInt() ?? 1;
 

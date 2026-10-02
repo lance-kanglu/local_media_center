@@ -55,7 +55,7 @@ typedef MpvDetectHandler = Future<String?> Function(String preferredPath);
 
 /// 控制台子系统检查的函数签名。真实实现读 PE 头且运行在 isolate 里，
 /// widget 测试必须注入同步替身——FakeAsync 区里 isolate 的回复永远不会
-/// 到达，await 它会让测试无限等待（见 test/test_helpers.dart 顶部说明）。
+/// 到达，await 它会让测试无限等待 (见 test/test_helpers.dart 顶部说明)。
 typedef MpvConsoleCheckHandler = Future<bool> Function(String executablePath);
 
 /// 启动 mpv 的结果。
@@ -197,7 +197,7 @@ class MpvLauncher {
       '--save-position-on-quit=yes',
       '--keep-open=no',
       // 续播记录写进应用自己的目录，并带上文件名注释 —— 前者让记录不混进用户的
-      // mpv 配置目录，后者让应用读得出「上次看的是哪一集」(见 WatchLaterStore)。
+      // mpv 配置目录，后者让应用读得出「上次看的是哪一集」 (见 WatchLaterStore)。
       if (request.watchLaterDir != null &&
           request.watchLaterDir!.trim().isNotEmpty) ...<String>[
         '--watch-later-directory=${request.watchLaterDir!.trim()}',
