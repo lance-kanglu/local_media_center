@@ -528,7 +528,10 @@ class AppState extends ChangeNotifier {
         ),
       ),
     );
-    if (result.ok && episodes.length == 1) {
+    // 播放记录写连播的起点 (第一集)：海报上的悬停播放据此把第一集交给 mpv，
+    // 具体跳到哪一集的哪个进度由 mpv 的 --save-position-on-quit 自己续，
+    // 应用层不追踪连播在 mpv 里实际停在哪。
+    if (result.ok) {
       _settings = _settings.withRecent(
         RecentPlay(
           episodePath: episodes.first.path,

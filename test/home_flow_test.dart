@@ -397,6 +397,9 @@ void main() {
       playLog.single.episodes.map((dynamic e) => e.fileName).toList(),
       <String>['SSSS.古立特 [01].mp4', 'SSSS.古立特 [02].mp4'],
     );
+    // 连播也写播放记录，记的是起点那一集 —— 否则「继续观看」里永远不出现连播过的作品。
+    expect(state.recentPlays.single.title, contains('SSSS.古立特'));
+    expect(state.recentPlays.single.episodeLabel, contains('01'));
   });
 
   testWidgets('切换版本后选集列表与播放请求都改用该版本，并带上外挂字幕目录', (WidgetTester tester) async {
