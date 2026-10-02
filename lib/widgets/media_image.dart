@@ -2,16 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../services/image_decode_switch.dart';
 import '../theme/app_theme.dart';
 
-/// 测试开关：置为 true 时 [MediaImage] 直接渲染占位图，不做任何真实图片解码。
-///
-/// 原因：`Image.file` 会发起真实异步文件读取。在 `testWidgets` 的 FakeAsync 区里
-/// 这类 Future 永远不会完成，遗留的悬挂 I/O 会让测试 isolate 静默退出 ——
-/// 现象是同套件后续用例全部报 `did not complete`，且日志里没有任何报错。
-/// 应用运行时此开关恒为 false，封面走正常解码路径。
-@visibleForTesting
-bool debugSkipMediaImageLoading = false;
+// 测试开关过去声明在本文件里；现在两条解码路径 (本文件与 CoverBackdropLoader)
+// 都要读它，声明搬到了 services，这里原样转出去，别处的 import 不用改。
+export '../services/image_decode_switch.dart' show debugSkipMediaImageLoading;
 
 /// 从本地文件加载图片，失败或缺失时退回由标题生成的占位图。
 ///

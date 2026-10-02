@@ -56,12 +56,7 @@ class _DetailScreenState extends State<DetailScreen> {
       backgroundColor: AppTheme.background,
       body: Stack(
         children: <Widget>[
-          Positioned.fill(
-            child: DetailBackdrop(
-              coverPath: series.coverPath,
-              title: series.title,
-            ),
-          ),
+          Positioned.fill(child: DetailBackdrop(coverPath: series.coverPath)),
           Positioned.fill(
             child: CustomScrollView(
               slivers: <Widget>[

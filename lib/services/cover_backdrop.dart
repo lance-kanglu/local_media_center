@@ -1,0 +1,181 @@
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+
+import 'cover_palette.dart';
+import 'image_decode_switch.dart';
+
+/// 详情页背景所需的一件产物：已经处理好的小图 + 这张封面的主色调。
+@immutable
+class CoverBackdrop {
+  const CoverBackdrop({required this.image, required this.dominantColor});
+
+  /// 做过对比度 / 遮罩 / 染色与模糊的小图 (宽高是解码尺寸的 2 倍)。
+  ///
+  /// 它由 [CoverBackdropLoader] 一次性烘焙出来，绘制时只是把它 `BoxFit.cover` 铺满，
+  /// 所以每帧的代价就是一次纹理绘制 —— widget 树里没有 `ImageFiltered`，也没有
+  /// `Opacity` (压暗与遮罩都算进像素里了)。
+  final ui.Image image;
+
+  /// 这张封面的主色调 (已按暗色 UI 微调)，也一并染色进了 [image]。
+  final Color dominantColor;
+}
+
+/// 生成详情页的 Mica 背景：解码封面小图 → 主色调 → Mica 处理 → 离屏模糊。
+///
+/// 对应参考实现的 `ApplyMicaEffect`，只是把「放大 2× 再高斯模糊」这一步换成 Flutter
+/// 的等价做法：在一张 2 倍尺寸的小图上用一次性的 `ImageFilter` 画进 `PictureRecorder`，
+/// 出来的图直接给 `RawImage` 用。这样模糊只在开详情页时算一次 (192 × 288 像素级别，
+/// 可忽略)，而不是每帧在整屏上重新算 —— 项目里「详情页不许出现整屏 ImageFiltered」
+/// 那条成本约定因此仍然成立。
+class CoverBackdropLoader {
+  const CoverBackdropLoader._();
+
+  /// 解码宽度 (逻辑像素)：够算主色调 (参考最多采样 100 × 100)，也够当背景底图。
+  static const int decodedWidth = 96;
+
+  /// 模糊半径，作用在 2 倍尺寸的画布上。
+  ///
+  /// 参考用 80 (作用在 2 倍后的约 1000 像素宽图上，约 8% 宽)；这里按同一比例取
+  /// 0.16 × (96 × 2) ≈ 30 —— 背景要的是「只剩大块颜色」，比值取大一点更稳。
+  static const double blurSigma = 30;
+
+  /// 缓存上限。一张背景图约 220 KB，8 张不到 2 MB。
+  static const int maxCacheEntries = 8;
+
+  static final Map<String, CoverBackdrop> _cache = <String, CoverBackdrop>{};
+
+  /// 取这张封面的背景；解码失败、文件不在、或测试里关掉了图片解码时返回 null
+  /// (调用方就只画页面底色)。
+  static Future<CoverBackdrop?> load(String? path) async {
+    if (path == null || path.isEmpty || debugSkipMediaImageLoading) {
+      return null;
+    }
+    final CoverBackdrop? cached = _cache[path];
+    if (cached != null) {
+      return cached;
+    }
+    try {
+      final CoverBackdrop backdrop = await _build(path);
+      _remember(path, backdrop);
+      return backdrop;
+    } on Object {
+      // 封面读不动不是什么大事：没有背景图，页面底色照样能看。
+      return null;
+    }
+  }
+
+  /// 提前把背景烤好 (例如点开海报的瞬间)，免得详情页先空一下再出现背景。
+  static void prefetch(String? path) {
+    unawaited(load(path));
+  }
+
+  @visibleForTesting
+  static void clearCache() => _cache.clear();
+
+  static void _remember(String path, CoverBackdrop backdrop) {
+    _cache[path] = backdrop;
+    while (_cache.length > maxCacheEntries) {
+      final String oldest = _cache.keys.first;
+      _cache.remove(oldest)?.image.dispose();
+    }
+  }
+
+  static Future<CoverBackdrop> _build(String path) async {
+    final Uint8List bytes = await File(path).readAsBytes();
+    final ui.Codec codec = await ui.instantiateImageCodec(
+      bytes,
+      targetWidth: decodedWidth,
+    );
+    final ui.FrameInfo frame = await codec.getNextFrame();
+    final ui.Image source = frame.image;
+    try {
+      final int width = source.width;
+      final int height = source.height;
+      final ByteData? raw = await source.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      );
+      if (raw == null || width <= 0 || height <= 0) {
+        throw StateError('封面解码不出像素');
+      }
+      final Uint8List rgba = raw.buffer.asUint8List(
+        raw.offsetInBytes,
+        raw.lengthInBytes,
+      );
+
+      // 1. 主色调：先按参考的加权规则取色，再按参考的 HSL 规则微调成适合暗色 UI 的值。
+      final Color dominant = adjustForUi(
+        dominantColorOf(rgba, width, height),
+        darkMode: true,
+      );
+
+      // 2. Mica 的数值部分：调对比度 + 加黑遮罩 + 往主色调上染一点。
+      final Uint8List wash = micaWashPixels(
+        rgba,
+        width,
+        height,
+        darkMode: true,
+        tint: dominant,
+      );
+
+      // 3. 放大 2× 再模糊 (参考的 ScaleImage(2) + GaussianBlur)。
+      final ui.Image baked = await _decode(wash, width, height);
+      try {
+        final ui.Image blurred = await _blur(baked);
+        return CoverBackdrop(image: blurred, dominantColor: dominant);
+      } finally {
+        baked.dispose();
+      }
+    } finally {
+      source.dispose();
+    }
+  }
+
+  static Future<ui.Image> _decode(Uint8List rgba, int width, int height) {
+    final Completer<ui.Image> completer = Completer<ui.Image>();
+    ui.decodeImageFromPixels(
+      rgba,
+      width,
+      height,
+      ui.PixelFormat.rgba8888,
+      completer.complete,
+    );
+    return completer.future;
+  }
+
+  /// 把图放大 2 倍并模糊。
+  ///
+  /// `TileMode.clamp` 是为了别让边缘在模糊里被透明黑拉暗 (GDI+ 那边 `ExpandEdges`
+  /// 传的是 false，边缘会轻微发暗；背景贴在屏幕最上沿，这里选更干净的做法)。
+  static Future<ui.Image> _blur(ui.Image source) async {
+    final int width = math.max(1, source.width * 2);
+    final int height = math.max(1, source.height * 2);
+    final ui.PictureRecorder recorder = ui.PictureRecorder();
+    final Canvas canvas = Canvas(
+      recorder,
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+    );
+    canvas.drawImageRect(
+      source,
+      Rect.fromLTWH(0, 0, source.width.toDouble(), source.height.toDouble()),
+      Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble()),
+      Paint()
+        ..filterQuality = FilterQuality.medium
+        ..imageFilter = ui.ImageFilter.blur(
+          sigmaX: blurSigma,
+          sigmaY: blurSigma,
+          tileMode: TileMode.clamp,
+        ),
+    );
+    final ui.Picture picture = recorder.endRecording();
+    try {
+      return await picture.toImage(width, height);
+    } finally {
+      picture.dispose();
+    }
+  }
+}

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/screens/detail/detail_backdrop.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home/poster_wall.dart';
 import 'package:local_media_center/screens/home_screen.dart';
@@ -147,38 +148,52 @@ void main() {
     expect(find.byType(SnapshotWidget), findsNothing);
   });
 
-  testWidgets('详情页背景用降采样的封面顶替整屏模糊，不再有离屏图层', (WidgetTester tester) async {
+  testWidgets('详情页背景的模糊在 widget 树外烘焙，页面里不留离屏图层', (WidgetTester tester) async {
     final AppState state = await bootState();
     await pumpApp(tester, state);
     await openDetail(tester);
 
     // 整屏高斯模糊在详情页首帧光栅与淡入期间都要付全价 (165 Hz 每帧预算 6.1 ms)。
+    // 背景现在走 Mica 管线 (对比度 / 遮罩 / 染色 + 大半径模糊)，但那一步是在
+    // CoverBackdropLoader 里对一张 192 × 288 的小图烘焙一次，与 widget 树无关 ——
+    // 树上只该留下一次纹理绘制，所以这里一条 ImageFiltered 都不许有。
     expect(
       find.byType(ImageFiltered),
       findsNothing,
-      reason: '详情页背景不许再用整屏 ImageFiltered 模糊',
+      reason: '背景的模糊要在树外烘焙，不许在页面上挂 ImageFiltered',
     );
 
-    // `Opacity` widget 会给整棵子树开一个全屏离屏图层；压暗画进图片自己的
-    // alpha 里则完全不走图层。
+    // `Opacity` widget 会给整棵子树开一个全屏离屏图层；遮罩与压暗都算进背景图的
+    // 像素里了，页面上不需要它。
     expect(
       find.descendant(
         of: find.byType(DetailScreen),
         matching: find.byType(Opacity),
       ),
       findsNothing,
-      reason: '压暗要用 MediaImage.opacity，不要在外面套 Opacity',
+      reason: '遮罩 / 压暗要算进像素，不要在外面套 Opacity',
+    );
+    expect(
+      find.descendant(
+        of: find.byType(DetailScreen),
+        matching: find.byType(BackdropFilter),
+      ),
+      findsNothing,
     );
 
-    final MediaImage backdrop = tester
-        .widgetList<MediaImage>(
-          find.descendant(
-            of: find.byType(DetailScreen),
-            matching: find.byType(MediaImage),
-          ),
-        )
-        .firstWhere((MediaImage image) => (image.cacheWidth ?? 0) <= 64);
-    expect(backdrop.opacity, 0.5, reason: '背景仍然是半透明的，否则比修之前亮一档');
+    // 背景层仍然是详情页的固定组件 (它自己负责把烘焙好的图铺满)。
+    expect(find.byType(DetailBackdrop), findsOneWidget);
+
+    // 测试里图片解码是关掉的，所以此时只画页面底色：这条同时说明背景缺失时页面
+    // 不会报错。真正烘焙出来的背景图 (尺寸、不透明、遮罩方向、染色) 由
+    // test/cover_backdrop_test.dart 断言。
+    expect(
+      find.descendant(
+        of: find.byType(DetailBackdrop),
+        matching: find.byType(RawImage),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('海报墙与详情页共用同一个封面解码宽度', (WidgetTester tester) async {
