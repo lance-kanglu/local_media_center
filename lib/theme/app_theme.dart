@@ -120,13 +120,21 @@ class AppTheme {
 
   static const Color switchTrackOffHighlight = surfaceHover;
 
-  /// 选中且悬停 / 按下时的轨道 —— 比常态的琥珀金亮一档，与排序按钮的悬停同思路。
-  static Color get switchTrackOnHighlight =>
-      Color.lerp(accent, Colors.white, 0.16)!;
+  /// 悬停时往底色上叠 `onPrimary` 的比例 —— 与 Material 3 填充按钮的悬停态同值。
+  static const double hoverOverlay = 0.08;
 
-  /// 选中且聚焦时的轨道，再亮一档 (与悬停区分开)。
+  /// 选中且悬停 / 按下时的轨道 —— 比常态的琥珀金**深**一档。
+  ///
+  /// 深度取的是 Material 给填充按钮的悬停叠加强度 (底色上叠 8% 的 `onPrimary`)：
+  /// 本主题里 `onPrimary` 就是 [switchThumbOn] 那个深色，所以这一档与「黄色按钮
+  /// 悬停变深」是同一个颜色变化。同一种强调色在两处必须用同一个反馈方向，否则
+  /// 一个变深、一个变浅，看着像两套语言。
+  static Color get switchTrackOnHighlight =>
+      Color.lerp(accent, switchThumbOn, hoverOverlay)!;
+
+  /// 选中且聚焦时的轨道，再深一档 (与悬停区分开)。
   static Color get switchTrackOnFocus =>
-      Color.lerp(accent, Colors.white, 0.26)!;
+      Color.lerp(accent, switchThumbOn, hoverOverlay * 2)!;
 
   /// 海报投影。
   static List<BoxShadow> posterShadow({
@@ -279,7 +287,7 @@ class AppTheme {
         color: accent,
         linearTrackColor: surfaceHigh,
       ),
-      // 开关：滑块颜色固定，悬停 / 聚焦 / 按下改由轨道提亮与描边表达
+      // 开关：滑块颜色固定，悬停 / 聚焦 / 按下的反馈改由轨道压深与描边表达
       // (M3 默认会在这些状态下把选中滑块换成与轨道同色的 primaryContainer)。
       switchTheme: SwitchThemeData(
         thumbColor: WidgetStateProperty.resolveWith<Color?>((

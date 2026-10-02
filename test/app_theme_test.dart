@@ -41,6 +41,12 @@ int colorDistance(int a, int b) =>
 /// 轨道 (~390)；坏掉时滑块与轨道同为琥珀金 (距离 ~0)，或只是亮一档的近似色 (~46)。
 const int kMinSwitchThumbContrast = 150;
 
+/// 三通道之和，用来判断一个颜色比另一个更深还是更浅。
+int channelSum(Color color) {
+  final int argb = color.toARGB32();
+  return (argb >> 16 & 0xff) + (argb >> 8 & 0xff) + (argb & 0xff);
+}
+
 void main() {
   test('汉字回退链按「简体 → 繁体 → 日文 → 韩文」排列', () {
     const List<String> chain = AppTheme.fontFamilyFallback;
@@ -182,7 +188,7 @@ void main() {
       );
     }
 
-    // 状态反馈改在轨道上：悬停亮一档、聚焦再亮一档，两者都能与常态区分。
+    // 状态反馈改在轨道上：悬停压深一档、聚焦再压深一档，两者都能与常态区分。
     const Set<WidgetState> on = <WidgetState>{WidgetState.selected};
     final Color idle = track.resolve(on)!;
     final Color hovered = track.resolve(<WidgetState>{
@@ -197,6 +203,25 @@ void main() {
     expect(hovered, isNot(idle));
     expect(focused, isNot(idle));
     expect(focused, isNot(hovered), reason: '聚焦要比悬停更明显一点');
+
+    // 反馈方向是「变深」而不是「变浅」，而且深度就是 Material 给填充按钮的悬停
+    // 叠加强度 —— 同一个应用里黄色按钮与黄色轨道必须往同一个方向变。
+    expect(
+      channelSum(hovered),
+      lessThan(channelSum(idle)),
+      reason: '选中态悬停要压深，不能像以前那样提亮',
+    );
+    expect(
+      channelSum(focused),
+      lessThan(channelSum(hovered)),
+      reason: '聚焦比悬停再深一点',
+    );
+    expect(hovered, AppTheme.switchTrackOnHighlight);
+    expect(
+      hovered,
+      Color.lerp(AppTheme.accent, AppTheme.switchThumbOn, 0.08),
+      reason: '深度取 M3 填充按钮悬停的 8% onPrimary，与 _FilledButtonDefaultsM3 一致',
+    );
 
     // 焦点一律用一圈描边标出：未选中时是琥珀金环，选中时轨道本身就是琥珀金、
     // 琥珀金环看不出来，改用与滑块同色的深色环。
@@ -307,5 +332,79 @@ void main() {
       greaterThan(kMinSwitchThumbContrast),
     );
     expect(focusedTrack, isNot(idleTrack));
+  });
+
+  testWidgets('填充按钮悬停时的底色就是开关打开时悬停的轨道色', (WidgetTester tester) async {
+    // 这条用例把「两处变深同一深度」钉在**真实绘制**上：开关那边的取值写死在主题里
+    // (AppTheme.switchTrackOnHighlight)，这里让一个真的 FilledButton 悬停一次，把
+    // Material 自己算出来的悬停底色读出来比对 —— Flutter 哪天改了叠加强度，这里会红，
+    // 而不是两边一起悄悄漂走。
+    final GlobalKey key = GlobalKey();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          backgroundColor: AppTheme.background,
+          body: RepaintBoundary(
+            key: key,
+            child: SizedBox(
+              width: 200,
+              height: 120,
+              child: Center(
+                child: FilledButton(onPressed: () {}, child: const Text('按钮')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    /// 取按钮内部 (避开文字) 那一点画出来的底色。
+    Future<int> buttonPixel() async {
+      final Finder material = find.descendant(
+        of: find.byType(FilledButton),
+        matching: find.byType(Material),
+      );
+      final Rect body = tester.getRect(material);
+      final Offset origin = tester.getTopLeft(find.byKey(key));
+      final Offset target = Offset(body.left + 8, body.center.dy) - origin;
+
+      final RenderRepaintBoundary boundary =
+          key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+      late ByteData data;
+      await tester.runAsync(() async {
+        final ui.Image image = await boundary.toImage();
+        data = (await image.toByteData(format: ui.ImageByteFormat.rawRgba))!;
+        image.dispose();
+      });
+      const int width = 200;
+      final int offset = (target.dy.round() * width + target.dx.round()) * 4;
+      return (data.getUint8(offset) << 16) |
+          (data.getUint8(offset + 1) << 8) |
+          data.getUint8(offset + 2);
+    }
+
+    final int idle = await buttonPixel();
+    expect(idle, AppTheme.accent.toARGB32() & 0xFFFFFF, reason: '常态就是琥珀金底色');
+
+    // 悬停要真鼠标指针停上去；测试环境默认是 touch 模式，先发一个按键切到 traditional。
+    await tester.sendKeyEvent(LogicalKeyboardKey.controlLeft);
+    final TestGesture mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(tester.getCenter(find.byType(FilledButton)));
+    await tester.pumpAndSettle();
+
+    final int hovered = await buttonPixel();
+    expect(hovered, isNot(idle), reason: '悬停要看得见反馈');
+    expect(
+      hovered,
+      AppTheme.switchTrackOnHighlight.toARGB32() & 0xFFFFFF,
+      reason: '开关打开时悬停的轨道必须与黄色按钮悬停同一个颜色',
+    );
   });
 }
