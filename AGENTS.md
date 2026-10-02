@@ -29,7 +29,7 @@ flutter run -d windows                   # 开发调试
 lib/
   main.dart                  # 入口：主题、AppScope、启动参数解析交给 --windowed 壳
   models/                    # 纯数据：MediaEntry / MediaEpisode / MediaSeries /
-                             #   MediaMeta / TagKnowledge / LibraryConfig
+                             #   MediaMeta / TagKnowledge / LibraryConfig / ResumePoint
   services/
     library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)
     folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析
@@ -37,6 +37,7 @@ lib/
     mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
     settings_store.dart      # config.json 原子写入 + 备份恢复
+    watch_later_store.dart   # 读 mpv 的续播记录 (同步 API)，定「续播点」
   state/app_state.dart       # 组合根：启动编排 + 统一门面，四个领域控制器在
                              #   同级文件 (settings / library / catalog / player)
   theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
@@ -44,7 +45,8 @@ lib/
     home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页
     detail_screen.dart + detail/    # 详情页：背景 / 主视觉 / 版本 / 选集
     settings_screen.dart + settings/  # 设置页：媒体库 / 播放器 / 标签知识 / 扫描规则
-  widgets/                   # 跨屏复用组件 (PosterCard、FocusableCard、MediaImage...)
+  widgets/                   # 跨屏复用组件 (PosterCard、FocusableCard、FocusRing、
+                             #   MediaImage...)
 test/                        # 单元 + widget 测试；test_helpers.dart 顶部有硬约束
 test_integration/            # 真实拉起 mpv 的端到端用例，不进 flutter test
 tool/
@@ -127,6 +129,14 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 
 - **根因**：页面转场不许再出现整条路由的快照 (用例直接断言 `SnapshotWidget` 不上树)；也别换回「每帧改几何」的转场 (缩放 / 平移都算) —— 实测 zoom 不快照 84.1 ms、纯平移 63.9 ms，都比带快照更糟；
 - **成本卫生** (与转场机制无关，任何设计下都是每帧 / 首帧的真金白银)：详情页背景不许出现 `ImageFiltered` 与 `Opacity` (压暗画进 `MediaImage.opacity`)；`Hero` 穿梭 widget 只画封面与圆角；选集卡片不许用 `AnimatedOpacity` (透明度画进颜色里)；海报墙与详情页共用同一个封面解码宽度 (`AppTheme.coverCacheWidth`)。
+
+## 界面约定 (有测试守着)
+
+- **字号只有五档**：30 作品标题 / 17 页面与应用标题 / 15 区块标题 / 13 正文与控件标签 / 11.5 说明与角标，档位表在各档用途写在 `AppTheme` 里。新增界面照表取档，别再引入 12 / 12.5 这类中间档 —— `test/app_theme_test.dart` 会扫 `lib/` 下每一处字号声明，出现表外的值就红；
+- **焦点只有一种表达**：谁拿到键盘焦点，谁就被一圈 2 像素琥珀金 `FocusRing` 圈住。它**只在键盘操作之后出现** (`FocusableCard` 判断 `FocusManager.highlightMode`，鼠标一按下就收走)，卡片自己的底色 / 描边 / 字重只跟着悬停走；「标签知识」的标签胶囊刻意不进焦点系统 (只能用鼠标拖拽归类)，同一栏的输入框与按钮照常可聚焦；
+- **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据；
+- **会换行或被收窄的按钮组用 `Wrap`，不要用 `Row`**：详情页四个操作按钮 (续播 / 从头播放 / 打开目录 / 复制路径) 在 760 逻辑像素宽的窗口下用 `Row` 溢出过 123 像素；
+- 贴边绘制的东西先确认它画在子节点之上：`DecoratedBox` 的 `border` 画在子节点**之下**，封面那层 `ClipRRect` 的圆角小 1 像素时，描边就会从那条缝里透出来 (海报卡片与详情页海报各踩过一次)。
 
 ## 文档维护约定
 
