@@ -2,7 +2,7 @@ name: local_media_center
 description: "本地媒体中心：以海报墙浏览本地媒体库，播放交给 mpv，元数据由目录名推断。"
 publish_to: 'none'
 
-version: 1.12.0+13
+version: 1.13.0+14
 
 environment:
   sdk: ^3.13.4
