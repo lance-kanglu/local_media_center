@@ -104,6 +104,16 @@ class AppTheme {
   static const double posterWidth = 232;
   static const double posterHeight = 348;
 
+  /// 海报四边各切掉多少逻辑像素，用来干掉封面源图自带的那圈细亮边。
+  ///
+  /// 扫描 / 抓来的封面常在最外一行压着一条比邻近像素亮两三倍的线 (本机实测
+  /// 「全修。」那张 1080 × 1527 的封面，第 0 行均值 (93, 63, 66)、第 1 行
+  /// (41, 10, 14))；而 `BoxFit.cover` 只在源图比 2:3 更「窄高」时才裁上下，
+  /// 这张更宽，那两行就被原样画在海报的上下边缘，看着像镶了一圈描边。
+  /// 裁 1 个逻辑像素 ≈ 源图 2 ~ 5 行，足够切掉它，而整张图只放大千分之几。
+  /// 实现见 `EdgeCrop`。
+  static const double posterEdgeCrop = 1;
+
   /// 封面解码宽度 (物理像素)。
   ///
   /// **海报墙与详情页必须用同一个值**：两处画出来的海报几乎一样大，如果各按各的
@@ -111,8 +121,13 @@ class AppTheme {
   /// 重新读盘 + 解码 —— 起飞那一刻海报还是空的，等解码完才补上 (看起来就是「顿一下」)。
   /// 统一成 [posterWidth] × DPR 之后，墙上那张已经解码好的图，进详情页与飞行途中
   /// 都能直接命中。
+  ///
+  /// 宽度里算上了 [posterEdgeCrop]：`EdgeCrop` 会把封面放大这么多再裁，解码宽度
+  /// 不带上的话，放大的那部分就是拉伸出来的 (虽然只有千分之几)。
   static int coverCacheWidth(BuildContext context) =>
-      (posterWidth * MediaQuery.devicePixelRatioOf(context)).round();
+      ((posterWidth + posterEdgeCrop * 2) *
+              MediaQuery.devicePixelRatioOf(context))
+          .round();
 
   /// 开关 (Switch) 滑块的颜色 —— 只跟着开关状态走，不跟着悬停 / 聚焦 / 按下变。
   ///

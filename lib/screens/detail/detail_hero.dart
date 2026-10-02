@@ -8,6 +8,7 @@ import '../../models/media_meta.dart';
 import '../../models/resume_point.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/tag_search.dart';
+import '../../widgets/edge_crop.dart';
 import '../../widgets/media_image.dart';
 import '../../widgets/tag_chip.dart';
 
@@ -209,6 +210,10 @@ class _Poster extends StatelessWidget {
     // 那层 `ClipRRect` 的圆角比外框小 1 像素，外框与封面之间正好留出 1 像素的缝 ——
     // 描边就从这条缝里透出来，整张海报看上去镶了一圈细线 (与海报卡片那条「悬停渗出
     // 描边」同一个来路)。要与深色背景分开，靠投影就够了。
+    //
+    // 光去掉描边还不够：封面源图自己最外一行常常就是亮的 (`BoxFit.cover` 在源图比
+    // 2:3 更宽时不会裁上下)，那两行会被原样画在海报边缘，看着还是像一圈描边 ——
+    // 交给 `EdgeCrop` 切掉最外 1 个逻辑像素，见它的文档注释。
     return Container(
       width: AppTheme.posterWidth,
       height: AppTheme.posterHeight,
@@ -218,7 +223,7 @@ class _Poster extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppTheme.posterRadius - 1),
-        child: image,
+        child: EdgeCrop(inset: AppTheme.posterEdgeCrop, child: image),
       ),
     );
   }

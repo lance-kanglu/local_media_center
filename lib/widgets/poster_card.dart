@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/media_entry.dart';
 import '../theme/app_theme.dart';
 import 'device_pixel_snap.dart';
+import 'edge_crop.dart';
 import 'focus_ring.dart';
 import 'focusable_card.dart';
 import 'media_image.dart';
@@ -184,11 +185,16 @@ class _PosterFrame extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: <Widget>[
-              MediaImage(
-                path: series.coverPath,
-                label: series.title,
-                subtitle: series.meta.premiereText,
-                cacheWidth: cacheWidth,
+              // 封面源图最外一行常常自带一条亮边，`BoxFit.cover` 不一定裁掉它，
+              // 这套 `EdgeCrop` 与详情页主视觉用的是同一份处理，见它的文档注释。
+              EdgeCrop(
+                inset: AppTheme.posterEdgeCrop,
+                child: MediaImage(
+                  path: series.coverPath,
+                  label: series.title,
+                  subtitle: series.meta.premiereText,
+                  cacheWidth: cacheWidth,
+                ),
               ),
               // 底部渐隐，保证角标在浅色海报上也清晰。
               const DecoratedBox(
