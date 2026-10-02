@@ -1,6 +1,5 @@
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -25,7 +24,7 @@ import '../widgets/tag_chip.dart';
 /// 高度只由同一份内边距与行高决定，永远相等。
 const double _kHeroActionIconSize = 18;
 
-/// 作品详情页：背景用海报铺满并模糊，前景是海报 + 元信息 + 选集列表。
+/// 作品详情页：背景用海报 (降采样放大后压暗) 铺满，前景是海报 + 元信息 + 选集列表。
 class DetailScreen extends StatefulWidget {
   const DetailScreen({super.key, required this.seriesId});
 
@@ -165,7 +164,23 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 }
 
-/// 背景：海报放大模糊后压暗，底部渐变回页面底色。
+/// 背景：海报降采样放大后压暗，底部渐变回页面底色。
+///
+/// 这里刻意**不做高斯模糊**。原先的写法是 `ImageFiltered` + sigma 46 的整屏模糊，
+/// 再套一层 `Opacity(0.5)`：一次转场里 Flutter 会把整条路由同步光栅化成一张快照
+/// (Material 的 zoom 转场用 `SnapshotWidget`，内部是 `Layer.toImageSync`)，于是那次
+/// 整屏模糊会以**一次性几十毫秒**的形式整块砸在光栅线程上 —— 本机 2560 × 1600 @
+/// 165 Hz 实测，一次转场里最差的一帧光栅耗时 67 ~ 100 ms (平滑帧只有 1 ~ 2 ms)，
+/// 人眼看到的就是「进详情页时顿一下」。
+///
+/// 把封面按 64 像素宽解码、再交给 GPU 放大，得到的同样是「只剩大片色块」的图：
+/// 高斯模糊本来就是对邻域求平均，降采样再线性放大做的正是同一件事，观感几乎没差别，
+/// 而绘制成本只剩一次纹理采样。
+const int _kBackdropCacheWidth = 64;
+
+/// 背景压暗的强度，与底部渐变叠加后得到的亮度与旧版 (模糊图叠 50% 不透明度) 一致。
+const double _kBackdropOpacity = 0.5;
+
 class _Backdrop extends StatelessWidget {
   const _Backdrop({required this.coverPath, required this.title});
 
@@ -179,16 +194,13 @@ class _Backdrop extends StatelessWidget {
       children: <Widget>[
         const ColoredBox(color: AppTheme.background),
         if (coverPath != null)
-          ImageFiltered(
-            imageFilter: ui.ImageFilter.blur(
-              sigmaX: 46,
-              sigmaY: 46,
-              tileMode: TileMode.clamp,
-            ),
-            child: Opacity(
-              opacity: 0.5,
-              child: MediaImage(path: coverPath, label: title, cacheWidth: 220),
-            ),
+          // 压暗直接画进这张图里 ([MediaImage.opacity])，不要再套 `Opacity` widget：
+          // 后者会给整屏开一个离屏图层。
+          MediaImage(
+            path: coverPath,
+            label: title,
+            cacheWidth: _kBackdropCacheWidth,
+            opacity: _kBackdropOpacity,
           ),
         const DecoratedBox(
           decoration: BoxDecoration(
@@ -206,6 +218,39 @@ class _Backdrop extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 详情页那张大海报，也是 `Hero` 的子节点。
+class _Poster extends StatelessWidget {
+  const _Poster({required this.series, required this.meta});
+
+  final MediaSeries series;
+  final MediaMeta meta;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget image = MediaImage(
+      path: series.coverPath,
+      label: series.title,
+      subtitle: meta.premiereText,
+      // 与海报墙用同一个解码宽度：这张图在墙上就已经解好了，
+      // Hero 飞行时直接命中缓存，不会先空一下再补上。
+      cacheWidth: AppTheme.coverCacheWidth(context),
+    );
+    return Container(
+      width: AppTheme.posterWidth,
+      height: AppTheme.posterHeight,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppTheme.posterRadius),
+        boxShadow: AppTheme.posterShadow(opacity: 0.65, blur: 30),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppTheme.posterRadius - 1),
+        child: image,
+      ),
     );
   }
 }
@@ -240,24 +285,7 @@ class _Hero extends StatelessWidget {
       children: <Widget>[
         Hero(
           tag: 'poster-${series.id}',
-          child: Container(
-            width: 232,
-            height: 348,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppTheme.posterRadius),
-              boxShadow: AppTheme.posterShadow(opacity: 0.65, blur: 30),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(AppTheme.posterRadius - 1),
-              child: MediaImage(
-                path: series.coverPath,
-                label: series.title,
-                subtitle: meta.premiereText,
-                cacheWidth: 560,
-              ),
-            ),
-          ),
+          child: _Poster(series: series, meta: meta),
         ),
         const SizedBox(width: 34),
         Expanded(
@@ -692,14 +720,22 @@ class _EpisodeTileState extends State<_EpisodeTile> {
                   ],
                 ),
               ),
-              AnimatedOpacity(
+              // 半透明的播放图标直接把 alpha 画进颜色里，不要用 `AnimatedOpacity`：
+              // 0.25 的不透明度会给这一行开一个离屏图层 (saveLayer)，一屏十几张卡片
+              // 就是十几个 —— 转场开头那次整屏快照要逐个合成它们。
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: highlighted ? 1 : 0),
                 duration: const Duration(milliseconds: 120),
-                opacity: highlighted ? 1 : 0.25,
-                child: Icon(
-                  Icons.play_circle_fill_rounded,
-                  size: 19,
-                  color: highlighted ? AppTheme.accent : AppTheme.textSecondary,
-                ),
+                builder: (BuildContext context, double t, Widget? child) =>
+                    Icon(
+                      Icons.play_circle_fill_rounded,
+                      size: 19,
+                      color: Color.lerp(
+                        AppTheme.textSecondary.withValues(alpha: 0.25),
+                        AppTheme.accent,
+                        t,
+                      ),
+                    ),
               ),
             ],
           ),

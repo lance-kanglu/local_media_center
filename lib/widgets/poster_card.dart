@@ -20,7 +20,7 @@ class PosterCard extends StatefulWidget {
     required this.series,
     required this.onTap,
     this.onPlay,
-    this.cacheWidth = 420,
+    this.cacheWidth,
   });
 
   final MediaSeries series;
@@ -30,7 +30,9 @@ class PosterCard extends StatefulWidget {
   /// 悬停或聚焦时点击播放按钮的回调，为空时不显示播放按钮。
   final VoidCallback? onPlay;
 
-  final int cacheWidth;
+  /// 封面解码宽度，留空时取 [AppTheme.coverCacheWidth] —— 详情页主视觉用的是
+  /// 同一个值，同一张封面因此只解码一次 (见 [AppTheme.coverCacheWidth])。
+  final int? cacheWidth;
 
   @override
   State<PosterCard> createState() => _PosterCardState();
@@ -52,6 +54,33 @@ class _PosterCardState extends State<PosterCard> {
             Expanded(
               child: Hero(
                 tag: 'poster-${series.id}',
+                // 飞行途中只画「封面 + 圆角」这一件事。
+                //
+                // 飞行是个逐帧改尺寸的动画，若沿用海报卡本体当穿梭 widget，那层投影
+                // (MaskFilter 模糊 = 每帧一次离屏渲染)、角标与底部渐隐都要跟着逐帧
+                // 重新光栅化 —— 实测这一项占了「点海报进详情页」那次卡顿的三成左右。
+                // 换成一件只有封面与圆角的 widget 之后，飞行期间每帧只剩一次纹理采样。
+                // 代价是这 300 ms 里少了一层投影与角标 (落回墙上时原样恢复)。
+                flightShuttleBuilder:
+                    (
+                      BuildContext flightContext,
+                      Animation<double> animation,
+                      HeroFlightDirection direction,
+                      BuildContext fromHeroContext,
+                      BuildContext toHeroContext,
+                    ) => ClipRRect(
+                      borderRadius: BorderRadius.circular(
+                        AppTheme.posterRadius - 1,
+                      ),
+                      child: MediaImage(
+                        path: series.coverPath,
+                        label: series.title,
+                        // 与海报墙用同一个解码宽度：起飞那一刻图已经在缓存里。
+                        cacheWidth:
+                            widget.cacheWidth ??
+                            AppTheme.coverCacheWidth(flightContext),
+                      ),
+                    ),
                 // 放大交给 DevicePixelSnap 一起画，边缘才不会落到半个设备像素上；
                 // 用 TweenAnimationBuilder 是为了把动画中间值喂给它 (AnimatedScale 做不到)。
                 child: TweenAnimationBuilder<double>(
@@ -71,7 +100,8 @@ class _PosterCardState extends State<PosterCard> {
                     series: series,
                     hovered: hovered,
                     focused: focused,
-                    cacheWidth: widget.cacheWidth,
+                    cacheWidth:
+                        widget.cacheWidth ?? AppTheme.coverCacheWidth(context),
                     onPlay: widget.onPlay,
                   ),
                 ),

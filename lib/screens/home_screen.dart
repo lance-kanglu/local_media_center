@@ -23,6 +23,14 @@ const double kPagePadding = 24;
 /// 顶部工具条里输入框与按钮共用的高度，保证它们等高。
 const double _kTopBarControlHeight = 36;
 
+/// 海报墙上格子的宽度范围 (逻辑像素)，随窗口宽度自动增减列数时取这个区间。
+///
+/// [kPosterMaxTile] **不能超过** [AppTheme.posterWidth]：海报墙与详情页主视觉共用
+/// 同一个封面解码宽度 (见 [AppTheme.coverCacheWidth])，格子一旦比详情页那张还宽，
+/// 墙上的封面就会不够清晰。这条不变量由 test/transition_performance_test.dart 守着。
+const double kPosterMinTile = 168;
+const double kPosterMaxTile = 226;
+
 /// 顶部工具条里排序按钮的圆角。
 ///
 /// 按钮本体的圆角与它内部 InkWell 的圆角必须一致，见 [_SortButton]。
@@ -597,21 +605,20 @@ class _PosterWall extends StatelessWidget {
           120,
           constraints.maxWidth - kPagePadding * 2,
         );
-        // 目标海报宽度 168 ~ 226，随窗口宽度自动增减列数。
-        const double minTile = 168;
-        const double maxTile = 226;
+        // 目标海报宽度 [kPosterMinTile] ~ [kPosterMaxTile]，随窗口宽度自动增减列数。
         const double gap = 18;
-        int columns = ((available + gap) / (minTile + gap)).floor();
+        int columns = ((available + gap) / (kPosterMinTile + gap)).floor();
         columns = math.min(14, math.max(1, columns));
         double tile = (available - gap * (columns - 1)) / columns;
-        if (tile > maxTile) {
-          tile = maxTile;
+        if (tile > kPosterMaxTile) {
+          tile = kPosterMaxTile;
         }
 
         // 海报 2:3，下方预留固定高度的文字区，保证每张卡片高度完全一致。
         const double textBlock = 66;
         final double mainAxisExtent = tile * 1.5 + textBlock;
-        final int cacheWidth = math.min(620, math.max(240, (tile * 2).round()));
+        // 解码宽度由主题统一给出 (海报墙与详情页共用同一个值)，见 [AppTheme.coverCacheWidth]。
+        final int cacheWidth = AppTheme.coverCacheWidth(context);
 
         return CustomScrollView(
           slivers: <Widget>[

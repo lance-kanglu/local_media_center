@@ -81,6 +81,23 @@ class AppTheme {
   /// 海报圆角。
   static const double posterRadius = 10;
 
+  /// 海报在界面上的逻辑尺寸 (2:3)。
+  ///
+  /// 详情页主视觉就按这个尺寸画，海报墙的格子 (168 ~ 226 逻辑像素宽) 不会超过它，
+  /// 所以「一张封面按多少物理像素解码」可以由它一个人决定，见 [coverCacheWidth]。
+  static const double posterWidth = 232;
+  static const double posterHeight = 348;
+
+  /// 封面解码宽度 (物理像素)。
+  ///
+  /// **海报墙与详情页必须用同一个值**：两处画出来的海报几乎一样大，如果各按各的
+  /// 宽度去解码，同一张封面会在缓存里存成两份，`Hero` 飞行途中就得为另一个宽度
+  /// 重新读盘 + 解码 —— 起飞那一刻海报还是空的，等解码完才补上 (看起来就是「顿一下」)。
+  /// 统一成 [posterWidth] × DPR 之后，墙上那张已经解码好的图，进详情页与飞行途中
+  /// 都能直接命中。
+  static int coverCacheWidth(BuildContext context) =>
+      (posterWidth * MediaQuery.devicePixelRatioOf(context)).round();
+
   /// 开关 (Switch) 滑块的颜色 —— 只跟着开关状态走，不跟着悬停 / 聚焦 / 按下变。
   ///
   /// Material 3 的默认值在这套配色下有两处会把「圆」吃掉：
