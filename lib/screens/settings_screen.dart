@@ -9,7 +9,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/tag_search.dart';
 import '../widgets/picker_actions.dart';
-import 'home_screen.dart' show kPagePadding;
+import 'page_layout.dart';
 
 /// 「标签知识」三栏里标签区的固定高度。
 ///
