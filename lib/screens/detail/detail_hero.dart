@@ -170,13 +170,16 @@ class _Poster extends StatelessWidget {
       // Hero 飞行时直接命中缓存，不会先空一下再补上。
       cacheWidth: AppTheme.coverCacheWidth(context),
     );
+    // 这里只画投影，不画描边：`DecoratedBox` 的边框画在子节点 (封面图) 之下，而封面
+    // 那层 `ClipRRect` 的圆角比外框小 1 像素，外框与封面之间正好留出 1 像素的缝 ——
+    // 描边就从这条缝里透出来，整张海报看上去镶了一圈细线 (与海报卡片那条「悬停渗出
+    // 描边」同一个来路)。要与深色背景分开，靠投影就够了。
     return Container(
       width: AppTheme.posterWidth,
       height: AppTheme.posterHeight,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(AppTheme.posterRadius),
         boxShadow: AppTheme.posterShadow(opacity: 0.65, blur: 30),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(AppTheme.posterRadius - 1),

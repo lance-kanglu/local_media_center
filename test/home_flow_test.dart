@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart'
-    show explorerOpenArguments;
+    show DetailHero, explorerOpenArguments;
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
@@ -225,6 +225,32 @@ void main() {
               (box.decoration as BoxDecoration).boxShadow != null,
         );
     expect((frame.decoration as BoxDecoration).border, isNull);
+  });
+
+  testWidgets('详情页那张大海报不画描边，免得圆角缝里透出一圈细线', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+
+    // 详情页里唯一带投影的那层 DecoratedBox 就是海报外框。描边一旦加上，它画在封面
+    // 图**之下**，而封面那层 ClipRRect 的圆角比外框小 1 像素 —— 这 1 像素的缝正好把
+    // 描边色透出来，整张海报像镶了一圈细线。与背景分开靠投影就够了。
+    final DecoratedBox frame = tester
+        .widgetList<DecoratedBox>(
+          find.descendant(
+            of: find.byType(DetailHero),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .firstWhere(
+          (DecoratedBox box) =>
+              box.decoration is BoxDecoration &&
+              (box.decoration as BoxDecoration).boxShadow != null,
+        );
+    final BoxDecoration decoration = frame.decoration as BoxDecoration;
+    expect(decoration.border, isNull, reason: '详情页海报不该有描边');
+    expect(decoration.boxShadow, isNotEmpty, reason: '去掉描边后仍要留投影');
   });
 
   testWidgets('海报卡的缩放与对齐交给 DevicePixelSnap，边缘不会落在半个设备像素上', (
