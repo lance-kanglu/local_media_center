@@ -18,11 +18,18 @@ class _LibraryScanPayload {
     required this.entries,
     required this.scannedDirectories,
     this.error,
+    this.skippedVideoDirCount = 0,
+    this.skippedVideoDirs = const <String>[],
   });
 
   final List<MediaEntry> entries;
   final int scannedDirectories;
   final String? error;
+
+  /// 含视频但没有直接 Thumbs 的目录：总数与样本 (封顶
+  /// [LibraryScanner.maxSkippedVideoDirSamples] 个)，见 [LibraryScanResult]。
+  final int skippedVideoDirCount;
+  final List<String> skippedVideoDirs;
 }
 
 /// 扫描用户指定的媒体库文件夹，找出全部「海报入口」。
@@ -38,6 +45,12 @@ class LibraryScanner {
 
   /// 递归深度上限，避免软链接环或异常目录树把扫描拖死。
   static const int maxDepth = 8;
+
+  /// 「含视频但没有 Thumbs」的目录最多留几个样本路径。
+  ///
+  /// 数量本身永远给全；超过上限后不再记路径，界面只提示「其余 N 个未列出」，
+  /// 免得一个堆满散装视频的库把诊断信息撑成一份目录清单。
+  static const int maxSkippedVideoDirSamples = 200;
 
   /// 入口目录内部再下探的层数。
   static const int episodeSubLevels = 1;
@@ -171,6 +184,8 @@ class LibraryScanner {
       entries: List<MediaEntry>.unmodifiable(raw.entries),
       error: raw.error,
       scannedDirectories: raw.scannedDirectories,
+      skippedVideoDirCount: raw.skippedVideoDirCount,
+      skippedVideoDirs: List<String>.unmodifiable(raw.skippedVideoDirs),
     );
   }
 
@@ -216,6 +231,8 @@ class LibraryScanner {
     return _LibraryScanPayload(
       entries: entries,
       scannedDirectories: context.scannedDirectories,
+      skippedVideoDirCount: context.skippedVideoDirCount,
+      skippedVideoDirs: context.skippedVideoDirs,
     );
   }
 }
@@ -227,6 +244,11 @@ class _ScanContext {
   final FolderNameParser folderParser;
 
   int scannedDirectories = 0;
+
+  /// 含视频但没有直接 Thumbs 的目录：没被收录的原因要能说出口，见
+  /// [LibraryScanResult.skippedVideoDirs]。计数给全，路径只留样本。
+  int skippedVideoDirCount = 0;
+  final List<String> skippedVideoDirs = <String>[];
 
   final EpisodeNameParser _episodeParser = const EpisodeNameParser();
 
@@ -246,15 +268,19 @@ class _ScanContext {
 
     Directory? thumbsDir;
     final List<Directory> subDirectories = <Directory>[];
+    bool hasVideo = false;
     for (final FileSystemEntity child in children) {
-      if (child is! Directory) {
-        continue;
-      }
-      final String name = baseNameOf(child.path);
-      if (name.toLowerCase() == 'thumbs') {
-        thumbsDir = child;
-      } else if (!_shouldSkipDirectory(name)) {
-        subDirectories.add(child);
+      if (child is Directory) {
+        final String name = baseNameOf(child.path);
+        if (name.toLowerCase() == 'thumbs') {
+          thumbsDir = child;
+        } else if (!_shouldSkipDirectory(name)) {
+          subDirectories.add(child);
+        }
+      } else if (child is File &&
+          !hasVideo &&
+          EpisodeNameParser.isVideoFile(baseNameOf(child.path))) {
+        hasVideo = true;
       }
     }
 
@@ -277,6 +303,15 @@ class _ScanContext {
         );
       }
       return;
+    }
+
+    if (hasVideo) {
+      // 没被收录的最常见原因就在这里：有视频，但没有 Thumbs。入口目录自己
+      // (走了上面那个 return) 与被跳过的系统目录都不会走到这一步。
+      skippedVideoDirCount++;
+      if (skippedVideoDirs.length < LibraryScanner.maxSkippedVideoDirSamples) {
+        skippedVideoDirs.add(dir.path);
+      }
     }
 
     for (final Directory sub in subDirectories) {

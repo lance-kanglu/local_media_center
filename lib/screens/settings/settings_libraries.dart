@@ -45,6 +45,10 @@ class LibrariesSection extends StatelessWidget {
               _LibraryRow(
                 library: libraries[i],
                 entryCount: state.entryCountOf(libraries[i].path),
+                skippedVideoDirCount: state.skippedVideoDirCountOf(
+                  libraries[i].path,
+                ),
+                skippedVideoDirs: state.skippedVideoDirsOf(libraries[i].path),
               ),
             ],
         ],
@@ -54,10 +58,22 @@ class LibrariesSection extends StatelessWidget {
 }
 
 class _LibraryRow extends StatelessWidget {
-  const _LibraryRow({required this.library, required this.entryCount});
+  const _LibraryRow({
+    required this.library,
+    required this.entryCount,
+    required this.skippedVideoDirCount,
+    required this.skippedVideoDirs,
+  });
 
   final LibraryConfig library;
   final int entryCount;
+
+  /// 含视频但没有 Thumbs 的目录：这是「明明有视频却不在海报墙上」的答案，
+  /// 大于 0 时在这行下面给出可点开的说明。
+  final int skippedVideoDirCount;
+
+  /// 上述目录的路径样本 (数量给全，路径封顶)，见 [LibraryScanResult.skippedVideoDirs]。
+  final List<String> skippedVideoDirs;
 
   /// 扫描出错时的警示色 (图标与原因文字共用一份，别让两处红色各走各的)。
   static const Color _errorColor = Color(0xFFE06C75);
@@ -115,6 +131,14 @@ class _LibraryRow extends StatelessWidget {
                   color: AppTheme.textSecondary,
                 ),
               ),
+              if (error == null && skippedVideoDirCount > 0) ...<Widget>[
+                const SizedBox(height: 4),
+                _SkippedDirsLink(
+                  libraryName: library.displayName,
+                  count: skippedVideoDirCount,
+                  samples: skippedVideoDirs,
+                ),
+              ],
             ],
           ),
         ),
@@ -177,5 +201,104 @@ class _LibraryRow extends StatelessWidget {
     if (confirmed ?? false) {
       await state.removeLibrary(library.path);
     }
+  }
+}
+
+/// 「另有 N 个目录含视频但没有 Thumbs 文件夹」这行可点开的说明，点开列出样本路径。
+class _SkippedDirsLink extends StatelessWidget {
+  const _SkippedDirsLink({
+    required this.libraryName,
+    required this.count,
+    required this.samples,
+  });
+
+  final String libraryName;
+  final int count;
+  final List<String> samples;
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: AppTheme.accent,
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        onPressed: () => _showSkippedDirsDialog(context),
+        child: Text(
+          '另有 $count 个目录含视频但没有 Thumbs 文件夹，未收录',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11.5),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSkippedDirsDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: Text(
+          '未收录的目录 (「$libraryName」)',
+          style: const TextStyle(fontSize: 17),
+        ),
+        content: SizedBox(
+          width: 560,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              const Text(
+                '这些目录里有视频文件，但目录下没有直接的 Thumbs 文件夹，'
+                '所以不是海报入口。把封面放进目录下的 Thumbs 文件夹，'
+                '重新扫描即可收录。',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.7,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      for (final String path in samples) ...<Widget>[
+                        SelectableText(
+                          path,
+                          style: const TextStyle(fontSize: 11.5, height: 1.6),
+                        ),
+                      ],
+                      if (count > samples.length)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6),
+                          child: Text(
+                            '…… 其余 ${count - samples.length} 个未列出',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('关闭'),
+          ),
+        ],
+      ),
+    );
   }
 }

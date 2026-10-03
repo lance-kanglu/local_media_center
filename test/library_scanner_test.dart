@@ -322,4 +322,67 @@ void main() {
       expect(entry.coverAspectRatio, closeTo(800 / 538, 0.001));
     });
   });
+
+  group('未收录目录的诊断', () {
+    /// 「这个目录为什么不在墙上」要说得出口：扫描顺手数出含视频但没有
+    /// 直接 Thumbs 的目录，计数给全、路径留样本 (封顶
+    /// [LibraryScanner.maxSkippedVideoDirSamples] 个)。
+    Future<LibraryScanResult> scanAnime() async {
+      final ScanReport report = await LibraryScanner.scan(<LibraryConfig>[
+        LibraryConfig(path: '${root.path}${Platform.pathSeparator}动画'),
+      ]);
+      return report.libraries.single;
+    }
+
+    test('含视频但没有 Thumbs 的目录被记下；入口与没有视频的目录不算', () async {
+      writeFile('动画/[存目] 孤独摇滚！/孤独摇滚！ [01].mkv');
+      Directory(
+        '${root.path}${Platform.pathSeparator}动画'
+        '${Platform.pathSeparator}什么都没有',
+      ).createSync();
+
+      final LibraryScanResult result = await scanAnime();
+      expect(result.entries.length, 2);
+      expect(result.skippedVideoDirCount, 1);
+      expect(result.skippedVideoDirs.single.endsWith('孤独摇滚！'), isTrue);
+    });
+
+    test('入口目录内部不再下探，SP 子目录不会误报', () async {
+      writeFile(
+        '影视/[2022.10] 假面骑士黑日 [MagicStar][WebRip 1080p AVC-8bit EAC3][zh-Hans]/SP/SP [01].mp4',
+      );
+
+      final ScanReport report = await LibraryScanner.scan(<LibraryConfig>[
+        LibraryConfig(path: '${root.path}${Platform.pathSeparator}影视'),
+      ]);
+      final LibraryScanResult result = report.libraries.single;
+      expect(result.entries.length, 1);
+      expect(result.skippedVideoDirCount, 0);
+    });
+
+    test('库根目录散落的视频把根目录自己记进去', () async {
+      writeFile('动画/杂项 [01].mp4');
+
+      final LibraryScanResult result = await scanAnime();
+      expect(result.skippedVideoDirCount, 1);
+      expect(
+        result.skippedVideoDirs.single,
+        '${root.path}${Platform.pathSeparator}动画',
+      );
+    });
+
+    test('样本封顶但计数给全', () async {
+      final int total = LibraryScanner.maxSkippedVideoDirSamples + 5;
+      for (int i = 1; i <= total; i++) {
+        writeFile('动画/散装 $i/散装 $i.mp4');
+      }
+
+      final LibraryScanResult result = await scanAnime();
+      expect(result.skippedVideoDirCount, total);
+      expect(
+        result.skippedVideoDirs.length,
+        LibraryScanner.maxSkippedVideoDirSamples,
+      );
+    });
+  });
 }

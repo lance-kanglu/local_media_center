@@ -72,6 +72,12 @@ class _HomeScreenState extends State<HomeScreen> {
               color: AppTheme.textSecondary,
               message: state.watchLaterNotice!,
             ),
+          if (!state.scanning && state.emptyWallHint != null)
+            NoticeBar(
+              icon: Icons.info_outline_rounded,
+              color: AppTheme.textSecondary,
+              message: state.emptyWallHint!,
+            ),
           Expanded(
             child: hasLibraries ? const PosterWall() : const WelcomePane(),
           ),

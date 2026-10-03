@@ -93,6 +93,20 @@ class AppState extends ChangeNotifier {
   /// 已经扫描到的海报入口总数。
   int get totalEntryCount => _library.totalEntryCount;
 
+  /// 全部媒体库「含视频但没有 Thumbs」的目录总数。
+  int get totalSkippedVideoDirs => _library.totalSkippedVideoDirs;
+
+  /// 某个媒体库「含视频但没有 Thumbs」的目录数，用于设置页统计。
+  int skippedVideoDirCountOf(String libraryPath) =>
+      _library.skippedVideoDirCountOf(libraryPath);
+
+  /// 某个媒体库「含视频但没有 Thumbs」的目录样本，供设置页弹窗列出。
+  List<String> skippedVideoDirsOf(String libraryPath) =>
+      _library.skippedVideoDirsOf(libraryPath);
+
+  /// 首页空墙提示：有媒体库扫完一个入口都没有、但下面有含视频的目录时非 null。
+  String? get emptyWallHint => _library.emptyWallHint;
+
   Set<String>? get scannedTagTexts => _library.scannedTagTexts;
 
   List<String> get unknownTags => _library.unknownTags;

@@ -45,6 +45,75 @@ class LibraryController extends ChangeNotifier {
   /// 已经扫描到的海报入口总数。
   int get totalEntryCount => _report?.totalEntries ?? 0;
 
+  /// 全部媒体库「含视频但没有 Thumbs」的目录总数。
+  int get totalSkippedVideoDirs =>
+      _report?.libraries.fold<int>(
+        0,
+        (int sum, LibraryScanResult result) =>
+            sum + result.skippedVideoDirCount,
+      ) ??
+      0;
+
+  /// 某个媒体库「含视频但没有 Thumbs」的目录数，用于设置页统计。
+  int skippedVideoDirCountOf(String libraryPath) {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return 0;
+    }
+    for (final LibraryScanResult result in report.libraries) {
+      if (result.library.path == libraryPath) {
+        return result.skippedVideoDirCount;
+      }
+    }
+    return 0;
+  }
+
+  /// 某个媒体库「含视频但没有 Thumbs」的目录样本 (供设置页弹窗列出)。
+  List<String> skippedVideoDirsOf(String libraryPath) {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return const <String>[];
+    }
+    for (final LibraryScanResult result in report.libraries) {
+      if (result.library.path == libraryPath) {
+        return result.skippedVideoDirs;
+      }
+    }
+    return const <String>[];
+  }
+
+  /// 首页空墙提示：某个媒体库一个入口都没扫到、但它下面明明有含视频的目录时，
+  /// 把「为什么没收录」说出口 —— 缺 Thumbs，不是没东西。
+  ///
+  /// 只有整库为空才算「用户会对着空墙发愣」；库里有入口但漏了几个目录的情况
+  /// 由设置页的每库统计负责，不在首页占一整条。
+  String? get emptyWallHint {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return null;
+    }
+    final List<String> names = <String>[];
+    int totalSkipped = 0;
+    for (final LibraryScanResult result in report.libraries) {
+      if (!result.ok ||
+          result.entries.isNotEmpty ||
+          result.skippedVideoDirCount == 0) {
+        continue;
+      }
+      names.add(result.library.displayName);
+      totalSkipped += result.skippedVideoDirCount;
+    }
+    if (names.isEmpty) {
+      return null;
+    }
+    final String where = names.length == 1
+        ? '「${names.single}」'
+        : '${names.length} 个媒体库';
+    return '$where里没有扫到海报入口：有 $totalSkipped 个目录含视频，'
+        '但它们缺少直接的 Thumbs 文件夹。把封面放进目录下的 Thumbs 文件夹，'
+        '重新扫描即可收录。';
+  }
+
   /// 全量重扫所有启用的媒体库。
   Future<void> rescan() async {
     final List<LibraryConfig> libraries = _settings.settings.libraries;

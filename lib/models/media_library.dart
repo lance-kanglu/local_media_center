@@ -96,6 +96,8 @@ class LibraryScanResult {
     required this.entries,
     this.error,
     this.scannedDirectories = 0,
+    this.skippedVideoDirCount = 0,
+    this.skippedVideoDirs = const <String>[],
   });
 
   final LibraryConfig library;
@@ -107,11 +109,20 @@ class LibraryScanResult {
 
   final int scannedDirectories;
 
+  /// 含视频文件但没有直接 Thumbs 文件夹的目录数 —— 「这个目录为什么没成为
+  /// 海报入口」的答案。入口目录、空目录与只有无关文件的目录都不算。
+  final int skippedVideoDirCount;
+
+  /// 上述目录的路径样本，封顶 [LibraryScanner.maxSkippedVideoDirSamples] 个；
+  /// 超出时只保证 [skippedVideoDirCount] 准确。
+  final List<String> skippedVideoDirs;
+
   bool get ok => error == null;
 
   @override
   String toString() =>
-      'LibraryScanResult(${library.displayName}, ${entries.length} entries, error=$error)';
+      'LibraryScanResult(${library.displayName}, ${entries.length} entries, '
+      'skipped=$skippedVideoDirCount, error=$error)';
 }
 
 /// 一次全量扫描的汇总结果。
