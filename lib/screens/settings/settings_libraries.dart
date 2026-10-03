@@ -59,10 +59,18 @@ class _LibraryRow extends StatelessWidget {
   final LibraryConfig library;
   final int entryCount;
 
+  /// 扫描出错时的警示色 (图标与原因文字共用一份，别让两处红色各走各的)。
+  static const Color _errorColor = Color(0xFFE06C75);
+
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
     final String? error = _errorOf(state, library.path);
+    // 停用的媒体库不参与扫描，图标跟着去色：这套配色里琥珀金专表「在用」，
+    // 灰 (次级文字色) 专表「不生效」，与标签知识里僵尸标签的灰是同一个意思。
+    final Color iconColor = error != null
+        ? _errorColor
+        : (library.enabled ? AppTheme.accent : AppTheme.textSecondary);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -70,7 +78,7 @@ class _LibraryRow extends StatelessWidget {
         Icon(
           error == null ? Icons.folder_rounded : Icons.folder_off_rounded,
           size: 18,
-          color: error == null ? AppTheme.accent : const Color(0xFFE06C75),
+          color: iconColor,
         ),
         const SizedBox(width: 12),
         Expanded(
@@ -93,7 +101,7 @@ class _LibraryRow extends StatelessWidget {
                       fontSize: 11.5,
                       color: error == null
                           ? AppTheme.textSecondary
-                          : const Color(0xFFE06C75),
+                          : _errorColor,
                     ),
                   ),
                 ],

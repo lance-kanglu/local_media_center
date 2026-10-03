@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
+import 'package:local_media_center/screens/settings/settings_libraries.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
@@ -171,6 +172,31 @@ void main() {
         AppTheme.controlHeight,
       );
     }
+  });
+
+  testWidgets('停用的媒体库前面的文件夹图标变灰，重新启用后恢复强调色', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync(recursive: true);
+    final AppState state = await makeState(
+      tester,
+      libraries: <LibraryConfig>[
+        LibraryConfig(path: library.path, customName: '番剧库', enabled: false),
+      ],
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 停用 = 灰色 (与标签知识里「当前扫描里没有」的灰是同一个意思)。
+    expect(_folderIconColor(tester), AppTheme.textSecondary);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(LibrariesSection),
+        matching: find.byType(Switch),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_folderIconColor(tester), AppTheme.accent);
   });
 
   testWidgets('没有 mpv 时能在设置页手动指定路径并落盘', (WidgetTester tester) async {
@@ -584,6 +610,17 @@ double _paintedButtonHeight(WidgetTester tester, Finder button) {
   );
   expect(material, findsOneWidget, reason: '一个按钮里只应有一层画底色与边框的 Material');
   return tester.getSize(material).height;
+}
+
+/// 取媒体库行前面那个文件夹图标的颜色。
+Color _folderIconColor(WidgetTester tester) {
+  final Icon icon = tester.widget<Icon>(
+    find.descendant(
+      of: find.byType(LibrariesSection),
+      matching: find.byIcon(Icons.folder_rounded),
+    ),
+  );
+  return icon.color!;
 }
 
 /// 造一个海报入口目录：直接含有 `Thumbs` 文件夹，目录名就是带标签的作品名。
