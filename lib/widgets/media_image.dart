@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/image_decode_switch.dart';
 import '../theme/app_theme.dart';
+import 'baked_gradient.dart';
 
 // 测试开关过去声明在本文件里；现在两条解码路径 (本文件与 CoverBackdropLoader)
 // 都要读它，声明搬到了 services，这里原样转出去，别处的 import 不用改。
@@ -100,60 +101,73 @@ class _Placeholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final List<Color> colors = _gradientFor(label.isEmpty ? '?' : label);
     final String? note = subtitle;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: colors,
+    return Stack(
+      fit: StackFit.passthrough,
+      children: <Widget>[
+        // 底色渐变换成烘焙好的小图：占位封面会在滚动时逐帧重画，逐帧现算一条渐变的
+        // 代价见 `baked_gradient.dart` (一条 1.2 ms，一屏十几张就是十几毫秒)。
+        RawImage(
+          image: bakedGradient(
+            LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ),
+            // 2:3 是海报的比例 (占位封面绝大多数时候贴在 2:3 的框里)，按这个比例烘焙，
+            // 拉成别的宽高比时斜角的变化肉眼看不出来。
+            width: 32,
+            height: 48,
+          ),
+          fit: BoxFit.fill,
+          filterQuality: FilterQuality.low,
         ),
-      ),
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          // 占位图会被塞进很小的格子：首页「继续观看」卡片上的封面只有 38 × 58，
-          // 光那 14 像素的内边距加一行 15 像素的标题就放不下，硬画必然 RenderFlex
-          // 溢出 (黄色警告条)。这么小的格子里只留渐变底色，不放文字。
-          if (constraints.maxWidth < 48 || constraints.maxHeight < 56) {
-            return const SizedBox.shrink();
-          }
-          return Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: <Widget>[
-                if (note != null && note.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
+        LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            // 占位图会被塞进很小的格子：首页「继续观看」卡片上的封面只有 38 × 58，
+            // 光那 14 像素的内边距加一行 15 像素的标题就放不下，硬画必然 RenderFlex
+            // 溢出 (黄色警告条)。这么小的格子里只留渐变底色，不放文字。
+            if (constraints.maxWidth < 48 || constraints.maxHeight < 56) {
+              return const SizedBox.shrink();
+            }
+            return Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: <Widget>[
+                  if (note != null && note.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        note,
+                        style: const TextStyle(
+                          color: AppTheme.textSecondary,
+                          fontSize: 11.5,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                    ),
+                  // Flexible 是兜底：字号与内边距都比格子高时让文字被裁掉，
+                  // 而不是把 Column 撑破。
+                  Flexible(
                     child: Text(
-                      note,
+                      label,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: AppTheme.textSecondary,
-                        fontSize: 11.5,
-                        letterSpacing: 0.6,
+                        color: AppTheme.textPrimary,
+                        fontSize: 15,
+                        height: 1.35,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
-                // Flexible 是兜底：字号与内边距都比格子高时让文字被裁掉，
-                // 而不是把 Column 撑破。
-                Flexible(
-                  child: Text(
-                    label,
-                    maxLines: 4,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: AppTheme.textPrimary,
-                      fontSize: 15,
-                      height: 1.35,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
+                ],
+              ),
+            );
+          },
+        ),
+      ],
     );
   }
 }

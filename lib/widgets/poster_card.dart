@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/media_cover.dart';
 import '../models/media_entry.dart';
 import '../theme/app_theme.dart';
+import 'bottom_fade.dart';
 import 'device_pixel_snap.dart';
 import 'edge_crop.dart';
 import 'focus_ring.dart';
@@ -217,16 +218,9 @@ class _PosterFrame extends StatelessWidget {
                   cacheWidth: cacheWidth,
                 ),
               ),
-              // 底部渐隐，保证角标在浅色海报上也清晰。
-              const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.center,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[Color(0x00000000), Color(0xCC000000)],
-                  ),
-                ),
-              ),
+              // 底部渐隐，保证角标在浅色海报上也清晰。用烘焙好的小图而不是
+              // `LinearGradient`：见 [BottomFade] 的说明与实测数据。
+              const BottomFade(),
               if (series.year != null)
                 Positioned(
                   top: 8,
