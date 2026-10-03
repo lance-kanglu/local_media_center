@@ -29,7 +29,8 @@ flutter run -d windows                   # 开发调试
 lib/
   main.dart                  # 入口：主题、AppScope、启动参数解析交给 --windowed 壳
   models/                    # 纯数据：MediaEntry / MediaEpisode / MediaSeries /
-                             #   MediaMeta / TagKnowledge / LibraryConfig / ResumePoint
+                             #   MediaCover / MediaMeta / TagKnowledge /
+                             #   LibraryConfig / ResumePoint
   services/
     library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)
     folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析
@@ -69,7 +70,8 @@ windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_p
 - 配置读写走内存替身 `InMemorySettingsStore`；
 - 扫描走同步通道 `LibraryScanner.scanWithoutIsolate` (即 `scanSync`)；
 - 图片解码由 `debugSkipMediaImageLoading` 关闭；
-- mpv 探测 / 控制台检查 / 播放动作全部经 `AppState` 构造参数注入替身。
+- mpv 探测 / 控制台检查 / 播放动作全部经 `AppState` 构造参数注入替身；
+- **悬停 / 聚焦类的用例要在 `setUp` 里钉住高亮模式**：`FocusableActionDetector` 的悬停回调被 `FocusManager.highlightMode` 门控 —— 桌面端 (Windows) 初始是 `traditional`，鼠标一停上去就亮；测试环境按 android 解析、初始是 `touch`，而且一旦有过指针按下就更回不去，**悬停回调根本不会触发**。写 `FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional` 才测的是真机那一档 (`test/detail_episodes_test.dart` / `test/detail_cover_flow_test.dart` 都这么做)；不钉住的话，悬停相关的断言测的是一个真机上不存在的状态 (v1.17 踩过：悬停换封面的用例一直是「没换」)。
 
 新增用例前先读 `test/test_helpers.dart` 顶部的说明。
 
@@ -144,7 +146,7 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 「海报墙 ⇄ 详情页」转场的卡顿根治史与对照数据见 `test/transition_performance_test.dart` 顶部注释与 `CHANGELOG.md` 的 v1.8 / v1.10：zoom 转场把整条路由同步光栅化成快照 (`SnapshotWidget` → `toImageSync`) 是一切离屏渲染被一次付清的地方；现在转场是不快照的纯淡入 (`FadePageTransitionsBuilder`，挂在 `AppTheme` 的 `pageTransitionsTheme` 上)，进详情页最差一帧从 42.5 ms 降到 10.0 ms。改 UI 时守住两类东西：
 
 - **根因**：页面转场不许再出现整条路由的快照 (用例直接断言 `SnapshotWidget` 不上树)；也别换回「每帧改几何」的转场 (缩放 / 平移都算) —— 实测 zoom 不快照 84.1 ms、纯平移 63.9 ms，都比带快照更糟；
-- **成本卫生** (与转场机制无关，任何设计下都是每帧 / 首帧的真金白银)：详情页背景不许出现 `ImageFiltered` 与 `Opacity` (压暗画进 `MediaImage.opacity`)；`Hero` 穿梭 widget 只画封面与圆角；选集卡片不许用 `AnimatedOpacity` (透明度画进颜色里)；海报墙与详情页共用同一个封面解码宽度 (`AppTheme.coverCacheWidth`)。
+- **成本卫生** (与转场机制无关，任何设计下都是每帧 / 首帧的真金白银)：详情页背景不许出现 `ImageFiltered` 与 `Opacity` (压暗画进 `MediaImage.opacity`)；`Hero` 穿梭 widget 只画封面与圆角；选集卡片不许用 `AnimatedOpacity` (透明度画进颜色里)；海报墙与详情页共用同一个封面解码宽度 (`AppTheme.coverCacheWidth`)；**封面条的缩略图另有解码宽度** (`AppTheme.coverThumbCacheWidth`，48 逻辑像素 × DPR) —— 十来张缩略图若按海报那个 232 逻辑像素的宽度解码要多占十几 MB，而其中九张永远只当缩略图看，这份重复 (当前那张在缓存里存两份) 是划算的；**详情页的封面预热推迟到转场之后 400 ms** 才开始逐张串行烤 (`CoverBackdropLoader.prefetchAll`)，一部作品十来张封面同时读盘 + 解码 + 模糊正好压在淡入的那几帧上；**切封面时不清空旧背景图**，留住旧的等新的烤好整张替换 (清掉会闪一下纯底色，悬停扫过选集时最明显)。
 
 ## 界面约定 (有测试守着)
 
@@ -152,6 +154,7 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 - **焦点只有一种表达**：谁拿到键盘焦点，谁就被一圈 2 像素琥珀金 `FocusRing` 圈住。它**只在键盘操作之后出现** (`FocusableCard` 判断 `FocusManager.highlightMode`，鼠标一按下就收走)，卡片自己的底色 / 描边 / 字重只跟着悬停走；「标签知识」的标签胶囊刻意不进焦点系统 (只能用鼠标拖拽归类)，同一栏的输入框与按钮照常可聚焦；
 - **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据；
 - **选集按钮的主行是单集名称**：文件名去掉所有方括号后，与入口目录标题 (也就是海报名) 同名的那一段是作品名，**剩下的一段**才是单集名称 —— 作品名由 `LibraryScanner` 解析目录名后经 `EpisodeNameParser.parse(seriesTitle:)` 传入，新增调用点必须带上它，否则解析器认不出作品名、面板上只剩「第 N 集」。`MediaEpisode.label` 的优先级是 单集名称 → `第 $number 集` → 文件名；方括号里的首播日期 (`[2016.11]`) 既不算集数也不算标记，四位数的方括号 (`[1080]`) 算年份 / 分辨率而不是集数。没有集数时徽章画 `Icons.movie_creation_rounded` (场记板)，别再画三角播放键 —— 行尾那颗播放图标已经表达了这个意思 (`test/detail_episodes_test.dart` 守着)；
+- **封面是一组，不是一张**：`MediaEntry.covers` 是 `Thumbs` 里按序号排好的整组封面 (真实媒体库一集一张)，第 i 集用哪张由 `coverIndexForEpisode` (`floor(集序号 × 封面数 / 集数)`) 决定，反函数 `firstEpisodeOfCover` 是 `ceil`，两者互逆有单测 (`test/media_cover_test.dart`)。默认显示哪张 = 本版续播点所在的那一集 (`MediaSeries.coverForResume`) —— **海报墙 / 「继续观看」/ 详情页进来时必须是同一张**，否则 `Hero` 起飞与落点会中途换图；详情页的「当前封面」= 悬停 > 焦点 > 默认，指针离开选集区就回落到默认 (所以按返回时又和墙上那张一样了)。新增显示封面的位置都走这套，别再把 `coverPath` 当成「这部作品的那张图」；扫描端要往 `Thumbs` 里加封面规则时看 `LibraryScanner._findCovers` (编号组优先，没编号才按常见封面名挑一张)；
 - **会换行或被收窄的按钮组用 `Wrap`，不要用 `Row`**：详情页四个操作按钮 (续播 / 从头播放 / 打开目录 / 复制路径) 在 760 逻辑像素宽的窗口下用 `Row` 溢出过 123 像素；
 - **一行里的输入框与按钮要等高**：输入框按 `inputDecorationTheme` 画出来正好是 `AppTheme.controlHeight` (36)，Material 按钮只画到 32 —— 它的 `minimumSize` 与 `padding` 都要再减掉桌面端密度的 8 (`VisualDensity.compact` 的 `baseSizeAdjustment.dy`)，于是带边框 / 带底色的按钮看着像缩在输入框里。按钮要套 `ControlSlot` (固定高度的槽，紧约束把 `ConstrainedBox` 与 `Material` 一起撑满)；并列的两个动作按钮文案长短不一时再传 `width:` 钉成同一个宽度 (mpv 行的「浏览. . .」78.6 与「应用」66 就是这么统一的)，标签顺手带上 `maxLines: 1` + 省略号，字体变化时最坏只出省略号而不会折行。**别**改用「加大输入框的 `contentPadding`」去凑，那份内边距会从插槽高度里扣掉，字一多就被裁。`test/settings_screen_test.dart` 按桌面端密度量「画出来的高度」守着这条 (输入框量 `InputDecorator` 里的 `CustomPaint`、按钮量内部那层 `Material`；测试环境默认按 android 解析密度，不显式指定 `VisualDensity.compact` 就会假通过)；**宽度关系的实测要用真实字体**：测试字体每个字形都是等宽方块，「浏览. . .」在它下面宽 127、真实字体只有 78.6，宽度差与真机不是一回事 —— 要量就临时加一个入口点 (`flutter build windows -t <只渲染那个界面的 main>.dart`，跑起来打印控件尺寸并 `RepaintBoundary.toImage` 截图)，本批的 78.6 / 66 → 88 就是这么量的；
 - **停用 = 灰，出错 = 红**：媒体库停用后不参与扫描，行首的文件夹图标用次级文字色 (`AppTheme.textSecondary`，与「标签知识」里当前扫描看不到的僵尸标签同一个灰)；只有扫描出错才用红色 + `folder_off_rounded`，优先级为出错 > 停用。琥珀金在这套配色里专表「在用」，别让它出现在已经停用的东西上；
