@@ -114,10 +114,21 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
   flutter run -d windows --profile -t tool/transition_profile.dart --dart-entrypoint-args=--windowed
   # 只看详情页长相：加 --capture，截图写 build\profile_detail.png
   flutter build windows --profile -t tool/transition_profile.dart
-  build\windows\x64\runner\Profile\local_media_center.exe --windowed --capture
+  build\windows\x64\runner\Profile\local_media_center.exe --windowed --series=福音战士 --capture
   ```
 
+  参数：`--series=<标题关键字>` 点名要测哪一部作品 (不传取排序里的第一部，匹配不到时退回第一部)；`--library=<路径>` 用它替换配置里的媒体库列表 (可重复，给没有真实媒体库的机器复核同一组数字用)；`--list` 只列出扫到的作品与集数后退出。
+
   它只读配置、**绝不写盘**，`%APPDATA%\local_media_center\config.json` 不会被改动。
+
+  **报告怎么读** (v1.14 修正过一次结论，按这个读)：
+
+  - `中位帧`：这一组所有帧光栅耗时的中位数，**比较方案只看它**。本机 (2278 × 1369 物理像素 / DPR 2 / 165 Hz) 实测稳定在 7 ms 上下，1 集的作品与 26 集的作品没有差别；
+  - `每轮最差光栅 / 中位最差`：用来抓「每轮一次」的开销 (首帧、图片解码)，但它同时会把**偶发停滞**算进来 —— 同一个配置连跑多次，中位最差在 10 ~ 31 ms 之间跳，中位帧纹丝不动；同一次会话里 1 集的作品测出过 23.7 / 25.9 ms (中位帧 7.1)，26 集的作品测出过 10.6 / 12.3 ms (中位帧 7.5)；
+  - `超过 10 ms 的帧`：逐帧列出慢帧落在第几毫秒。首帧开销总在 +0 ~ +30 ms 这一段，**随机分布的慢帧才是停滞**；
+  - 报告里出现「这批『最差帧』由偶发停滞主导」那行时，这一组的最差值不能用来下结论。
+
+  于是给「海报墙 ⇄ 详情页」提速的正确流程是：先看 `中位帧` 有没有变 → 再看慢帧落在第几毫秒 → 同一配置连跑 3 次以上取 `中位帧` 比较。停滞帧是纯光栅侧的 (~25 ms，build 只有 0.5 ms)、push 与 pop 都会出现、与页面内容无关 (拿 4 个满载 CPU 的后台进程做对照，数字不变)，所以**不要**看到「最差帧 31 ms」就去改页面绘制 —— v1.14 作废的那条选集网格 TODO 就是这么来的。
 
 - **应用图标**：源是仓库根目录的 `icon_windows.png` (256 × 256)，替换后跑：
 
