@@ -105,8 +105,16 @@ class _EpisodeTileState extends State<EpisodeTile> {
                           : Colors.white.withValues(alpha: 0.05),
                       borderRadius: BorderRadius.circular(6),
                     ),
+                    // 没有集数时用场记板顶上：这里再画一次三角播放键，会和行尾那颗
+                    // 播放图标重复，看不出这个位置在说什么。
                     child: episode.number == null
-                        ? const Icon(Icons.play_arrow_rounded, size: 18)
+                        ? Icon(
+                            Icons.movie_creation_rounded,
+                            size: 18,
+                            color: highlighted
+                                ? AppTheme.accent
+                                : AppTheme.textPrimary,
+                          )
                         : Text(
                             episode.number!,
                             style: TextStyle(

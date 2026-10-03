@@ -71,6 +71,71 @@ void main() {
     });
   });
 
+  group('单集名称', () {
+    test('去掉方括号后，与作品名同名的那段是作品名，剩下的是单集名称', () {
+      final MediaEpisode episode = parser.parse(
+        r'E:\里番\[2016.11] 八尺八话快乐轮回 ～异形怪异谈～ [01] 八尺大人.mp4',
+        seriesTitle: '八尺八话快乐轮回 ～异形怪异谈～',
+      )!;
+      expect(episode.number, '01');
+      expect(episode.marks, isEmpty, reason: '首播日期方括号属于作品，不算这一集的标记');
+      expect(episode.episodeTitle, '八尺大人');
+      expect(episode.label, '八尺大人');
+    });
+
+    test('作品名用字与目录名不同 (简繁) 时按位置认定第一段是作品名', () {
+      final MediaEpisode episode = parser.parse(
+        r'E:\里番\[2023.12] 榨精病棟 [09] ～天童姐妹篇～.mp4',
+        seriesTitle: '榨精病栋',
+      )!;
+      expect(episode.episodeTitle, '～天童姐妹篇～');
+      expect(episode.label, '～天童姐妹篇～');
+    });
+
+    test('规格方括号夹在单集名称后面也不影响', () {
+      final MediaEpisode episode = parser.parse(
+        r'E:\里番\[2019.02] 催眠性指导 [01] 小幡优衣 [720p].mp4',
+        seriesTitle: '催眠性指导',
+      )!;
+      expect(episode.episodeTitle, '小幡优衣');
+      expect(episode.marks, isEmpty);
+      expect(episode.label, '小幡优衣');
+    });
+
+    test('只有作品名一段时退回集数', () {
+      final MediaEpisode episode = parser.parse(
+        r'E:\里番\[2020.10] 図書室ノ彼女 ～清楚ナ君ガ堕チルマデ～ [01].mp4',
+        seriesTitle: '図書室ノ彼女 ～清楚ナ君ガ堕チルマデ～',
+      )!;
+      expect(episode.episodeTitle, isNull);
+      expect(episode.label, '第 01 集');
+    });
+
+    test('既没有单集名称也没有集数时退回文件名', () {
+      final MediaEpisode episode = parser.parse(
+        r'E:\里番\夕顔.mp4',
+        seriesTitle: '夕顔',
+      )!;
+      expect(episode.number, isNull);
+      expect(episode.episodeTitle, isNull);
+      expect(episode.label, '夕顔');
+    });
+
+    test('不传作品名时不猜单集名称', () {
+      final MediaEpisode episode = parser.parse(
+        r'E:\里番\[2016.11] 八尺八话快乐轮回 ～异形怪异谈～ [01] 八尺大人.mp4',
+      )!;
+      expect(episode.number, '01');
+      expect(episode.episodeTitle, isNull);
+      expect(episode.label, '第 01 集');
+    });
+
+    test('四位数的方括号是年份或分辨率，不当集数', () {
+      expect(parser.parse(r'E:\里番\片名 [1080].mp4')!.number, isNull);
+      expect(parser.parse(r'E:\里番\片名 [2016].mp4')!.number, isNull);
+    });
+  });
+
   group('排序', () {
     test('按集数升序，无集数的排在最后', () {
       final List<MediaEpisode> episodes = <MediaEpisode>[

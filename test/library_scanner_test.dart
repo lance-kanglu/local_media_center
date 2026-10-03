@@ -33,11 +33,11 @@ void main() {
     );
     writeFile(
       '$anime/[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio][XKsub]'
-      '[BDRip 1080p AVC-8bit AAC][zh-Hans]/SSSS.古立特 [01].mp4',
+      '[BDRip 1080p AVC-8bit AAC][zh-Hans]/SSSS.古立特 [01] 响裕太.mp4',
     );
     writeFile(
       '$anime/[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio][XKsub]'
-      '[BDRip 1080p AVC-8bit AAC][zh-Hans]/SSSS.古立特 [02].mp4',
+      '[BDRip 1080p AVC-8bit AAC][zh-Hans]/SSSS.古立特 [02] 安奇.mp4',
     );
     writeFile(
       '$anime/[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio][XKsub]'
@@ -112,7 +112,7 @@ void main() {
     expect(entry.episodeCount, 1);
   });
 
-  test('同一入口下的视频按集数排序并带体积', () async {
+  test('同一入口下的视频按集数排序、带体积，并认出单集名称', () async {
     final ScanReport report = await LibraryScanner.scan(<LibraryConfig>[
       LibraryConfig(path: '${root.path}${Platform.pathSeparator}动画'),
     ]);
@@ -125,6 +125,11 @@ void main() {
       '02',
     ]);
     expect(multi.episodes.every((dynamic e) => e.sizeBytes > 0), isTrue);
+    // 作品名由目录名解析、再交给集数解析：同名的那段是作品名，剩下的是单集名称。
+    expect(multi.episodes.map((dynamic e) => e.label).toList(), <String>[
+      '响裕太',
+      '安奇',
+    ]);
   });
 
   test('媒体库路径不存在时给出错误而不是抛异常', () async {

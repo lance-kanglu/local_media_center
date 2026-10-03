@@ -7,6 +7,7 @@ class MediaEpisode {
     required this.path,
     required this.fileName,
     required this.displayName,
+    this.episodeTitle,
     this.number,
     this.numberValue,
     this.marks = const <String>[],
@@ -22,6 +23,9 @@ class MediaEpisode {
   /// 去掉扩展名的文件名，文件名里推不出集数时作为展示名。
   final String displayName;
 
+  /// 从文件名推断出的单集名称 (如 `八尺大人`)，分不出单集名称时为 null。
+  final String? episodeTitle;
+
   /// 推断出的集数原文，保留原样 (如 `01`、`11`)。
   final String? number;
 
@@ -33,8 +37,9 @@ class MediaEpisode {
 
   final int sizeBytes;
 
-  /// 列表里展示的主标题。
-  String get label => number == null ? displayName : '第 $number 集';
+  /// 列表里展示的主标题：优先单集名称，其次集数，最后退回文件名。
+  String get label =>
+      episodeTitle ?? (number == null ? displayName : '第 $number 集');
 
   /// 展示用的次要说明 (附加标记)。
   String get subtitle => marks.join(' · ');

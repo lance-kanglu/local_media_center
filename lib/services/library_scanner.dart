@@ -4,6 +4,7 @@ import 'dart:isolate';
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
 import '../models/media_library.dart';
+import '../models/media_meta.dart';
 import '../models/tag_knowledge.dart';
 import '../utils/text_collator.dart';
 import 'episode_name_parser.dart';
@@ -258,12 +259,15 @@ class _ScanContext {
 
     if (thumbsDir != null) {
       final String? cover = _findCover(thumbsDir);
-      final _CollectedMedia media = _collectMedia(dir);
+      final MediaMeta meta = folderParser.parse(baseNameOf(dir.path));
+      // 作品名要交给集数解析：去掉方括号后，文件名里与它同名的那一段是作品名本身，
+      // 剩下的一段才是单集名称 (见 `EpisodeNameParser.parse`)。
+      final _CollectedMedia media = _collectMedia(dir, seriesTitle: meta.title);
       if (cover != null || media.episodes.isNotEmpty) {
         out.add(
           MediaEntry(
             dirPath: dir.path,
-            meta: folderParser.parse(baseNameOf(dir.path)),
+            meta: meta,
             coverPath: cover,
             // 封面是横向还是竖向决定海报从哪一侧裁切，所以扫描时就把尺寸读出来
             // (只读文件头)；等图片解码出来再改对齐方式会看见封面跳一下。
@@ -285,7 +289,12 @@ class _ScanContext {
   }
 
   /// 收集入口目录下的视频与存放外挂字幕的子目录名。
-  _CollectedMedia _collectMedia(Directory entry) {
+  ///
+  /// [seriesTitle] 是入口目录名解析出的作品名，随视频文件一起交给集数解析。
+  _CollectedMedia _collectMedia(
+    Directory entry, {
+    required String seriesTitle,
+  }) {
     final List<MediaEpisode> collected = <MediaEpisode>[];
     final Set<String> subtitleDirs = <String>{};
 
@@ -301,13 +310,17 @@ class _ScanContext {
         if (child is! File) {
           continue;
         }
-        final MediaEpisode? episode = _episodeParser.parse(child.path);
+        final MediaEpisode? episode = _episodeParser.parse(
+          child.path,
+          seriesTitle: seriesTitle,
+        );
         if (episode != null) {
           collected.add(
             MediaEpisode(
               path: episode.path,
               fileName: episode.fileName,
               displayName: episode.displayName,
+              episodeTitle: episode.episodeTitle,
               number: episode.number,
               numberValue: episode.numberValue,
               marks: episode.marks,
