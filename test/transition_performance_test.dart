@@ -8,6 +8,7 @@ import 'package:local_media_center/screens/detail/detail_backdrop.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home/poster_wall.dart';
 import 'package:local_media_center/screens/home_screen.dart';
+import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -90,6 +91,7 @@ void main() {
       detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
     );
     await state.bootstrap();
     return state;

@@ -109,6 +109,69 @@ class MediaEntry {
   @override
   String toString() =>
       'MediaEntry($dirPath, ${episodes.length} episodes, ${covers.length} covers)';
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'dirPath': dirPath,
+    'meta': meta.toJson(),
+    'covers': <Map<String, dynamic>>[
+      for (final MediaCover cover in covers) cover.toJson(),
+    ],
+    'episodes': <Map<String, dynamic>>[
+      for (final MediaEpisode episode in episodes) episode.toJson(),
+    ],
+    'modifiedAt': modifiedAt?.millisecondsSinceEpoch,
+    'subtitleDirs': List<String>.from(subtitleDirs),
+  };
+
+  static MediaEntry? fromJson(Map<String, dynamic> json) {
+    final String? dirPath = json['dirPath'] as String?;
+    if (dirPath == null || dirPath.isEmpty) {
+      return null;
+    }
+    final List<MediaCover> covers = <MediaCover>[];
+    for (final Object? item in (json['covers'] as List?) ?? const <Object?>[]) {
+      if (item is! Map) {
+        continue;
+      }
+      final MediaCover? cover = MediaCover.fromJson(
+        Map<String, dynamic>.from(item),
+      );
+      if (cover != null) {
+        covers.add(cover);
+      }
+    }
+    final List<MediaEpisode> episodes = <MediaEpisode>[];
+    for (final Object? item
+        in (json['episodes'] as List?) ?? const <Object?>[]) {
+      if (item is! Map) {
+        continue;
+      }
+      final MediaEpisode? episode = MediaEpisode.fromJson(
+        Map<String, dynamic>.from(item),
+      );
+      if (episode != null) {
+        episodes.add(episode);
+      }
+    }
+    final Object? metaJson = json['meta'];
+    final int? modifiedAt = (json['modifiedAt'] as num?)?.toInt();
+    return MediaEntry(
+      dirPath: dirPath,
+      meta: metaJson is Map
+          ? MediaMeta.fromJson(Map<String, dynamic>.from(metaJson))
+          : MediaMeta(folderName: '', title: ''),
+      covers: covers,
+      episodes: episodes,
+      modifiedAt: modifiedAt == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(modifiedAt),
+      subtitleDirs: <String>[
+        for (final Object? item
+            in (json['subtitleDirs'] as List?) ?? const <Object?>[])
+          if (item is String) item,
+      ],
+    );
+  }
 }
 
 /// 同年同标题的多个海报入口归并为一个系列。

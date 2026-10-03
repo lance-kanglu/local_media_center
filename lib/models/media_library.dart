@@ -119,6 +119,50 @@ class LibraryScanResult {
 
   bool get ok => error == null;
 
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'library': library.toJson(),
+    'entries': <Map<String, dynamic>>[
+      for (final MediaEntry entry in entries) entry.toJson(),
+    ],
+    'error': error,
+    'scannedDirectories': scannedDirectories,
+    'skippedVideoDirCount': skippedVideoDirCount,
+    'skippedVideoDirs': List<String>.from(skippedVideoDirs),
+  };
+
+  static LibraryScanResult? fromJson(Map<String, dynamic> json) {
+    final Object? rawLibrary = json['library'];
+    if (rawLibrary is! Map) {
+      return null;
+    }
+    final List<MediaEntry> entries = <MediaEntry>[];
+    for (final Object? item
+        in (json['entries'] as List?) ?? const <Object?>[]) {
+      if (item is! Map) {
+        continue;
+      }
+      final MediaEntry? entry = MediaEntry.fromJson(
+        Map<String, dynamic>.from(item),
+      );
+      if (entry != null) {
+        entries.add(entry);
+      }
+    }
+    return LibraryScanResult(
+      library: LibraryConfig.fromJson(Map<String, dynamic>.from(rawLibrary)),
+      entries: entries,
+      error: json['error'] as String?,
+      scannedDirectories: (json['scannedDirectories'] as num?)?.toInt() ?? 0,
+      skippedVideoDirCount:
+          (json['skippedVideoDirCount'] as num?)?.toInt() ?? 0,
+      skippedVideoDirs: <String>[
+        for (final Object? item
+            in (json['skippedVideoDirs'] as List?) ?? const <Object?>[])
+          if (item is String) item,
+      ],
+    );
+  }
+
   @override
   String toString() =>
       'LibraryScanResult(${library.displayName}, ${entries.length} entries, '
@@ -154,6 +198,35 @@ class ScanReport {
     0,
     (int sum, LibraryScanResult r) => sum + r.entries.length,
   );
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'libraries': <Map<String, dynamic>>[
+      for (final LibraryScanResult result in libraries) result.toJson(),
+    ],
+    'elapsedMs': elapsed.inMilliseconds,
+  };
+
+  static ScanReport? fromJson(Map<String, dynamic> json) {
+    final List<LibraryScanResult> results = <LibraryScanResult>[];
+    for (final Object? item
+        in (json['libraries'] as List?) ?? const <Object?>[]) {
+      if (item is! Map) {
+        continue;
+      }
+      final LibraryScanResult? result = LibraryScanResult.fromJson(
+        Map<String, dynamic>.from(item),
+      );
+      if (result != null) {
+        results.add(result);
+      }
+    }
+    return ScanReport(
+      libraries: List<LibraryScanResult>.unmodifiable(results),
+      elapsed: Duration(
+        milliseconds: (json['elapsedMs'] as num?)?.toInt() ?? 0,
+      ),
+    );
+  }
 
   @override
   String toString() =>

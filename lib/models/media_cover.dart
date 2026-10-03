@@ -19,6 +19,22 @@ class MediaCover {
   /// (光盘包装那类横向封面就常混在里面)。
   final double? aspectRatio;
 
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'path': path,
+    'aspectRatio': aspectRatio,
+  };
+
+  static MediaCover? fromJson(Map<String, dynamic> json) {
+    final String? path = json['path'] as String?;
+    if (path == null || path.isEmpty) {
+      return null;
+    }
+    return MediaCover(
+      path: path,
+      aspectRatio: (json['aspectRatio'] as num?)?.toDouble(),
+    );
+  }
+
   @override
   String toString() => 'MediaCover($path)';
 }

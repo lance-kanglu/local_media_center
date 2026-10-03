@@ -35,6 +35,26 @@ class MediaTag {
   @override
   int get hashCode => Object.hash(text, kind);
 
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'text': text,
+    'kind': kind.name,
+  };
+
+  static MediaTag? fromJson(Map<String, dynamic> json) {
+    final String? text = json['text'] as String?;
+    if (text == null || text.isEmpty) {
+      return null;
+    }
+    final String? kindName = json['kind'] as String?;
+    return MediaTag(
+      text: text,
+      kind: TagKind.values.firstWhere(
+        (TagKind kind) => kind.name == kindName,
+        orElse: () => TagKind.unknown,
+      ),
+    );
+  }
+
   @override
   String toString() => 'MediaTag($text, ${kind.name})';
 }
@@ -105,6 +125,38 @@ class MediaMeta {
     result = result.replaceAll(RegExp(r'[\s\u3000]+'), '');
     result = result.replaceAll(RegExp(r'[!！?？.。,，、~～\-—_]+$'), '');
     return result;
+  }
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'folderName': folderName,
+    'title': title,
+    'year': year,
+    'month': month,
+    'tags': <Map<String, dynamic>>[
+      for (final MediaTag tag in tags) tag.toJson(),
+    ],
+  };
+
+  static MediaMeta fromJson(Map<String, dynamic> json) {
+    final String folderName = (json['folderName'] as String?) ?? '';
+    final String title = (json['title'] as String?) ?? '';
+    final List<MediaTag> tags = <MediaTag>[];
+    for (final Object? item in (json['tags'] as List?) ?? const <Object?>[]) {
+      if (item is! Map) {
+        continue;
+      }
+      final MediaTag? tag = MediaTag.fromJson(Map<String, dynamic>.from(item));
+      if (tag != null) {
+        tags.add(tag);
+      }
+    }
+    return MediaMeta(
+      folderName: folderName,
+      title: title.isEmpty ? folderName : title,
+      year: (json['year'] as num?)?.toInt(),
+      month: (json['month'] as num?)?.toInt(),
+      tags: tags,
+    );
   }
 
   @override

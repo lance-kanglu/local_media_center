@@ -8,6 +8,7 @@ import 'package:local_media_center/screens/settings/settings_libraries.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -50,6 +51,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -234,6 +236,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -262,6 +265,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -330,6 +334,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -407,6 +412,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -453,6 +459,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -492,6 +499,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -517,6 +525,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -553,6 +562,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
@@ -586,6 +596,7 @@ void main() {
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );

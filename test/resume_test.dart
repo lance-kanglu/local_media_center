@@ -9,6 +9,7 @@ import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/resume_point.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -118,6 +119,7 @@ void main() {
       detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       watchLaterStore: watchLater(),
       playHandler: (MpvPlayRequest request) async {
         playLog.add(request);

@@ -6,6 +6,7 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -76,6 +77,7 @@ void main() {
       detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async {
         playLog.add(request);
         return MpvLaunchResult.success(
@@ -196,6 +198,7 @@ void main() {
       detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
+      cacheStore: const NullScanCacheStore(),
       playHandler: (MpvPlayRequest request) async =>
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );

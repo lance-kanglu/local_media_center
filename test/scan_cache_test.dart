@@ -1,0 +1,292 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/media_cover.dart';
+import 'package:local_media_center/models/media_entry.dart';
+import 'package:local_media_center/models/media_episode.dart';
+import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/media_meta.dart';
+import 'package:local_media_center/models/naming_rules.dart';
+import 'package:local_media_center/models/tag_knowledge.dart';
+import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/scan_cache.dart';
+import 'package:local_media_center/services/settings_store.dart';
+import 'package:local_media_center/state/app_state.dart';
+import 'package:local_media_center/state/library_controller.dart';
+import 'package:local_media_center/state/settings_controller.dart';
+
+import 'test_helpers.dart';
+
+/// 扫描缓存的两端：文件格式要能完整往返、指纹不对要作废；
+/// 时序上要「先出缓存墙，扫完再整份替换」。
+void main() {
+  MediaEntry sampleEntry() => MediaEntry(
+    dirPath: r'D:\media\[1995.10] 新世纪福音战士',
+    meta: const MediaMeta(
+      folderName: '[1995.10] 新世纪福音战士',
+      title: '新世纪福音战士',
+      year: 1995,
+      month: 10,
+      tags: <MediaTag>[
+        MediaTag(text: 'GAINAX', kind: TagKind.studio),
+        MediaTag(text: 'BDRip 1080p', kind: TagKind.spec),
+      ],
+    ),
+    covers: const <MediaCover>[
+      MediaCover(path: r'D:\media\...\Thumbs\Cover 01.jpg', aspectRatio: 2 / 3),
+      MediaCover(path: r'D:\media\...\Thumbs\Cover 02.jpg'),
+    ],
+    episodes: <MediaEpisode>[
+      const MediaEpisode(
+        path: r'D:\media\...\[01].mkv',
+        fileName: '[01].mkv',
+        displayName: '[01]',
+        number: '01',
+        numberValue: 1,
+        marks: <String>['OVA'],
+        sizeBytes: 1024,
+      ),
+      MediaEpisode(
+        path: r'D:\media\...\[02].mkv',
+        fileName: '[02].mkv',
+        displayName: '[02]',
+        episodeTitle: '八尺大人',
+        number: '02',
+        numberValue: 2,
+        sizeBytes: 2048,
+      ),
+    ],
+    modifiedAt: DateTime.fromMillisecondsSinceEpoch(1700000000000),
+    subtitleDirs: const <String>['Subs'],
+  );
+
+  ScanReport sampleReport() => ScanReport(
+    libraries: <LibraryScanResult>[
+      LibraryScanResult(
+        library: const LibraryConfig(path: r'D:\media', customName: '番剧库'),
+        entries: <MediaEntry>[sampleEntry()],
+        scannedDirectories: 12,
+        skippedVideoDirCount: 2,
+        skippedVideoDirs: <String>[r'D:\media\散装', r'D:\media\另一处'],
+      ),
+      const LibraryScanResult(
+        library: LibraryConfig(path: r'E:\备份'),
+        entries: <MediaEntry>[],
+        error: '目录不存在或不可访问',
+      ),
+    ],
+    elapsed: const Duration(milliseconds: 345),
+  );
+
+  group('FileScanCacheStore', () {
+    late Directory sandbox;
+
+    setUp(() {
+      sandbox = Directory.systemTemp.createTempSync('lmc_scan_cache_');
+    });
+
+    tearDown(() {
+      if (sandbox.existsSync()) {
+        sandbox.deleteSync(recursive: true);
+      }
+    });
+
+    FileScanCacheStore store() =>
+        FileScanCacheStore(overrideDirectory: sandbox);
+
+    test('存进去的报告能完整读回来', () async {
+      final ScanReport report = sampleReport();
+      await store().save('指纹', report);
+      final ScanReport? loaded = await store().load('指纹');
+
+      expect(loaded, isNotNull);
+      expect(loaded!.toJson(), report.toJson());
+      expect(loaded.elapsed, const Duration(milliseconds: 345));
+      expect(loaded.libraries.first.entries.first.meta.year, 1995);
+      expect(
+        loaded.libraries.first.entries.first.episodes[1].episodeTitle,
+        '八尺大人',
+      );
+      expect(loaded.libraries.first.skippedVideoDirCount, 2);
+      expect(loaded.libraries[1].error, '目录不存在或不可访问');
+    });
+
+    test('指纹对不上时当没有缓存', () async {
+      await store().save('指纹 A', sampleReport());
+      expect(await store().load('指纹 B'), isNull);
+    });
+
+    test('没有缓存文件时返回 null', () async {
+      expect(await store().load('指纹'), isNull);
+    });
+
+    test('缓存文件损坏时返回 null 而不是抛异常', () async {
+      final File file = store().resolveFile();
+      file.parent.createSync(recursive: true);
+      file.writeAsStringSync('这不是 JSON');
+      expect(await store().load('指纹'), isNull);
+
+      file.writeAsStringSync(jsonEncode(<String, dynamic>{'version': 99}));
+      expect(await store().load('指纹'), isNull);
+    });
+
+    test('读写不留下临时文件', () async {
+      await store().save('指纹', sampleReport());
+      expect(store().resolveFile().existsSync(), isTrue);
+      expect(File('${store().resolveFile().path}.tmp').existsSync(), isFalse);
+    });
+  });
+
+  group('LibraryController 两段式', () {
+    Future<LibraryController> controller({
+      required ScanCacheStore cache,
+      required LibraryScanHandler scan,
+      AppSettings? settings,
+    }) async {
+      final SettingsController config = SettingsController(
+        store: InMemorySettingsStore(
+          settings ??
+              const AppSettings(
+                libraries: <LibraryConfig>[LibraryConfig(path: r'D:\media')],
+              ),
+        ),
+      );
+      // 配置先落定：控制器只认加载过的配置，否则媒体库清单是空的。
+      await config.load();
+      return LibraryController(config, scanHandler: scan, cacheStore: cache);
+    }
+
+    test('loadCache 只出墙不扫描', () async {
+      final InMemoryScanCacheStore cache = InMemoryScanCacheStore();
+      bool scanned = false;
+      final LibraryController library = await controller(
+        cache: cache,
+        scan:
+            (
+              List<LibraryConfig> libraries, {
+              void Function(int index, LibraryScanResult result)? onProgress,
+              TagKnowledge? knowledge,
+              NamingRules? rules,
+            }) async {
+              scanned = true;
+              return ScanReport(
+                libraries: const <LibraryScanResult>[],
+                elapsed: Duration.zero,
+              );
+            },
+      );
+      cache.cached = sampleReport();
+      cache.cachedContext = library.cacheContext();
+
+      expect(await library.loadCache(), isTrue);
+      expect(library.totalEntryCount, 1);
+      expect(scanned, isFalse);
+    });
+
+    test('rescan 用新结果整份替换并落缓存', () async {
+      final InMemoryScanCacheStore cache = InMemoryScanCacheStore();
+      final LibraryController library = await controller(
+        cache: cache,
+        scan: (
+          List<LibraryConfig> libraries, {
+          void Function(int index, LibraryScanResult result)? onProgress,
+          TagKnowledge? knowledge,
+          NamingRules? rules,
+        }) async => sampleReport(),
+      );
+
+      await library.rescan();
+
+      expect(library.totalEntryCount, 1);
+      expect(cache.saveCount, 1);
+      expect(cache.lastSavedContext, library.cacheContext());
+      // 落盘后再 loadCache 要能读回同一份。
+      expect(await library.loadCache(), isTrue);
+    });
+
+    test('标签名单或命名判据变了，缓存就不作数', () async {
+      final InMemoryScanCacheStore cache = InMemoryScanCacheStore();
+      final LibraryController library = await controller(
+        cache: cache,
+        scan:
+            (
+              List<LibraryConfig> libraries, {
+              void Function(int index, LibraryScanResult result)? onProgress,
+              TagKnowledge? knowledge,
+              NamingRules? rules,
+            }) async => ScanReport(
+              libraries: const <LibraryScanResult>[],
+              elapsed: Duration.zero,
+            ),
+      );
+      cache.cached = sampleReport();
+      cache.cachedContext = library.cacheContext();
+
+      // 同一份名单：认。
+      expect(await library.loadCache(), isTrue);
+
+      // 改了命名判据：解析结果会不同，缓存作废。
+      cache.cachedContext = jsonEncode(<String, dynamic>{'旧': '指纹'});
+      expect(await library.loadCache(), isFalse);
+    });
+  });
+
+  group('启动次序', () {
+    test('bootstrap 先出缓存墙，再扫描、最后落缓存', () async {
+      final List<String> order = <String>[];
+      final InMemoryScanCacheStore inner = InMemoryScanCacheStore();
+      final AppState state = AppState(
+        store: InMemorySettingsStore(
+          const AppSettings(
+            libraries: <LibraryConfig>[LibraryConfig(path: r'D:\media')],
+          ),
+        ),
+        cacheStore: _OrderLogCache(inner, order),
+        detectHandler: (String preferred) async => null,
+        consoleCheckHandler: (String path) async => false,
+        scanHandler:
+            (
+              List<LibraryConfig> libraries, {
+              void Function(int index, LibraryScanResult result)? onProgress,
+              TagKnowledge? knowledge,
+              NamingRules? rules,
+            }) async {
+              order.add('scan');
+              return sampleReport();
+            },
+        playHandler: (MpvPlayRequest request) async => MpvLaunchResult.success(
+          request.executable,
+          request.episodes.length,
+        ),
+      );
+      inner.cached = sampleReport();
+      inner.cachedContext = state.library.cacheContext();
+
+      await state.bootstrap();
+
+      expect(order, <String>['load', 'scan', 'save']);
+      expect(state.library.totalEntryCount, 1);
+    });
+  });
+}
+
+/// 给 [InMemoryScanCacheStore] 套一层调用日志，用来断言「load → scan → save」。
+class _OrderLogCache implements ScanCacheStore {
+  _OrderLogCache(this._inner, this.order);
+
+  final ScanCacheStore _inner;
+  final List<String> order;
+
+  @override
+  Future<ScanReport?> load(String context) async {
+    order.add('load');
+    return _inner.load(context);
+  }
+
+  @override
+  Future<void> save(String context, ScanReport report) async {
+    order.add('save');
+    return _inner.save(context, report);
+  }
+}

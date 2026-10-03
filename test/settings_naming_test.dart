@@ -5,6 +5,7 @@ import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_naming.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -26,6 +27,7 @@ void main() {
   }) async {
     final AppState state = AppState(
       store: store ?? InMemorySettingsStore(settings ?? const AppSettings()),
+      cacheStore: const NullScanCacheStore(),
       detectHandler: (String preferred) async => null,
       consoleCheckHandler: (String path) async => false,
       scanHandler:

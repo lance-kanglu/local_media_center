@@ -37,6 +37,38 @@ class MediaEpisode {
 
   final int sizeBytes;
 
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'path': path,
+    'fileName': fileName,
+    'displayName': displayName,
+    'episodeTitle': episodeTitle,
+    'number': number,
+    'numberValue': numberValue,
+    'marks': List<String>.from(marks),
+    'sizeBytes': sizeBytes,
+  };
+
+  static MediaEpisode? fromJson(Map<String, dynamic> json) {
+    final String? path = json['path'] as String?;
+    if (path == null || path.isEmpty) {
+      return null;
+    }
+    return MediaEpisode(
+      path: path,
+      fileName: (json['fileName'] as String?) ?? '',
+      displayName: (json['displayName'] as String?) ?? '',
+      episodeTitle: json['episodeTitle'] as String?,
+      number: json['number'] as String?,
+      numberValue: (json['numberValue'] as num?)?.toInt(),
+      marks: <String>[
+        for (final Object? item
+            in (json['marks'] as List?) ?? const <Object?>[])
+          if (item is String) item,
+      ],
+      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+    );
+  }
+
   /// 列表里展示的主标题：优先单集名称，其次集数，最后退回文件名。
   String get label =>
       episodeTitle ?? (number == null ? displayName : '第 $number 集');

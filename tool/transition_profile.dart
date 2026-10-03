@@ -41,6 +41,7 @@ import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
+import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -171,6 +172,8 @@ Future<void> main(List<String> args) async {
     store: _ReadOnlyStore(
       libraryOverride: libraryOverride.isEmpty ? null : libraryOverride,
     ),
+    // 测量台承诺绝不写盘：缓存也不读不写，量的是真实扫描路径。
+    cacheStore: const NullScanCacheStore(),
   );
 
   SchedulerBinding.instance.addTimingsCallback((List<FrameTiming> batch) {

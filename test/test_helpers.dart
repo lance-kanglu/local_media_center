@@ -6,6 +6,7 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/library_scanner.dart';
+import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/widgets/media_image.dart';
 
@@ -48,6 +49,10 @@ void enableRealImageLoading() {
 /// 日志里没有任何报错。踩过一次 (AppState 保存播放记录时未 await 的写盘)，
 /// 因此 widget 测试里任何 `Future` 形式的文件操作都不允许存在。
 /// 只读的同步文件操作 (`listSync`、`statSync`) 不受影响，可以照常使用。
+///
+/// 同一条约束适用于扫描缓存：构造 `AppState` / `LibraryController` 时必须传
+/// [NullScanCacheStore] 或 [InMemoryScanCacheStore]，否则 `FileScanCacheStore`
+/// 会去读写 `%APPDATA%` 下的真实文件，测试照样悬挂。
 class InMemorySettingsStore extends SettingsStore {
   InMemorySettingsStore(this._settings, {this.loadResult});
 
@@ -70,6 +75,39 @@ class InMemorySettingsStore extends SettingsStore {
   Future<void> save(AppSettings settings) async {
     _settings = settings;
     saveCount++;
+  }
+}
+
+/// 内存版扫描缓存：按真实语义比对指纹 (context 对不上就当没有缓存)，
+/// 并记下载入 / 写入次数与当时的指纹，供用例断言「启动先出墙、扫完再落盘」。
+class InMemoryScanCacheStore implements ScanCacheStore {
+  InMemoryScanCacheStore({this.cached, this.cachedContext});
+
+  /// 预置的缓存内容与它的指纹。
+  ScanReport? cached;
+  String? cachedContext;
+
+  int loadCount = 0;
+  int saveCount = 0;
+  String? lastLoadedContext;
+  String? lastSavedContext;
+
+  @override
+  Future<ScanReport?> load(String context) async {
+    loadCount++;
+    lastLoadedContext = context;
+    if (cached == null || cachedContext != context) {
+      return null;
+    }
+    return cached;
+  }
+
+  @override
+  Future<void> save(String context, ScanReport report) async {
+    saveCount++;
+    lastSavedContext = context;
+    cached = report;
+    cachedContext = context;
   }
 }
 

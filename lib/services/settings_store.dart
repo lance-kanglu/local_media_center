@@ -337,6 +337,21 @@ class SettingsLoadResult {
   }
 }
 
+/// 应用数据目录：`%APPDATA%\local_media_center`，拿不到 APPDATA 时退回用户主目录。
+/// 配置 (config.json) 与扫描缓存 (scan_cache.json) 都落在这里。
+Directory resolveAppDataDirectory() {
+  final Map<String, String> env = Platform.environment;
+  final String? appData = env['APPDATA'] ?? env['XDG_CONFIG_HOME'];
+  if (appData != null && appData.trim().isNotEmpty) {
+    return Directory('$appData${Platform.pathSeparator}local_media_center');
+  }
+  final String? home = env['USERPROFILE'] ?? env['HOME'];
+  if (home != null && home.trim().isNotEmpty) {
+    return Directory('$home${Platform.pathSeparator}.local_media_center');
+  }
+  return Directory.systemTemp;
+}
+
 /// 配置读写。零第三方依赖，直接落在 `%APPDATA%` 下。
 ///
 /// 写入是三步的原子流程：先写 `config.json.tmp`，再把旧主文件挪成
@@ -352,22 +367,8 @@ class SettingsStore {
   static const String _fileName = 'config.json';
 
   /// 配置目录：`%APPDATA%\local_media_center`，拿不到 APPDATA 时退回用户主目录。
-  Directory resolveDirectory() {
-    final Directory? override = overrideDirectory;
-    if (override != null) {
-      return override;
-    }
-    final Map<String, String> env = Platform.environment;
-    final String? appData = env['APPDATA'] ?? env['XDG_CONFIG_HOME'];
-    if (appData != null && appData.trim().isNotEmpty) {
-      return Directory('$appData${Platform.pathSeparator}local_media_center');
-    }
-    final String? home = env['USERPROFILE'] ?? env['HOME'];
-    if (home != null && home.trim().isNotEmpty) {
-      return Directory('$home${Platform.pathSeparator}.local_media_center');
-    }
-    return Directory.systemTemp;
-  }
+  Directory resolveDirectory() =>
+      overrideDirectory ?? resolveAppDataDirectory();
 
   File resolveFile() =>
       File('${resolveDirectory().path}${Platform.pathSeparator}$_fileName');

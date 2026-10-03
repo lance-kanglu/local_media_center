@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../services/mpv_launcher.dart';
+import '../services/scan_cache.dart';
 import '../services/settings_store.dart';
 import '../services/watch_later_store.dart';
 import 'catalog_controller.dart';
@@ -24,11 +25,13 @@ class AppState extends ChangeNotifier {
     MpvConsoleCheckHandler? consoleCheckHandler,
     LibraryScanHandler? scanHandler,
     WatchLaterStore? watchLaterStore,
+    ScanCacheStore? cacheStore,
   }) {
     final SettingsController config = SettingsController(store: store);
     final LibraryController library = LibraryController(
       config,
       scanHandler: scanHandler,
+      cacheStore: cacheStore,
     );
     return AppState._(
       config,
@@ -84,6 +87,8 @@ class AppState extends ChangeNotifier {
     // 先把上次选中的媒体库与排序方式接回来，再扫描 —— 首次画出来的墙就是用户
     // 上次离开时的样子，不会先闪一下「全部媒体库」再切成某个库。
     catalog.restoreStoredSelection();
+    // 缓存里的墙先上屏，扫描在下面慢慢刷：首帧不用等全量遍历。
+    await library.loadCache();
     await player.detect();
     _booting = false;
     notifyListeners();

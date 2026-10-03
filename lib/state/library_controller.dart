@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../models/media_entry.dart';
@@ -6,6 +8,7 @@ import '../models/media_meta.dart';
 import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
 import '../services/library_scanner.dart';
+import '../services/scan_cache.dart';
 import '../services/settings_store.dart';
 import '../utils/text_collator.dart';
 import 'settings_controller.dart';
@@ -20,12 +23,20 @@ typedef LibraryScanHandler = Future<ScanReport> Function(
 
 /// 媒体库清单与扫描结果：添加 / 移除 / 启停媒体库、全量重扫、
 /// 扫描状态与结果查询，以及从扫描结果现算的标签索引。
+///
+/// 扫描结果同时落一份缓存 ([ScanCacheStore])：启动时 [loadCache] 先把上次的墙
+/// 放上屏，[rescan] 完成后再整份替换，用户不必对着空墙等全量遍历。
 class LibraryController extends ChangeNotifier {
-  LibraryController(this._settings, {LibraryScanHandler? scanHandler})
-    : _scanHandler = scanHandler ?? LibraryScanner.scan;
+  LibraryController(
+    this._settings, {
+    LibraryScanHandler? scanHandler,
+    ScanCacheStore? cacheStore,
+  }) : _scanHandler = scanHandler ?? LibraryScanner.scan,
+       _cache = cacheStore ?? const FileScanCacheStore();
 
   final SettingsController _settings;
   final LibraryScanHandler _scanHandler;
+  final ScanCacheStore _cache;
 
   ScanReport? _report;
   bool _scanning = false;
@@ -113,6 +124,36 @@ class LibraryController extends ChangeNotifier {
         '重新扫描即可收录。';
   }
 
+  /// 启动时先出缓存里的墙：不等扫描，把上次的结果直接放上屏。
+  ///
+  /// 指纹 (媒体库清单 / 标签名单 / 命名判据) 对不上时缓存作废，等 [rescan]。
+  /// 返回是否真的用上了缓存。
+  Future<bool> loadCache() async {
+    final ScanReport? cached = await _cache.load(cacheContext());
+    if (cached == null) {
+      return false;
+    }
+    _report = cached;
+    notifyListeners();
+    return true;
+  }
+
+  /// 缓存指纹：决定「上次的解析结果这次还作不作数」。
+  ///
+  /// 媒体库清单、标签名单、命名判据任一变化，目录名 / 文件名的解析结果就会不同，
+  /// 缓存跟着作废 —— 宁可退回「等扫描」，也不能拿旧规则的结果糊弄用户。
+  String cacheContext() {
+    final AppSettings settings = _settings.settings;
+    return jsonEncode(<String, dynamic>{
+      'libraries': <Map<String, dynamic>>[
+        for (final LibraryConfig library in settings.libraries)
+          library.toJson(),
+      ],
+      'tagKnowledge': settings.tagKnowledge.toJson(),
+      'namingRules': settings.namingRules.toJson(),
+    });
+  }
+
   /// 全量重扫所有启用的媒体库。
   Future<void> rescan() async {
     final List<LibraryConfig> libraries = _settings.settings.libraries;
@@ -144,6 +185,9 @@ class LibraryController extends ChangeNotifier {
         rules: _settings.settings.namingRules,
       );
       _report = report;
+      // 整份结果落缓存，供下次启动先出墙；写失败不影响本次结果 (FileScanCacheStore
+      // 自己吞掉并打日志)。
+      await _cache.save(cacheContext(), report);
 
       final List<String> failures = <String>[
         for (final LibraryScanResult result in report.libraries)
