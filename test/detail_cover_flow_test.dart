@@ -213,12 +213,29 @@ void main() {
     expect(backdropCover(tester), endsWith(coverName(3)));
     expect(activeCover(tester), 3);
 
-    // 指针离开选集区：回到续播那一集那张 —— 按返回时与墙上那张又是同一张，
-    // Hero 飞回去不必中途换图。
+    // 光标移到两张卡片之间的空隙：预览停在最后指向的那一张，不回落默认那张 ——
+    // 回落的话，光标从一集移到下一集时一路上会闪两下 (默认 → 目标)。
+    final Finder hoveredTile = find.byKey(const ValueKey<String>('episode-3'));
+    final Finder nextTile = find.byKey(const ValueKey<String>('episode-4'));
+    final Rect tileRect = tester.getRect(hoveredTile);
+    final Rect nextRect = tester.getRect(nextTile);
+    await gesture.moveTo(
+      Offset((tileRect.right + nextRect.left) / 2, tileRect.center.dy),
+    );
+    await tester.pumpAndSettle();
+    expect(heroCover(tester), endsWith(coverName(3)), reason: '空隙里也不回落');
+
+    // 离开整个选集区也一样留在原处。
     await gesture.moveTo(const Offset(5, 5));
     await tester.pumpAndSettle();
-    expect(heroCover(tester), endsWith(coverName(2)));
-    expect(activeCover(tester), 2);
+    expect(heroCover(tester), endsWith(coverName(3)));
+    expect(activeCover(tester), 3);
+
+    // 再指向下一集：预览跟着走。
+    await gesture.moveTo(tester.getCenter(nextTile));
+    await tester.pumpAndSettle();
+    expect(heroCover(tester), endsWith(coverName(4)));
+    expect(activeCover(tester), 4);
   });
 
   testWidgets('悬停封面条上的某一张，预览的就是那一张', (WidgetTester tester) async {

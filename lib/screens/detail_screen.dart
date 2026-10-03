@@ -42,11 +42,13 @@ class _DetailScreenState extends State<DetailScreen> {
   /// 而不是每次都被重置回第一个版本。
   int? _pickedVersion;
 
-  /// 鼠标正悬停的那张封面序号 (选集卡片与封面条共用)。
-  int? _hoveredCover;
-
-  /// 键盘焦点所在的那张封面序号。
-  int? _focusedCover;
+  /// 预览停在哪一张封面：光标或键盘焦点**最后指向**的那一张。
+  ///
+  /// **离开不回落**，这是刻意的：选集卡片之间 (10 像素) 与封面缩略图之间 (10 像素)
+  /// 都有空隙，光标从一格移到下一格必然先经过空隙 —— 若在离开卡片时回落默认那张，
+  /// 一路上预览就会闪两下 (默认 → 目标)，看着像画面在抖。悬停与焦点共用这一个字段，
+  /// 于是「鼠标停在第 5 集上、又用方向键移到第 7 集」时由后动的那个说了算。
+  int? _pointedCover;
 
   /// 选集网格的 key：点封面条时靠它拿到 `RenderSliverGrid`，算要滚到哪一行。
   final GlobalKey _gridKey = GlobalKey();
@@ -142,9 +144,8 @@ class _DetailScreenState extends State<DetailScreen> {
                         selected: index,
                         onSelect: (int value) => setState(() {
                           _pickedVersion = value;
-                          // 换了版本，悬停 / 聚焦算出来的封面序号不再对应当前这一版。
-                          _hoveredCover = null;
-                          _focusedCover = null;
+                          // 换了版本，指过的那张封面序号不再对应当前这一版。
+                          _pointedCover = null;
                         }),
                       ),
                     ),
@@ -156,7 +157,7 @@ class _DetailScreenState extends State<DetailScreen> {
                       child: CoverStrip(
                         entry: entry,
                         activeIndex: currentCover,
-                        onHover: (int? value) => _setHovered(value, true),
+                        onHover: _pointAt,
                         onTap: (int coverIndex) => _scrollToEpisode(
                           entry.firstEpisodeOfCover(coverIndex),
                         ),
@@ -192,14 +193,16 @@ class _DetailScreenState extends State<DetailScreen> {
                         (BuildContext context, int i) => EpisodeTile(
                           key: ValueKey<String>('episode-$i'),
                           episode: episodes[i],
-                          onHoverChanged: (bool hovered) => _setHovered(
-                            entry.coverIndexForEpisode(i),
-                            hovered,
-                          ),
-                          onFocusChanged: (bool focused) => _setFocused(
-                            entry.coverIndexForEpisode(i),
-                            focused,
-                          ),
+                          onHoverChanged: (bool hovered) {
+                            if (hovered) {
+                              _pointAt(entry.coverIndexForEpisode(i));
+                            }
+                          },
+                          onFocusChanged: (bool focused) {
+                            if (focused) {
+                              _pointAt(entry.coverIndexForEpisode(i));
+                            }
+                          },
                           onTap: () => _play(
                             context,
                             state,
@@ -232,33 +235,20 @@ class _DetailScreenState extends State<DetailScreen> {
     return index < 0 ? 0 : index;
   }
 
-  /// 当前该显示第几张封面：悬停的 > 有键盘焦点的 > 默认那张。
-  ///
-  /// 悬停与焦点都要，是因为两种操作各有一套：鼠标进出一张卡片只改前一个，方向键把
-  /// 焦点移过来只改后一个。指针离开选集区 (或焦点移走) 就回落到默认那张，于是按返回
-  /// 时主视觉与海报墙上那张又是同一张，`Hero` 飞行不必中途换图。
+  /// 当前该显示第几张封面：最后指向的那一张，没人指过就是本版的默认那张。
   int _currentCoverIndex(MediaEntry entry, int defaultCover) {
-    final int? wanted = _hoveredCover ?? _focusedCover;
     if (entry.covers.isEmpty) {
       return 0;
     }
-    return (wanted ?? defaultCover).clamp(0, entry.covers.length - 1);
+    return (_pointedCover ?? defaultCover).clamp(0, entry.covers.length - 1);
   }
 
-  void _setHovered(int? coverIndex, bool on) {
-    final int? next = on ? coverIndex : null;
-    if (_hoveredCover == next) {
+  /// 光标或焦点指到某一张封面 (传 null 表示离开 —— 此时什么都不做，见 [_pointedCover])。
+  void _pointAt(int? coverIndex) {
+    if (coverIndex == null || _pointedCover == coverIndex) {
       return;
     }
-    setState(() => _hoveredCover = next);
-  }
-
-  void _setFocused(int? coverIndex, bool on) {
-    final int? next = on ? coverIndex : null;
-    if (_focusedCover == next) {
-      return;
-    }
-    setState(() => _focusedCover = next);
+    setState(() => _pointedCover = coverIndex);
   }
 
   /// 把这一版的封面挨个预热好 (只做一次)：之后悬停哪一集切背景都直接命中缓存。
