@@ -2,6 +2,26 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.20
+
+**三条整改，来自一次代码评审：命名规则别再堆分支、AppState 别再当门面、启动别再等全量扫描**：
+
+- **命名规则改为可配置的判据表**：
+  - 现象 (评审指出)：目录名 / 文件名的解析是「新形态就开一个分支」的补丁永动机 —— 方括号日期、集数、噪音、单集名称拆分各写死在 `FolderNameParser` / `EpisodeNameParser` 里，目录名与文件名的 `_specRe` 已经各写一份并漂移 (文件名那份多吞 `chs / v2 / repack`，目录名那份多认 `bluray / 4k / dts-hd`)；「对不上就把第一段当作品名」这类启发式没有出口，每个真实媒体库都会带来新形态，这条路的终点是规则表比业务逻辑还长；
+  - 修法：判据收敛成 `NamingRules` 一张表 —— 前导日期、方括号集数、无括号集数写法 (按序的兜底列表)、方括号噪音、标签规格、标签语言、单集名称拆分策略共七条，解析器只做按表比对。表进 `config.json` 的 `namingRules` (配置版本 6)，**默认值就是历来内置的那套规则，解析结果与从前完全一致**；启发式「第一段当作品名」变成显式策略 `TitleSplitPolicy` (`matchThenFirst` / `matchOnly` / `off`)。设置页新增「命名规则」面板：六条判据 + 拆分策略 + 「恢复默认」，判据写坏了 (非法正则) 拦住不落盘也不重扫；
+  - 防御：手改配置不再拖崩扫描 —— 非法正则回落默认判据 (`NamingRules.compile`)，捕获组不够按「没取到」处理 (此前 `match.group(2)` 直接 `RangeError`)；
+  - 测试：`test/naming_rules_test.dart` 16 条 (JSON 往返、改一条判据就改一个解析结果、写坏回落、拆分策略三态)，`test/settings_naming_test.dart` 4 条 (填表 / 应用落盘并重扫 / 写坏拦住 / 恢复默认)，既有解析器与扫描套件照旧全绿；
+- **AppState 拆成组合根**：
+  - 现象 (评审指出)：AppState 用约 40 个纯转发成员把四个控制器抹平成一个上帝对象，每加一个功能都要在门面上开个口子 —— 转发只是把耦合换个地方集中，而且已经积了 `totalSkippedVideoDirs` / `entriesOf` 两个无人调用的死 API；
+  - 修法：AppState 只留三件跨领域的事 —— `bootstrap` 的启动编排、`removeLibrary` 的「先撤选中再删库」守卫、`dispose` 收摊；其余全部归还四个控制器，界面按域直取 `config` / `library` / `catalog` / `player`。`playFrom` 的续播连播换算下放 `PlayerController` (与 `play` 同域)，媒体库清单归 `LibraryController`，`sortMode` 归 `CatalogController`。纯行为保持的重构：29 个测试套件结果与改前一致；
+- **启动两段式：先出缓存墙，后台重扫刷新**：
+  - 现象：每次启动都要等全量扫描完成才有墙，扫描虽在 isolate 里跑，首屏照样空着，媒体库越大等得越久；
+  - 修法：扫描结果整份落盘 (`%APPDATA%\local_media_center\scan_cache.json`)，`MediaEntry` / `MediaEpisode` / `MediaCover` / `MediaMeta` / `LibraryScanResult` / `ScanReport` 补上 JSON 序列化。`bootstrap` 先 `loadCache` 把上次的墙放上屏，`rescan` 完成后整份替换；缓存按上下文指纹失效 —— 媒体库清单 / 标签名单 / **命名判据**任一变化，解析结果就会不同，旧缓存直接作废 (宁可退回「等扫描」，不拿旧规则的结果糊弄)。写入两步原子 (`.tmp` → 改名)，读坏 / 读不出一律当没有缓存、不报错；
+  - 没做的事：**全量遍历本身不跳过任何目录** —— 目录 mtime 不向上传播 (深层改动不改父目录 mtime)，拿它跳过子树会漏改动。缓存解决的是首屏，不是遍历成本；
+  - 测试：`test/scan_cache_test.dart` 9 条 (文件格式往返、指纹失效、损坏 / 版本不符防御、不留临时文件、`loadCache` 只出墙不扫描、`rescan` 替换并落盘、`bootstrap` 的 load → scan → save 次序)；构造 `AppState` 一律注入缓存替身 (真实异步文件 I/O 会让 widget 测试悬挂，`test_helpers.dart` 顶部约束已补这条)。
+
+实测：`utils\test.ps1` 全量 32 个套件，31 个在包装脚本里全绿；`settings_screen_test` 三轮撞上 flutter_tester 抖动、单跑 15 条全绿 (v1.19 的基线跑同样会撞这个套件，与本批改动无关)。新增用例 29 条 (命名规则 20 + 扫描缓存 9)。
+
 ### v1.19
 
 **三条工程加固，来自一次代码评审：续播降级要说出口、目录没被收录要说原因、C++ 壳要有冒烟**：

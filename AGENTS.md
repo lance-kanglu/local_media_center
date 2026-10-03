@@ -30,29 +30,33 @@ flutter run -d windows                   # 开发调试
 lib/
   main.dart                  # 入口：主题、AppScope、启动参数解析交给 --windowed 壳
   models/                    # 纯数据：MediaEntry / MediaEpisode / MediaSeries /
-                             #   MediaCover / MediaMeta / TagKnowledge /
+                             #   MediaCover / MediaMeta / TagKnowledge / NamingRules /
                              #   LibraryConfig / ResumePoint
   services/
     library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)；
                              #   顺带数出「有视频但缺 Thumbs」的未收录目录
-    folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析
-    episode_name_parser.dart # 集数、单集名称与标记解析
+    folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析 (判据见 NamingRules)
+    episode_name_parser.dart # 集数、单集名称与标记解析 (判据见 NamingRules)
     mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
     settings_store.dart      # config.json 原子写入 + 备份恢复
+    scan_cache.dart          # 扫描结果缓存 (scan_cache.json)：启动先出墙，
+                             #   后台重扫刷新；指纹失效见 LibraryController
     watch_later_store.dart   # 读 mpv 的续播记录 (同步 API)，定「续播点」；
                              #   读不出的条目计数进快照，供首页降级提示
     image_header.dart        # 图片文件头的尺寸解析 (判断封面横向 / 竖向)
     cover_palette.dart       # 主色调提取 + Mica 管线的纯函数 (移植自参考实现)
     cover_backdrop.dart      # 详情页背景：解码 → 烘焙 Mica → 树外模糊 + 缓存
     image_decode_switch.dart # 测试用的全局图片解码开关
-  state/app_state.dart       # 组合根：启动编排 + 统一门面，四个领域控制器在
-                             #   同级文件 (settings / library / catalog / player)
+  state/app_state.dart       # 组合根：启动编排与跨领域规则 (bootstrap、删库前先撤
+                             #   选中的守卫、dispose)；四个领域控制器在同级文件
+                             #   (config / library / catalog / player)，界面直接找
+                             #   对应控制器，别再往门面上加转发
   theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
   screens/
     home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页
     detail_screen.dart + detail/    # 详情页：背景 / 主视觉 / 版本 / 选集
-    settings_screen.dart + settings/  # 设置页：媒体库 / 播放器 / 标签知识 / 扫描规则
+    settings_screen.dart + settings/  # 设置页：媒体库 / 播放器 / 标签知识 / 命名规则 / 扫描规则
   widgets/                   # 跨屏复用组件 (PosterCard、FocusableCard、FocusRing、
                              #   EdgeCrop、MediaImage...)
 test/                        # 单元 + widget 测试；test_helpers.dart 顶部有硬约束
@@ -78,6 +82,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - 扫描走同步通道 `LibraryScanner.scanWithoutIsolate` (即 `scanSync`)；
 - 图片解码由 `debugSkipMediaImageLoading` 关闭；
 - mpv 探测 / 控制台检查 / 播放动作全部经 `AppState` 构造参数注入替身；
+- 扫描缓存注入 `NullScanCacheStore` / `InMemoryScanCacheStore`（`FileScanCacheStore` 是真实异步文件 I/O）；
 - **悬停 / 聚焦类的用例要在 `setUp` 里钉住高亮模式**：`FocusableActionDetector` 的悬停回调被 `FocusManager.highlightMode` 门控 —— 桌面端 (Windows) 初始是 `traditional`，鼠标一停上去就亮；测试环境按 android 解析、初始是 `touch`，而且一旦有过指针按下就更回不去，**悬停回调根本不会触发**。写 `FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional` 才测的是真机那一档 (`test/detail_episodes_test.dart` / `test/detail_cover_flow_test.dart` 都这么做)；不钉住的话，悬停相关的断言测的是一个真机上不存在的状态 (v1.17 踩过：悬停换封面的用例一直是「没换」)。
 
 新增用例前先读 `test/test_helpers.dart` 顶部的说明。
@@ -190,6 +195,7 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 
 ## 界面约定 (有测试守着)
 
+- **解析判据集中在 `NamingRules`，默认值不许改语义**：目录名 / 文件名认哪些形态 (前导日期、方括号集数、方括号噪音、无括号集数写法、标签规格 / 语言、单集名称拆分策略) 全是 `NamingRules` 里的一条数据，解析器只按表比对；用户可在「设置 → 命名规则」改，写坏了 (非法正则 / 捕获组不够) 要拦住或回落默认，不许拖崩扫描。`NamingRules.defaults` 必须与 v1.19 及以前的解析结果**完全一致** —— 改它等于静默改所有人的墙；认新形态优先加判据数据，别回解析器里开分支 (`test/naming_rules_test.dart` 与两个解析器套件共同钉着)；
 - **字号只有五档**：30 作品标题 / 17 页面与应用标题 / 15 区块标题 / 13 正文与控件标签 / 11.5 说明与角标，档位表在各档用途写在 `AppTheme` 里。新增界面照表取档，别再引入 12 / 12.5 这类中间档 —— `test/app_theme_test.dart` 会扫 `lib/` 下每一处字号声明，出现表外的值就红；
 - **焦点只有一种表达**：谁拿到键盘焦点，谁就被一圈 2 像素琥珀金 `FocusRing` 圈住。它**只在键盘操作之后出现** (`FocusableCard` 判断 `FocusManager.highlightMode`，鼠标一按下就收走)，卡片自己的底色 / 描边 / 字重只跟着悬停走；「标签知识」的标签胶囊刻意不进焦点系统 (只能用鼠标拖拽归类)，同一栏的输入框与按钮照常可聚焦；
 - **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据。watch_later 条目**读不出来**不算错误：解析结局分三类 (视频条目 / mpv 给目录写的 redirect entry / 读不出来)，读不出来的条目数进 `WatchLaterSnapshot.unreadableCount`，经 `PlayerController.watchLaterNotice` 在首页提示降级 —— 别把它改回静默跳过，也别改成抛异常 (`test/watch_later_store_test.dart` 守着)；
