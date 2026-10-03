@@ -9,9 +9,9 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
   final AppState state = AppScope.read(context);
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 
-  final String? initial = state.libraries.isEmpty
+  final String? initial = state.library.libraries.isEmpty
       ? null
-      : state.libraries.first.path;
+      : state.library.libraries.first.path;
   final PickerResult result = await _withPickerHint(
     context,
     () => FolderPicker.pickFolder(title: '选择媒体库文件夹', initialDirectory: initial),
@@ -27,7 +27,7 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
     return;
   }
 
-  final String? error = await state.addLibrary(result.path!);
+  final String? error = await state.library.addLibrary(result.path!);
   if (error != null) {
     messenger.showSnackBar(SnackBar(content: Text(error)));
   } else {
@@ -42,7 +42,7 @@ Future<String?> pickMpvExecutable(BuildContext context) async {
     context,
     () => FolderPicker.pickFile(
       title: '选择 mpv 可执行文件',
-      initialDirectory: _directoryOf(state.mpvExecutable),
+      initialDirectory: _directoryOf(state.player.mpvExecutable),
       filterName: 'mpv (mpv.exe)',
       filterSpec: '*.exe',
     ),

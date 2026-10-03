@@ -259,11 +259,11 @@ Future<void> main(List<String> args) async {
   stdout.writeln('SCROLL: 开始读取配置并扫描媒体库...');
   await state.bootstrap();
   await _waitUntil(
-    () => !state.booting && !state.scanning,
+    () => !state.booting && !state.library.scanning,
     const Duration(seconds: 120),
     '扫描完成',
   );
-  final int seriesCount = state.visibleSeries.length;
+  final int seriesCount = state.catalog.visibleSeries.length;
   stdout.writeln('SCROLL: 扫描到 $seriesCount 部作品');
   if (seriesCount == 0) {
     stderr.writeln('SCROLL: 媒体库里一部作品都没有，无法测量');

@@ -159,6 +159,21 @@ class PlayerController extends ChangeNotifier {
     return result;
   }
 
+  /// 从续播点接着看：把该集及其之后的集数一起交给 mpv。
+  ///
+  /// 后面几集是为了连播不断档 —— mpv 从续播那一集的位置接着放，放完自动进下一集，
+  /// 与「播放全部」是同一种连播，只是起点不同。
+  Future<MpvLaunchResult> playFrom(MediaSeries series, ResumePoint resume) {
+    final MediaEntry entry = series.versions[resume.versionIndex];
+    final int at = entry.episodes.indexWhere(
+      (MediaEpisode episode) => episode.path == resume.episode.path,
+    );
+    final List<MediaEpisode> episodes = at < 0
+        ? <MediaEpisode>[resume.episode]
+        : entry.episodes.sublist(at);
+    return play(series, episodes, episodeLabel: resume.episode.label);
+  }
+
   /// 清空播放记录；不等落盘，界面先更新。
   void clearRecent() {
     unawaited(

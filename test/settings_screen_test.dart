@@ -247,7 +247,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '应用'));
     await tester.pumpAndSettle();
 
-    expect(state.settings.mpvPath, r'C:\tools\mpv.exe');
+    expect(state.config.settings.mpvPath, r'C:\tools\mpv.exe');
     expect(store.settings.mpvPath, r'C:\tools\mpv.exe');
     expect(store.saveCount, greaterThan(0));
   });
@@ -268,15 +268,15 @@ void main() {
     await pumpAt(tester, state, const SettingsScreen());
 
     // 默认值：不让 mpv 全屏、自动读取字幕子目录，文件夹名是 Subs。
-    expect(state.settings.mpvFullscreen, isFalse);
-    expect(state.settings.autoLoadSubtitles, isTrue);
-    expect(state.settings.subtitleFolderName, 'Subs');
+    expect(state.config.settings.mpvFullscreen, isFalse);
+    expect(state.config.settings.autoLoadSubtitles, isTrue);
+    expect(state.config.settings.subtitleFolderName, 'Subs');
 
     await tester.tap(
       find.byKey(const ValueKey<String>('mpv-fullscreen-switch')),
     );
     await tester.pumpAndSettle();
-    expect(state.settings.mpvFullscreen, isTrue);
+    expect(state.config.settings.mpvFullscreen, isTrue);
     expect(store.settings.mpvFullscreen, isTrue);
 
     await tester.enterText(
@@ -285,7 +285,7 @@ void main() {
     );
     await tester.tap(find.widgetWithText(OutlinedButton, '应用'));
     await tester.pumpAndSettle();
-    expect(state.settings.subtitleFolderName, 'Subtitles');
+    expect(state.config.settings.subtitleFolderName, 'Subtitles');
     expect(store.settings.subtitleFolderName, 'Subtitles');
 
     // 关掉开关：输入框随之禁用，播放时一个字幕目录都不会交给 mpv。
@@ -293,7 +293,7 @@ void main() {
       find.byKey(const ValueKey<String>('subtitle-auto-switch')),
     );
     await tester.pumpAndSettle();
-    expect(state.settings.autoLoadSubtitles, isFalse);
+    expect(state.config.settings.autoLoadSubtitles, isFalse);
     expect(store.settings.autoLoadSubtitles, isFalse);
     expect(
       tester
@@ -316,7 +316,7 @@ void main() {
     );
     await tester.tap(find.widgetWithText(OutlinedButton, '应用'));
     await tester.pumpAndSettle();
-    expect(state.settings.subtitleFolderName, 'Subs');
+    expect(state.config.settings.subtitleFolderName, 'Subs');
     expect(store.settings.subtitleFolderName, 'Subs');
   });
 
@@ -336,8 +336,8 @@ void main() {
     await pumpAt(tester, state, const SettingsScreen());
 
     // 不内置任何标签：两张名单一开始都是空的。
-    expect(state.settings.tagKnowledge.groups, isEmpty);
-    expect(state.settings.tagKnowledge.studios, isEmpty);
+    expect(state.config.settings.tagKnowledge.groups, isEmpty);
+    expect(state.config.settings.tagKnowledge.studios, isEmpty);
     expect(find.text('未知'), findsOneWidget);
     expect(find.text('制作公司'), findsOneWidget);
     expect(find.text('压制 / 字幕组'), findsOneWidget);
@@ -350,7 +350,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('tag-group-add')));
     await tester.pumpAndSettle();
 
-    expect(state.settings.tagKnowledge.groups, contains('Mabors-Raws'));
+    expect(state.config.settings.tagKnowledge.groups, contains('Mabors-Raws'));
     expect(store.settings.tagKnowledge.groups, contains('Mabors-Raws'));
     expect(store.saveCount, greaterThan(0));
 
@@ -362,7 +362,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey<String>('tag-group-add')));
     await tester.pumpAndSettle();
     expect(
-      state.settings.tagKnowledge.groups.where(
+      state.config.settings.tagKnowledge.groups.where(
         (String g) => g == 'mabors-raws',
       ),
       isEmpty,
@@ -377,7 +377,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(state.settings.tagKnowledge.groups, isNot(contains('Mabors-Raws')));
+    expect(
+      state.config.settings.tagKnowledge.groups,
+      isNot(contains('Mabors-Raws')),
+    );
     expect(store.settings.tagKnowledge.groups, isNot(contains('Mabors-Raws')));
 
     // 重复添加时弹出的 SnackBar 留有自动消失计时器，测试结束前排干它。
@@ -410,27 +413,27 @@ void main() {
 
     // 扫描之后，制作公司与压制组的候选标签全都落在「未知」里。
     expect(
-      state.unknownTags,
+      state.library.unknownTags,
       containsAll(<String>['TRIGGER', 'VCB-Studio', 'MagicStar']),
     );
 
     await pumpAt(tester, state, const SettingsScreen());
 
     await _dragChip(tester, from: 'unknown', tag: 'TRIGGER', to: 'studio');
-    expect(state.settings.tagKnowledge.studios, <String>['TRIGGER']);
+    expect(state.config.settings.tagKnowledge.studios, <String>['TRIGGER']);
     expect(store.settings.tagKnowledge.studios, <String>['TRIGGER']);
     // 归类后重新扫描，它不再需要用户操心。
-    expect(state.unknownTags, isNot(contains('TRIGGER')));
+    expect(state.library.unknownTags, isNot(contains('TRIGGER')));
 
     await _dragChip(tester, from: 'unknown', tag: 'VCB-Studio', to: 'group');
-    expect(state.settings.tagKnowledge.groups, <String>['VCB-Studio']);
+    expect(state.config.settings.tagKnowledge.groups, <String>['VCB-Studio']);
     // 一个标签只归一栏。
-    expect(state.settings.tagKnowledge.studios, <String>['TRIGGER']);
+    expect(state.config.settings.tagKnowledge.studios, <String>['TRIGGER']);
 
     // 拖回「未知」即撤销归类。
     await _dragChip(tester, from: 'studio', tag: 'TRIGGER', to: 'unknown');
-    expect(state.settings.tagKnowledge.studios, isEmpty);
-    expect(state.unknownTags, contains('TRIGGER'));
+    expect(state.config.settings.tagKnowledge.studios, isEmpty);
+    expect(state.library.unknownTags, contains('TRIGGER'));
   });
 
   testWidgets('标签知识：点标签等于在海报墙搜索它', (WidgetTester tester) async {
@@ -455,7 +458,7 @@ void main() {
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
 
-    expect(state.query, isEmpty);
+    expect(state.catalog.query, isEmpty);
     await tester.tap(
       find.descendant(
         of: find.byKey(const ValueKey<String>('tag-pool-unknown')),
@@ -464,7 +467,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(state.query, 'TRIGGER');
+    expect(state.catalog.query, 'TRIGGER');
   });
 
   testWidgets('标签知识：当前扫描里没有的标签渲染成灰色', (WidgetTester tester) async {
@@ -517,7 +520,7 @@ void main() {
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
-    expect(state.scannedTagTexts, isNull);
+    expect(state.library.scannedTagTexts, isNull);
 
     await pumpAt(tester, state, const SettingsScreen());
     expect(_chipColor(tester, 'studio', 'WIT STUDIO'), AppTheme.accent);
@@ -588,7 +591,7 @@ void main() {
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
 
-    expect(state.unknownTags.length, 10);
+    expect(state.library.unknownTags.length, 10);
 
     double poolHeight(String pool) =>
         tester.getSize(find.byKey(ValueKey<String>('tag-pool-$pool'))).height;

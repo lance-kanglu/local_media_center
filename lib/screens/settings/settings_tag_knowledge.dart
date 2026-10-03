@@ -54,11 +54,11 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    final TagKnowledge knowledge = state.settings.tagKnowledge;
+    final TagKnowledge knowledge = state.config.settings.tagKnowledge;
     // 扫描进行中时先别改名单：改完马上又要重扫，两边会打架。
-    final bool enabled = !state.scanning;
+    final bool enabled = !state.library.scanning;
     // 当前扫描里出现过的标签；为 null 表示还没有扫描结果，无法判断，一律按「在库里」画。
-    final Set<String>? seen = state.scannedTagTexts;
+    final Set<String>? seen = state.library.scannedTagTexts;
 
     return SettingsPanel(
       title: '标签知识',
@@ -84,7 +84,7 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
               Expanded(
                 child: _TagPool(
                   bucket: _TagBucket.unknown,
-                  entries: state.unknownTags,
+                  entries: state.library.unknownTags,
                   emptyHint: '媒体库里还没有需要归类的标签',
                   enabled: enabled,
                   onAccept: (String tag) =>
@@ -141,7 +141,7 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
   /// 目标是「未知」时只摘不写 —— 「未知」栏本身是从扫描结果现算的，
   /// 撤销归类的标签只要还在媒体库里就会自己回到那一栏。
   void _move(AppState state, String tag, _TagBucket target) {
-    final TagKnowledge knowledge = state.settings.tagKnowledge;
+    final TagKnowledge knowledge = state.config.settings.tagKnowledge;
     final List<String> groups = <String>[
       for (final String item in knowledge.groups)
         if (!_sameTag(item, tag)) item,
@@ -155,7 +155,7 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
     } else if (target == _TagBucket.studio) {
       studios.add(tag);
     }
-    state.updateTagKnowledge(
+    state.library.updateTagKnowledge(
       TagKnowledge.sanitized(groups: groups, studios: studios),
     );
   }
@@ -166,7 +166,7 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
     if (trimmed.isEmpty) {
       return;
     }
-    final TagKnowledge knowledge = state.settings.tagKnowledge;
+    final TagKnowledge knowledge = state.config.settings.tagKnowledge;
     final bool exists = target == _TagBucket.group
         ? knowledge.containsGroup(trimmed)
         : knowledge.containsStudio(trimmed);

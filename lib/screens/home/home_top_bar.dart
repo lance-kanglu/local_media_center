@@ -48,7 +48,7 @@ class _HomeTopBarState extends State<HomeTopBar> {
   /// 那条路径不经过输入框，所以这里要把输入框跟到状态后面，
   /// 用户回到海报墙才看得到自己刚才点的是什么。
   void _syncQueryFromState() {
-    final String query = _state?.query ?? '';
+    final String query = _state?.catalog.query ?? '';
     if (_controller.text == query) {
       return;
     }
@@ -61,7 +61,7 @@ class _HomeTopBarState extends State<HomeTopBar> {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    final Duration? elapsed = state.lastScanElapsed;
+    final Duration? elapsed = state.library.lastScanElapsed;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(kPagePadding, 14, kPagePadding, 12),
@@ -94,10 +94,10 @@ class _HomeTopBarState extends State<HomeTopBar> {
           const _SortButton(),
           const SizedBox(width: 6),
           IconButton(
-            tooltip: state.scanning ? '正在扫描' : '重新扫描媒体库',
-            onPressed: state.scanning || !state.hasLibraries
+            tooltip: state.library.scanning ? '正在扫描' : '重新扫描媒体库',
+            onPressed: state.library.scanning || !state.library.hasLibraries
                 ? null
-                : state.rescan,
+                : state.library.rescan,
             icon: const Icon(Icons.refresh_rounded),
           ),
           IconButton(
@@ -121,15 +121,15 @@ class _StatsText extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!state.hasLibraries) {
+    if (!state.library.hasLibraries) {
       return const Text(
         '尚未添加媒体库',
         style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       );
     }
     final List<String> parts = <String>[
-      '${state.visibleSeries.length} 部作品',
-      '${state.totalEntryCount} 个海报入口',
+      '${state.catalog.visibleSeries.length} 部作品',
+      '${state.library.totalEntryCount} 个海报入口',
     ];
     if (elapsed != null) {
       parts.add('扫描用时 ${elapsed!.inMilliseconds} ms');
@@ -156,7 +156,7 @@ class _SearchField extends StatelessWidget {
       height: AppTheme.controlHeight,
       child: TextField(
         controller: controller,
-        onChanged: state.setQuery,
+        onChanged: state.catalog.setQuery,
         style: const TextStyle(fontSize: 13),
         decoration: InputDecoration(
           hintText: '搜索标题 / 标签 / 文件名',
@@ -174,14 +174,14 @@ class _SearchField extends StatelessWidget {
             minWidth: 32,
             minHeight: AppTheme.controlHeight,
           ),
-          suffixIcon: state.query.isEmpty
+          suffixIcon: state.catalog.query.isEmpty
               ? null
               : IconButton(
                   icon: const Icon(Icons.close_rounded, size: 15),
                   tooltip: '清空',
                   onPressed: () {
                     controller.clear();
-                    state.setQuery('');
+                    state.catalog.setQuery('');
                   },
                 ),
           suffixIconConstraints: const BoxConstraints(minWidth: 28),
@@ -206,7 +206,7 @@ class _SortButtonState extends State<_SortButton> {
     final AppState state = AppScope.of(context);
     return PopupMenuButton<SortMode>(
       tooltip: '排序方式',
-      onSelected: state.setSortMode,
+      onSelected: state.catalog.setSortMode,
       position: PopupMenuPosition.under,
       color: AppTheme.surfaceHigh,
       // PopupMenuButton 的 child 会被它内部的 InkWell 包住，水波纹 (splash) 与按下高亮
@@ -222,11 +222,11 @@ class _SortButtonState extends State<_SortButton> {
             child: Row(
               children: <Widget>[
                 Icon(
-                  state.sortMode == mode
+                  state.catalog.sortMode == mode
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_unchecked_rounded,
                   size: 15,
-                  color: state.sortMode == mode
+                  color: state.catalog.sortMode == mode
                       ? AppTheme.accent
                       : AppTheme.textSecondary,
                 ),
@@ -260,7 +260,10 @@ class _SortButtonState extends State<_SortButton> {
             children: <Widget>[
               const Icon(Icons.sort_rounded, size: 16),
               const SizedBox(width: 8),
-              Text(state.sortMode.label, style: const TextStyle(fontSize: 13)),
+              Text(
+                state.catalog.sortMode.label,
+                style: const TextStyle(fontSize: 13),
+              ),
               const SizedBox(width: 4),
               const Icon(Icons.expand_more_rounded, size: 16),
             ],

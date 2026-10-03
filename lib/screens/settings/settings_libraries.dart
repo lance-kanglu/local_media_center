@@ -14,7 +14,7 @@ class LibrariesSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    final List<LibraryConfig> libraries = state.libraries;
+    final List<LibraryConfig> libraries = state.library.libraries;
 
     return SettingsPanel(
       title: '媒体库',
@@ -44,11 +44,13 @@ class LibrariesSection extends StatelessWidget {
               if (i > 0) const Divider(height: 20),
               _LibraryRow(
                 library: libraries[i],
-                entryCount: state.entryCountOf(libraries[i].path),
-                skippedVideoDirCount: state.skippedVideoDirCountOf(
+                entryCount: state.library.entryCountOf(libraries[i].path),
+                skippedVideoDirCount: state.library.skippedVideoDirCountOf(
                   libraries[i].path,
                 ),
-                skippedVideoDirs: state.skippedVideoDirsOf(libraries[i].path),
+                skippedVideoDirs: state.library.skippedVideoDirsOf(
+                  libraries[i].path,
+                ),
               ),
             ],
         ],
@@ -147,7 +149,7 @@ class _LibraryRow extends StatelessWidget {
           message: library.enabled ? '停用 (不参与扫描)' : '启用',
           child: Switch(
             value: library.enabled,
-            onChanged: (_) => state.toggleLibrary(library.path),
+            onChanged: (_) => state.library.toggleLibrary(library.path),
           ),
         ),
         IconButton(
@@ -160,7 +162,7 @@ class _LibraryRow extends StatelessWidget {
   }
 
   static String? _errorOf(AppState state, String path) {
-    final ScanReport? report = state.report;
+    final ScanReport? report = state.library.report;
     if (report == null) {
       return null;
     }

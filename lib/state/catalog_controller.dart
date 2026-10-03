@@ -33,6 +33,9 @@ class CatalogController extends ChangeNotifier {
 
   String get query => _query;
 
+  /// 当前排序方式 (存放在配置里，排序是浏览视图的事)。
+  SortMode get sortMode => _settings.settings.sortMode;
+
   /// 当前选中的媒体库路径，null 表示全部媒体库。
   String? get activeLibraryPath => _activeLibraryPath;
 

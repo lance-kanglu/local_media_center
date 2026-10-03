@@ -40,7 +40,7 @@ class ContinueWatching extends StatelessWidget {
               ),
               const Spacer(),
               TextButton(
-                onPressed: state.clearRecent,
+                onPressed: state.player.clearRecent,
                 child: const Text('清空记录'),
               ),
             ],
@@ -55,7 +55,9 @@ class ContinueWatching extends StatelessWidget {
                   const SizedBox(width: 10),
               itemBuilder: (BuildContext context, int index) {
                 final RecentPlay item = entries[index];
-                final MediaSeries? series = state.seriesById(item.seriesKey);
+                final MediaSeries? series = state.catalog.seriesById(
+                  item.seriesKey,
+                );
                 // 这条记录对应的那一集的封面 (一个入口目录的封面常常一集一张)；
                 // 找不到就退回主版本的第一张。
                 final MediaCover? cover =

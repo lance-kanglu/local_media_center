@@ -195,12 +195,12 @@ Future<void> main(List<String> args) async {
   stdout.writeln('PROFILE: 开始读取配置并扫描媒体库...');
   await state.bootstrap();
   await _waitUntil(
-    () => !state.booting && !state.scanning,
+    () => !state.booting && !state.library.scanning,
     const Duration(seconds: 120),
     '扫描完成',
   );
 
-  final List<MediaSeries> series = state.visibleSeries;
+  final List<MediaSeries> series = state.catalog.visibleSeries;
   stdout.writeln('PROFILE: 扫描到 ${series.length} 部作品');
   if (series.isEmpty) {
     stderr.writeln('PROFILE: 媒体库里一部作品都没有，无法测量');

@@ -365,8 +365,8 @@ void main() {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);
 
-    expect(state.visibleSeries.length, 1);
-    expect(state.visibleSeries.single.title, 'SSSS.古立特');
+    expect(state.catalog.visibleSeries.length, 1);
+    expect(state.catalog.visibleSeries.single.title, 'SSSS.古立特');
     expect(find.byType(PosterCard), findsOneWidget);
     // 图片解码在测试里被关掉，占位图也会渲染标题，所以标题文本出现两次。
     expect(find.text('SSSS.古立特'), findsNWidgets(2));
@@ -424,8 +424,8 @@ void main() {
       <String>['SSSS.古立特 [01].mp4', 'SSSS.古立特 [02].mp4'],
     );
     // 连播也写播放记录，记的是起点那一集 —— 否则「继续观看」里永远不出现连播过的作品。
-    expect(state.recentPlays.single.title, contains('SSSS.古立特'));
-    expect(state.recentPlays.single.episodeLabel, contains('01'));
+    expect(state.player.recentPlays.single.title, contains('SSSS.古立特'));
+    expect(state.player.recentPlays.single.episodeLabel, contains('01'));
   });
 
   testWidgets('切换版本后选集列表与播放请求都改用该版本，并带上外挂字幕目录', (WidgetTester tester) async {
@@ -487,12 +487,12 @@ void main() {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);
 
-    state.setQuery('不存在的关键字');
+    state.catalog.setQuery('不存在的关键字');
     await tester.pumpAndSettle();
     expect(find.byType(PosterCard), findsNothing);
     expect(find.textContaining('没有匹配'), findsOneWidget);
 
-    state.setQuery('VCB-Studio');
+    state.catalog.setQuery('VCB-Studio');
     await tester.pumpAndSettle();
     expect(find.byType(PosterCard), findsOneWidget);
   });
@@ -510,7 +510,7 @@ void main() {
 
     // 退回海报墙，并把标签原文写进搜索框 (搜索框不是发起搜索的一方，要跟到状态后面)。
     expect(find.byType(DetailScreen), findsNothing);
-    expect(state.query, 'XKsub');
+    expect(state.catalog.query, 'XKsub');
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       'XKsub',
@@ -521,7 +521,7 @@ void main() {
     // 清空按钮把标签清掉，海报墙恢复。
     await tester.tap(find.byTooltip('清空'));
     await tester.pumpAndSettle();
-    expect(state.query, isEmpty);
+    expect(state.catalog.query, isEmpty);
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       isEmpty,
@@ -546,7 +546,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('标签知识'), findsNothing, reason: '点标签应当退回海报墙');
-    expect(state.query, 'TRIGGER');
+    expect(state.catalog.query, 'TRIGGER');
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
       'TRIGGER',
@@ -577,7 +577,7 @@ void main() {
     await pumpApp(tester, state);
 
     expect(find.textContaining('已从备份'), findsOneWidget);
-    expect(state.configNotice, isNotNull);
+    expect(state.config.configNotice, isNotNull);
   });
 
   testWidgets('旧配置里的标签名单被清空时给出提示，并把迁移结果落盘', (WidgetTester tester) async {
@@ -701,10 +701,10 @@ void main() {
           MpvLaunchResult.success(request.executable, request.episodes.length),
     );
     await restarted.bootstrap();
-    expect(restarted.activeLibraryPath, second.path);
-    expect(restarted.sortMode, SortMode.recent);
+    expect(restarted.catalog.activeLibraryPath, second.path);
+    expect(restarted.catalog.sortMode, SortMode.recent);
     expect(
-      restarted.visibleSeries.map((dynamic s) => s.title).toList(),
+      restarted.catalog.visibleSeries.map((dynamic s) => s.title).toList(),
       <String>['银河英雄传说'],
     );
   });
@@ -735,7 +735,7 @@ void main() {
     await state.bootstrap();
     await pumpApp(tester, state);
 
-    expect(state.activeLibraryPath, isNull, reason: '过期的选择要退回全部媒体库');
+    expect(state.catalog.activeLibraryPath, isNull, reason: '过期的选择要退回全部媒体库');
     expect(find.byType(PosterCard), findsOneWidget);
     // 过期选择就地清掉，免得每次启动都白试一遍。
     expect(live.settings.activeLibraryPath, isEmpty);

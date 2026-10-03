@@ -78,13 +78,13 @@ class _DetailScreenState extends State<DetailScreen> {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    final MediaSeries? series = state.seriesById(widget.seriesId);
+    final MediaSeries? series = state.catalog.seriesById(widget.seriesId);
 
     if (series == null) {
       return _MissingPane(onBack: () => Navigator.of(context).maybePop());
     }
 
-    final ResumePoint? resume = state.resumePointFor(series);
+    final ResumePoint? resume = state.player.resumePointFor(series);
     final int index = math.min(
       _pickedVersion ?? resume?.versionIndex ?? 0,
       series.versions.length - 1,
@@ -360,7 +360,7 @@ class _DetailScreenState extends State<DetailScreen> {
     String? label,
   ) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final MpvLaunchResult result = await state.play(
+    final MpvLaunchResult result = await state.player.play(
       series,
       episodes,
       episodeLabel: label,
@@ -378,7 +378,7 @@ class _DetailScreenState extends State<DetailScreen> {
     ResumePoint resume,
   ) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final MpvLaunchResult result = await state.playFrom(series, resume);
+    final MpvLaunchResult result = await state.player.playFrom(series, resume);
     if (!result.ok && result.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(result.message!)));
     }

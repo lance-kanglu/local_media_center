@@ -30,18 +30,18 @@ class LibraryBar extends StatelessWidget {
                 children: <Widget>[
                   _LibraryChip(
                     label: '全部媒体库',
-                    count: state.totalEntryCount,
-                    selected: state.activeLibraryPath == null,
-                    onTap: () => state.setActiveLibrary(null),
+                    count: state.library.totalEntryCount,
+                    selected: state.catalog.activeLibraryPath == null,
+                    onTap: () => state.catalog.setActiveLibrary(null),
                   ),
-                  for (final LibraryConfig library in state.libraries)
+                  for (final LibraryConfig library in state.library.libraries)
                     _LibraryChip(
                       label: library.displayName,
-                      count: state.entryCountOf(library.path),
-                      selected: state.activeLibraryPath == library.path,
+                      count: state.library.entryCountOf(library.path),
+                      selected: state.catalog.activeLibraryPath == library.path,
                       dimmed: !library.enabled,
-                      onTap: () => state.setActiveLibrary(
-                        state.activeLibraryPath == library.path
+                      onTap: () => state.catalog.setActiveLibrary(
+                        state.catalog.activeLibraryPath == library.path
                             ? null
                             : library.path,
                       ),
@@ -171,7 +171,7 @@ class ScanBar extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Text(
-            state.scanStatus ?? '正在扫描. . .',
+            state.library.scanStatus ?? '正在扫描. . .',
             style: const TextStyle(fontSize: 13, color: AppTheme.textSecondary),
           ),
           const SizedBox(width: 16),

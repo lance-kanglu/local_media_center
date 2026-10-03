@@ -30,11 +30,11 @@ class PosterWall extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    final List<MediaSeries> series = state.visibleSeries;
-    final List<RecentPlay> recent = state.recentPlays;
+    final List<MediaSeries> series = state.catalog.visibleSeries;
+    final List<RecentPlay> recent = state.player.recentPlays;
 
     if (series.isEmpty) {
-      return _NoResultPane(query: state.query);
+      return _NoResultPane(query: state.catalog.query);
     }
 
     return LayoutBuilder(
@@ -84,7 +84,7 @@ class PosterWall extends StatelessWidget {
                     // 一个入口目录的封面常常一集一张：墙上这张跟着续播点走，
                     // 与详情页进来时默认显示的那张是同一张 (Hero 起飞与落点一致)。
                     cover: series[index].coverForResume(
-                      state.resumePointFor(series[index]),
+                      state.player.resumePointFor(series[index]),
                     ),
                     cacheWidth: cacheWidth,
                     onTap: () => Navigator.of(context).push(
@@ -119,9 +119,9 @@ Future<void> _playPreferred(
 ) async {
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 
-  final ResumePoint? resume = state.resumePointFor(series);
+  final ResumePoint? resume = state.player.resumePointFor(series);
   if (resume != null) {
-    final MpvLaunchResult resumed = await state.playFrom(series, resume);
+    final MpvLaunchResult resumed = await state.player.playFrom(series, resume);
     if (!resumed.ok && resumed.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(resumed.message!)));
     }
@@ -137,7 +137,7 @@ Future<void> _playPreferred(
     return;
   }
 
-  final MpvLaunchResult result = await state.play(series, <MediaEpisode>[
+  final MpvLaunchResult result = await state.player.play(series, <MediaEpisode>[
     first,
   ], episodeLabel: first.label);
   if (!result.ok && result.message != null) {

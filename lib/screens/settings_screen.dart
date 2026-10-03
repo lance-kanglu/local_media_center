@@ -38,8 +38,8 @@ class SettingsScreen extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: <Widget>[
-                      if (state.configNotice != null) ...<Widget>[
-                        WarningText(text: state.configNotice!),
+                      if (state.config.configNotice != null) ...<Widget>[
+                        WarningText(text: state.config.configNotice!),
                         const SizedBox(height: 22),
                       ],
                       const LibrariesSection(),
@@ -103,9 +103,9 @@ class _SettingsHeader extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           OutlinedButton.icon(
-            onPressed: state.scanning ? null : state.rescan,
+            onPressed: state.library.scanning ? null : state.library.rescan,
             icon: const Icon(Icons.refresh_rounded, size: 16),
-            label: Text(state.scanning ? '正在扫描. . .' : '重新扫描'),
+            label: Text(state.library.scanning ? '正在扫描. . .' : '重新扫描'),
           ),
         ],
       ),

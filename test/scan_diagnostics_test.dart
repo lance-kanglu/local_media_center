@@ -95,7 +95,7 @@ void main() {
     final AppState state = await bootState(<LibraryConfig>[
       LibraryConfig(path: onlyVideos.path),
     ]);
-    expect(state.emptyWallHint, isNotNull);
+    expect(state.library.emptyWallHint, isNotNull);
 
     await pumpScreen(tester, state, const HomeScreen());
     expect(find.textContaining('没有扫到海报入口'), findsOneWidget);
@@ -106,7 +106,7 @@ void main() {
     final AppState state = await bootState(<LibraryConfig>[
       LibraryConfig(path: mixedLibrary.path),
     ]);
-    expect(state.emptyWallHint, isNull);
+    expect(state.library.emptyWallHint, isNull);
 
     await pumpScreen(tester, state, const HomeScreen());
     expect(find.textContaining('没有扫到海报入口'), findsNothing);

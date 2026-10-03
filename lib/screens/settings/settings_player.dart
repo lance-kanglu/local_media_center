@@ -43,14 +43,14 @@ class _PlayerSectionState extends State<PlayerSection> {
     final AppState state = AppScope.of(context);
 
     if (!_initialized) {
-      _controller.text = state.settings.mpvPath;
-      _subtitleFolderController.text = state.settings.subtitleFolderName;
+      _controller.text = state.config.settings.mpvPath;
+      _subtitleFolderController.text = state.config.settings.subtitleFolderName;
       _initialized = true;
     }
 
-    final String? detected = state.mpvExecutable;
+    final String? detected = state.player.mpvExecutable;
     final bool ready = detected != null;
-    final AppSettings settings = state.settings;
+    final AppSettings settings = state.config.settings;
 
     return SettingsPanel(
       title: '播放器 (mpv)',
@@ -93,7 +93,7 @@ class _PlayerSectionState extends State<PlayerSection> {
               ),
             ],
           ),
-          if (ready && state.mpvIsConsoleBuild) ...<Widget>[
+          if (ready && state.player.mpvIsConsoleBuild) ...<Widget>[
             const SizedBox(height: 10),
             const WarningText(
               text:
@@ -112,7 +112,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                   decoration: const InputDecoration(
                     hintText: r'例如 C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
                   ),
-                  onSubmitted: state.setMpvPath,
+                  onSubmitted: state.player.setMpvPath,
                 ),
               ),
               const SizedBox(width: 10),
@@ -128,7 +128,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                       return;
                     }
                     _controller.text = picked;
-                    await state.setMpvPath(picked);
+                    await state.player.setMpvPath(picked);
                   },
                   child: const Text(
                     '浏览. . .',
@@ -141,7 +141,7 @@ class _PlayerSectionState extends State<PlayerSection> {
               ControlSlot(
                 width: _kPathActionWidth,
                 child: FilledButton(
-                  onPressed: () => state.setMpvPath(_controller.text),
+                  onPressed: () => state.player.setMpvPath(_controller.text),
                   child: const Text(
                     '应用',
                     maxLines: 1,
@@ -154,7 +154,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                 child: TextButton(
                   onPressed: () async {
                     _controller.clear();
-                    await state.setMpvPath('');
+                    await state.player.setMpvPath('');
                   },
                   child: const Text('自动探测'),
                 ),
@@ -171,7 +171,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                 '关闭时由 mpv 自己的配置决定。',
             switchKey: const ValueKey<String>('mpv-fullscreen-switch'),
             value: settings.mpvFullscreen,
-            onChanged: state.setMpvFullscreen,
+            onChanged: state.player.setMpvFullscreen,
           ),
           _SwitchRow(
             title: '自动读取子目录里的外挂字幕',
@@ -180,7 +180,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                 '关闭后 mpv 只会在视频同目录里找字幕。',
             switchKey: const ValueKey<String>('subtitle-auto-switch'),
             value: settings.autoLoadSubtitles,
-            onChanged: state.setAutoLoadSubtitles,
+            onChanged: state.player.setAutoLoadSubtitles,
           ),
           const SizedBox(height: 8),
           Row(
@@ -241,16 +241,16 @@ class _PlayerSectionState extends State<PlayerSection> {
   /// 应用字幕文件夹名：规范化后写进配置，并把输入框回写成落盘的值，
   /// 让用户一眼看到非法字符被清掉了 (例如 `Sub/s` 会变成 `Subs`)。
   Future<void> _applySubtitleFolder(AppState state) async {
-    await state.setSubtitleFolderName(_subtitleFolderController.text);
+    await state.player.setSubtitleFolderName(_subtitleFolderController.text);
     if (!mounted) {
       return;
     }
-    _subtitleFolderController.text = state.settings.subtitleFolderName;
+    _subtitleFolderController.text = state.config.settings.subtitleFolderName;
   }
 
   Future<void> _verify(BuildContext context, AppState state) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final String? executable = state.mpvExecutable;
+    final String? executable = state.player.mpvExecutable;
     if (executable == null) {
       messenger.showSnackBar(const SnackBar(content: Text('还没有可用的 mpv 路径')));
       return;

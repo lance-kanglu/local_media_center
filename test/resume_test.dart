@@ -212,8 +212,8 @@ void main() {
       );
       writeEntry(episodePath(avcDir, '古立特 [02].mp4'), start: 30);
 
-      final MediaSeries series = state.visibleSeries.single;
-      final ResumePoint? resume = state.resumePointFor(series);
+      final MediaSeries series = state.catalog.visibleSeries.single;
+      final ResumePoint? resume = state.player.resumePointFor(series);
       expect(resume, isNotNull);
       expect(resume!.episode.fileName, '古立特 [02].mp4');
       expect(resume.versionIndex, 0);
@@ -237,8 +237,8 @@ void main() {
         ),
       );
 
-      final ResumePoint? resume = state.resumePointFor(
-        state.visibleSeries.single,
+      final ResumePoint? resume = state.player.resumePointFor(
+        state.catalog.visibleSeries.single,
       );
       expect(resume, isNotNull);
       expect(resume!.episode.fileName, '古立特 [01].mkv');
@@ -257,7 +257,10 @@ void main() {
       );
 
       expect(
-        state.resumePointFor(state.visibleSeries.single)!.episode.fileName,
+        state.player
+            .resumePointFor(state.catalog.visibleSeries.single)!
+            .episode
+            .fileName,
         '古立特 [01].mp4',
       );
     });

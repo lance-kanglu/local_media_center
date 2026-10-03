@@ -13,6 +13,6 @@ import '../state/app_state.dart';
 /// (海报墙 → 设置 → 详情页) 也能一步回到海报墙。
 void searchTagInWall(BuildContext context, String tag) {
   final AppState state = AppScope.read(context);
-  state.setQuery(tag);
+  state.catalog.setQuery(tag);
   Navigator.of(context).popUntil((Route<dynamic> route) => route.isFirst);
 }

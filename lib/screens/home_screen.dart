@@ -45,38 +45,38 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
-    final bool hasLibraries = state.hasLibraries;
+    final bool hasLibraries = state.library.hasLibraries;
     return Scaffold(
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const HomeTopBar(),
-          if (hasLibraries && state.libraries.length > 1)
+          if (hasLibraries && state.library.libraries.length > 1)
             const LibraryBar(key: ValueKey<String>('library-bar')),
-          if (state.scanning) const ScanBar(),
-          if (state.scanError != null)
+          if (state.library.scanning) const ScanBar(),
+          if (state.library.scanError != null)
             NoticeBar(
               icon: Icons.error_outline_rounded,
               color: const Color(0xFFE06C75),
-              message: state.scanError!,
+              message: state.library.scanError!,
             ),
-          if (state.configNotice != null)
+          if (state.config.configNotice != null)
             NoticeBar(
               icon: Icons.warning_amber_rounded,
               color: AppTheme.accent,
-              message: state.configNotice!,
+              message: state.config.configNotice!,
             ),
-          if (state.watchLaterNotice != null)
+          if (state.player.watchLaterNotice != null)
             NoticeBar(
               icon: Icons.watch_later_outlined,
               color: AppTheme.textSecondary,
-              message: state.watchLaterNotice!,
+              message: state.player.watchLaterNotice!,
             ),
-          if (!state.scanning && state.emptyWallHint != null)
+          if (!state.library.scanning && state.library.emptyWallHint != null)
             NoticeBar(
               icon: Icons.info_outline_rounded,
               color: AppTheme.textSecondary,
-              message: state.emptyWallHint!,
+              message: state.library.emptyWallHint!,
             ),
           Expanded(
             child: hasLibraries ? const PosterWall() : const WelcomePane(),
@@ -88,14 +88,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// 启动参数指定的作品要等扫描完成后才能定位，因此在首帧之后再跳转。
   void _openPendingSeriesIfNeeded(BuildContext context, AppState state) {
-    if (state.booting || state.scanning || state.pendingOpenSeriesId == null) {
+    if (state.booting ||
+        state.library.scanning ||
+        state.catalog.pendingOpenSeriesId == null) {
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) {
         return;
       }
-      final String? seriesId = state.consumePendingOpen();
+      final String? seriesId = state.catalog.consumePendingOpen();
       if (seriesId == null || !mounted) {
         return;
       }

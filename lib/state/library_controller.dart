@@ -32,6 +32,12 @@ class LibraryController extends ChangeNotifier {
 
   ScanReport? get report => _report;
 
+  /// 媒体库清单 (含停用的)，由配置域代管、这里给出领域视图。
+  List<LibraryConfig> get libraries => _settings.settings.libraries;
+
+  /// 是否已经添加过媒体库 (启用与否都算)。
+  bool get hasLibraries => libraries.isNotEmpty;
+
   bool get scanning => _scanning;
 
   /// 扫描进度文本，形如 `正在扫描 动画 (1/2)`。
