@@ -7,9 +7,6 @@ import '../../theme/app_theme.dart';
 import '../page_layout.dart';
 import '../settings_screen.dart';
 
-/// 顶部工具条里输入框与按钮共用的高度，保证它们等高。
-const double _kTopBarControlHeight = 36;
-
 /// 顶部工具条里排序按钮的圆角。
 ///
 /// 按钮本体的圆角与它内部 InkWell 的圆角必须一致，见 [_SortButton]。
@@ -156,7 +153,7 @@ class _SearchField extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       width: 250,
-      height: _kTopBarControlHeight,
+      height: AppTheme.controlHeight,
       child: TextField(
         controller: controller,
         onChanged: state.setQuery,
@@ -175,7 +172,7 @@ class _SearchField extends StatelessWidget {
           // 把前缀图标的盒子撑到控件高度，内容高度就不会低于 36，边框正好填满插槽。
           prefixIconConstraints: const BoxConstraints(
             minWidth: 32,
-            minHeight: _kTopBarControlHeight,
+            minHeight: AppTheme.controlHeight,
           ),
           suffixIcon: state.query.isEmpty
               ? null
@@ -248,7 +245,7 @@ class _SortButtonState extends State<_SortButton> {
         onExit: (_) => setState(() => _hovered = false),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: _kTopBarControlHeight,
+          height: AppTheme.controlHeight,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
             color: _hovered ? AppTheme.surfaceHover : AppTheme.surfaceHigh,

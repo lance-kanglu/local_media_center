@@ -5,6 +5,7 @@ import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/control_slot.dart';
 import '../../widgets/picker_actions.dart';
 import 'settings_panel.dart';
 
@@ -107,29 +108,37 @@ class _PlayerSectionState extends State<PlayerSection> {
                 ),
               ),
               const SizedBox(width: 10),
-              OutlinedButton(
-                onPressed: () async {
-                  final String? picked = await pickMpvExecutable(context);
-                  if (picked == null || !context.mounted) {
-                    return;
-                  }
-                  _controller.text = picked;
-                  await state.setMpvPath(picked);
-                },
-                child: const Text('浏览. . .'),
+              // 三个按钮都套进与输入框等高的槽里：Material 按钮在桌面端密度下只画到
+              // 32，比输入框矮 4 像素，见 AppTheme.controlHeight。
+              ControlSlot(
+                child: OutlinedButton(
+                  onPressed: () async {
+                    final String? picked = await pickMpvExecutable(context);
+                    if (picked == null || !context.mounted) {
+                      return;
+                    }
+                    _controller.text = picked;
+                    await state.setMpvPath(picked);
+                  },
+                  child: const Text('浏览. . .'),
+                ),
               ),
               const SizedBox(width: 10),
-              FilledButton(
-                onPressed: () => state.setMpvPath(_controller.text),
-                child: const Text('应用'),
+              ControlSlot(
+                child: FilledButton(
+                  onPressed: () => state.setMpvPath(_controller.text),
+                  child: const Text('应用'),
+                ),
               ),
               const SizedBox(width: 10),
-              TextButton(
-                onPressed: () async {
-                  _controller.clear();
-                  await state.setMpvPath('');
-                },
-                child: const Text('自动探测'),
+              ControlSlot(
+                child: TextButton(
+                  onPressed: () async {
+                    _controller.clear();
+                    await state.setMpvPath('');
+                  },
+                  child: const Text('自动探测'),
+                ),
               ),
             ],
           ),
@@ -185,11 +194,13 @@ class _PlayerSectionState extends State<PlayerSection> {
                 ),
               ),
               const SizedBox(width: 10),
-              OutlinedButton(
-                onPressed: settings.autoLoadSubtitles
-                    ? () => _applySubtitleFolder(state)
-                    : null,
-                child: const Text('应用'),
+              ControlSlot(
+                child: OutlinedButton(
+                  onPressed: settings.autoLoadSubtitles
+                      ? () => _applySubtitleFolder(state)
+                      : null,
+                  child: const Text('应用'),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(

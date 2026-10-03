@@ -168,7 +168,7 @@ void main() {
     final double sortHeight = tester
         .getSize(find.byType(PopupMenuButton<SortMode>))
         .height;
-    expect(sortHeight, 36);
+    expect(sortHeight, AppTheme.controlHeight);
     expect(paintedFieldHeight(tester), sortHeight);
 
     // 提示文字与放大镜图标要和整个输入框同心中，不能贴在 36 里的上 28。

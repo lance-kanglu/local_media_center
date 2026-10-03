@@ -61,12 +61,13 @@ void main() {
     AppState state,
     Widget screen, {
     Size size = const Size(1600, 1400),
+    ThemeData? theme,
   }) async {
     useLogicalViewSize(tester, size);
     await tester.pumpWidget(
       AppScope(
         state: state,
-        child: MaterialApp(theme: AppTheme.dark(), home: screen),
+        child: MaterialApp(theme: theme ?? AppTheme.dark(), home: screen),
       ),
     );
     await tester.pumpAndSettle();
@@ -118,6 +119,58 @@ void main() {
     final AppState state = await makeState(tester);
     await pumpAt(tester, state, const SettingsScreen());
     expect(find.textContaining('还没有媒体库'), findsOneWidget);
+  });
+
+  testWidgets('设置页里输入框与旁边的按钮等高', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync();
+    final AppState state = await makeState(
+      tester,
+      libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+    );
+
+    // 桌面端主题的 VisualDensity 是 compact，测试环境默认按 android 解析成 standard，
+    // 而「按钮比输入框矮 4 像素」正是 compact 的 baseSizeAdjustment.dy 造成的 ——
+    // 这里显式还原桌面端的密度，别让用例在测试环境里假通过。
+    await pumpAt(
+      tester,
+      state,
+      const SettingsScreen(),
+      theme: AppTheme.dark().copyWith(visualDensity: VisualDensity.compact),
+    );
+
+    for (final String key in <String>[
+      'mpv-path-input',
+      'subtitle-folder-input',
+      'tag-studio-input',
+      'tag-group-input',
+    ]) {
+      expect(
+        _paintedFieldHeight(tester, key),
+        AppTheme.controlHeight,
+        reason: '$key 画出来的高度应当与控制高度一致',
+      );
+    }
+
+    for (final Finder button in <Finder>[
+      find.widgetWithText(OutlinedButton, '浏览. . .'),
+      find.widgetWithText(FilledButton, '应用'),
+      find.widgetWithText(TextButton, '自动探测'),
+      find.widgetWithText(OutlinedButton, '应用'),
+    ]) {
+      expect(_paintedButtonHeight(tester, button), AppTheme.controlHeight);
+    }
+
+    // 制作公司与压制 / 字幕组两栏各有一个「添加」按钮，与各自的输入框并排。
+    final Finder addButtons = find.widgetWithText(OutlinedButton, '添加');
+    expect(addButtons, findsNWidgets(2), reason: '两栏各一个添加按钮，都按类型与文案定位');
+    for (int i = 0; i < 2; i++) {
+      expect(
+        _paintedButtonHeight(tester, addButtons.at(i)),
+        AppTheme.controlHeight,
+      );
+    }
   });
 
   testWidgets('没有 mpv 时能在设置页手动指定路径并落盘', (WidgetTester tester) async {
@@ -504,6 +557,33 @@ Color _chipColor(WidgetTester tester, String pool, String tag) {
     ),
   );
   return text.style!.color!;
+}
+
+/// 取输入框真正**画出来**的高度。
+///
+/// `InputDecorator` 的盒子就是内容高度，看不出问题；画底色与边框的是它内部那个
+/// `CustomPaint`，`containerHeight` 只按内容算 —— 要量的是它 (见 `AppTheme.controlHeight`)。
+double _paintedFieldHeight(WidgetTester tester, String key) {
+  final Finder paint = find.descendant(
+    of: find.byKey(ValueKey<String>(key)),
+    matching: find.byType(CustomPaint),
+  );
+  expect(paint, findsOneWidget, reason: '常态下输入框里只应有一个画底色与边框的 CustomPaint');
+  return tester.getSize(paint).height;
+}
+
+/// 取按钮真正**画出来**的高度。
+///
+/// 与输入框同理：`FilledButton` / `OutlinedButton` 最外层是 `_InputPadding` 撑出来的
+/// 点击热区 (桌面端至少 40 高)，量最外层永远看不出与输入框的差 —— 必须量里面那层
+/// 画底色与边框的 `Material`。
+double _paintedButtonHeight(WidgetTester tester, Finder button) {
+  final Finder material = find.descendant(
+    of: button,
+    matching: find.byType(Material),
+  );
+  expect(material, findsOneWidget, reason: '一个按钮里只应有一层画底色与边框的 Material');
+  return tester.getSize(material).height;
 }
 
 /// 造一个海报入口目录：直接含有 `Thumbs` 文件夹，目录名就是带标签的作品名。

@@ -5,6 +5,7 @@ import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/tag_search.dart';
+import '../../widgets/control_slot.dart';
 import 'settings_panel.dart';
 
 /// 「标签知识」三栏里标签区的固定高度。
@@ -325,11 +326,15 @@ class _TagPool extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              OutlinedButton.icon(
-                key: addButtonKey,
-                onPressed: enabled ? () => onAdded(controller.text) : null,
-                icon: const Icon(Icons.add_rounded, size: 15),
-                label: const Text('添加'),
+              // 与左边的输入框等高：Material 按钮在桌面端密度下只画到 32，
+              // 比输入框矮 4 像素，见 AppTheme.controlHeight。
+              ControlSlot(
+                child: OutlinedButton.icon(
+                  key: addButtonKey,
+                  onPressed: enabled ? () => onAdded(controller.text) : null,
+                  icon: const Icon(Icons.add_rounded, size: 15),
+                  label: const Text('添加'),
+                ),
               ),
             ],
           ),
