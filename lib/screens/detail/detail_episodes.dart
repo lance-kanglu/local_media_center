@@ -55,10 +55,22 @@ class EpisodeHeader extends StatelessWidget {
 
 /// 单集卡片。
 class EpisodeTile extends StatefulWidget {
-  const EpisodeTile({super.key, required this.episode, required this.onTap});
+  const EpisodeTile({
+    super.key,
+    required this.episode,
+    required this.onTap,
+    this.onHoverChanged,
+    this.onFocusChanged,
+  });
 
   final MediaEpisode episode;
   final VoidCallback onTap;
+
+  /// 悬停状态变化时上报：详情页据此把主视觉与整页背景换成这一集的封面。
+  final ValueChanged<bool>? onHoverChanged;
+
+  /// 键盘焦点变化时上报 (方向键移到这一集时主视觉也跟着换)。
+  final ValueChanged<bool>? onFocusChanged;
 
   @override
   State<EpisodeTile> createState() => _EpisodeTileState();
@@ -76,6 +88,8 @@ class _EpisodeTileState extends State<EpisodeTile> {
     return FocusableCard(
       // 选集卡片上「确认」与「播放」是同一件事：Enter 与空格都播这一集。
       onActivate: widget.onTap,
+      onHoverChanged: widget.onHoverChanged,
+      onFocusChanged: widget.onFocusChanged,
       builder: (BuildContext context, bool hovered, bool focused) {
         // 焦点只由最上层那圈焦点环表达，卡片自身的底色与描边只跟着悬停走。
         final bool highlighted = hovered;

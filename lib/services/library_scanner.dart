@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:isolate';
 
+import '../models/media_cover.dart';
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
 import '../models/media_library.dart';
@@ -258,22 +259,17 @@ class _ScanContext {
     }
 
     if (thumbsDir != null) {
-      final String? cover = _findCover(thumbsDir);
+      final List<MediaCover> covers = _findCovers(thumbsDir);
       final MediaMeta meta = folderParser.parse(baseNameOf(dir.path));
       // 作品名要交给集数解析：去掉方括号后，文件名里与它同名的那一段是作品名本身，
       // 剩下的一段才是单集名称 (见 `EpisodeNameParser.parse`)。
       final _CollectedMedia media = _collectMedia(dir, seriesTitle: meta.title);
-      if (cover != null || media.episodes.isNotEmpty) {
+      if (covers.isNotEmpty || media.episodes.isNotEmpty) {
         out.add(
           MediaEntry(
             dirPath: dir.path,
             meta: meta,
-            coverPath: cover,
-            // 封面是横向还是竖向决定海报从哪一侧裁切，所以扫描时就把尺寸读出来
-            // (只读文件头)；等图片解码出来再改对齐方式会看见封面跳一下。
-            coverAspectRatio: cover == null
-                ? null
-                : ImageHeader.readSync(cover)?.aspectRatio,
+            covers: covers,
             episodes: media.episodes,
             modifiedAt: _modifiedAt(dir),
             subtitleDirs: media.subtitleDirs,
@@ -355,37 +351,78 @@ class _ScanContext {
     return _CollectedMedia(episodes: collected, subtitleDirs: dirs);
   }
 
-  /// 在 `Thumbs` 目录里找封面：优先 `Cover`，其次其它常见封面名，最后取第一张图片。
-  String? _findCover(Directory thumbs) {
+  /// 在 `Thumbs` 目录里找封面，返回按序号排好的一组。
+  ///
+  /// 真实媒体库的多封面形态是 `Cover 01.jpg`、`Cover 02.jpg` 这样与分集一一对应的
+  /// 编号组 —— 它们的主干 (`Cover 01`) 不等于 `Cover`，落不到「常见封面名」那条规则里。
+  /// 所以规则是：**带编号的整组优先**，一个编号都没有时才按常见封面名挑一张
+  /// (`Cover` → `folder` → `poster`…)，挑不出来再按文件名排。挑单张那条与「一张封面」
+  /// 时代的规则完全一致；编号组内不带编号的图不参与 (`Cover 01.jpg` 旁边的
+  /// `fanart.jpg` 不会被当成第 2 张)。
+  List<MediaCover> _findCovers(Directory thumbs) {
     final List<FileSystemEntity> children;
     try {
       children = thumbs.listSync(followLinks: false);
     } on FileSystemException {
-      return null;
+      return const <MediaCover>[];
     }
 
-    final List<File> images = <File>[];
-    for (final FileSystemEntity child in children) {
-      if (child is File && _isImage(child.path)) {
-        images.add(child);
+    final List<File> images = <File>[
+      for (final FileSystemEntity child in children)
+        if (child is File && _isImage(child.path)) child,
+    ];
+    if (images.isEmpty) {
+      return const <MediaCover>[];
+    }
+
+    final Map<File, int> numbers = <File, int>{};
+    for (final File image in images) {
+      final int? number = _trailingNumber(_stemOf(image.path));
+      if (number != null) {
+        numbers[image] = number;
       }
     }
-    if (images.isEmpty) {
-      return null;
-    }
 
-    for (final String preferred in LibraryScanner.coverNames) {
-      for (final File image in images) {
-        if (_stemOf(image.path).toLowerCase() == preferred) {
-          return image.path;
+    if (numbers.isEmpty) {
+      for (final String preferred in LibraryScanner.coverNames) {
+        for (final File image in images) {
+          if (_stemOf(image.path).toLowerCase() == preferred) {
+            return <MediaCover>[_coverOf(image)];
+          }
         }
       }
+      images.sort(
+        (File a, File b) =>
+            TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path)),
+      );
+      return <MediaCover>[for (final File image in images) _coverOf(image)];
     }
 
-    images.sort(
-      (File a, File b) => baseNameOf(a.path).compareTo(baseNameOf(b.path)),
+    final List<File> group = numbers.keys.toList(growable: false);
+    group.sort((File a, File b) {
+      final int na = numbers[a]!;
+      final int nb = numbers[b]!;
+      if (na != nb) {
+        return na.compareTo(nb);
+      }
+      return TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path));
+    });
+    return <MediaCover>[for (final File image in group) _coverOf(image)];
+  }
+
+  static MediaCover _coverOf(File image) {
+    // 封面是横向还是竖向决定海报从哪一侧裁切，所以扫描时就把尺寸读出来 (只读文件头)；
+    // 等图片解码出来再改对齐方式会看见封面跳一下。
+    return MediaCover(
+      path: image.path,
+      aspectRatio: ImageHeader.readSync(image.path)?.aspectRatio,
     );
-    return images.first.path;
+  }
+
+  /// 文件名主干末尾的序号 (`Cover 01` → 1、`01` → 1)，没有数字时为 null。
+  static int? _trailingNumber(String stem) {
+    final Match? match = RegExp(r'(\d+)\s*$').firstMatch(stem);
+    return match == null ? null : int.tryParse(match.group(1)!);
   }
 
   static bool _isImage(String path) {

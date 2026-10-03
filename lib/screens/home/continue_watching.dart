@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/media_cover.dart';
 import '../../models/media_entry.dart';
 import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
@@ -55,10 +56,15 @@ class ContinueWatching extends StatelessWidget {
               itemBuilder: (BuildContext context, int index) {
                 final RecentPlay item = entries[index];
                 final MediaSeries? series = state.seriesById(item.seriesKey);
+                // 这条记录对应的那一集的封面 (一个入口目录的封面常常一集一张)；
+                // 找不到就退回主版本的第一张。
+                final MediaCover? cover =
+                    series?.coverForEpisodePath(item.episodePath) ??
+                    series?.cover;
                 return _RecentCard(
                   entry: item,
-                  coverPath: series?.coverPath,
-                  coverAspectRatio: series?.coverAspectRatio,
+                  coverPath: cover?.path,
+                  coverAspectRatio: cover?.aspectRatio,
                   onTap: series == null
                       ? null
                       : () => Navigator.of(context).push(

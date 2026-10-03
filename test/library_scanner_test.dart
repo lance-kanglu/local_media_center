@@ -230,4 +230,96 @@ void main() {
     expect(broken.coverPath, isNotNull, reason: '扩展名像图片就算封面');
     expect(broken.coverAspectRatio, isNull, reason: '读不出尺寸时按居中处理');
   });
+
+  /// 一个入口目录里的多张封面 —— 真实媒体库是一集一张 (`Cover 01.jpg` 对第 1 集)。
+  ///
+  /// 这些用例自己建目录，且放在文件最后：前面的用例断言过「扫根目录共 3 个入口」，
+  /// 往根目录里加东西会打乱那个数字 (测试按声明顺序跑)。
+  group('多张封面', () {
+    late Directory covers;
+
+    setUp(() {
+      covers = Directory('${root.path}${Platform.pathSeparator}多封面')
+        ..createSync();
+    });
+
+    void writeThere(String entry, String name, [List<int>? bytes]) {
+      final File file = File(
+        '${covers.path}${Platform.pathSeparator}$entry'
+        '${Platform.pathSeparator}$name',
+      );
+      file.parent.createSync(recursive: true);
+      file.writeAsBytesSync(bytes ?? pngHeaderBytes(800, 1200));
+    }
+
+    void writeCover(String entry, String name, [List<int>? bytes]) =>
+        writeThere('$entry${Platform.pathSeparator}Thumbs', name, bytes);
+
+    MediaEntry entryOf(String title) =>
+        LibraryScanner.scanSync(<LibraryConfig>[
+              LibraryConfig(path: covers.path),
+            ]).libraries.single.entries
+            .firstWhere((MediaEntry e) => e.meta.title == title);
+
+    List<String> namesOf(MediaEntry entry) => <String>[
+      for (final dynamic cover in entry.covers)
+        baseNameOf(cover.path as String),
+    ];
+
+    test('编号封面整组收齐，并与分集一一对应', () {
+      for (int i = 1; i <= 3; i++) {
+        writeCover('作品甲', 'Cover ${i.toString().padLeft(2, '0')}.jpg');
+        writeThere('作品甲', '作品甲 [$i].mp4', <int>[0]);
+      }
+
+      final MediaEntry entry = entryOf('作品甲');
+      expect(namesOf(entry), <String>[
+        'Cover 01.jpg',
+        'Cover 02.jpg',
+        'Cover 03.jpg',
+      ]);
+      expect(entry.episodes.length, 3);
+      for (int i = 0; i < 3; i++) {
+        expect(entry.coverIndexForEpisode(i), i);
+        expect(entry.coverAt(i)!.path, entry.covers[i].path);
+      }
+      expect(entry.coverPath, endsWith('Cover 01.jpg'), reason: '主封面仍是第一张');
+    });
+
+    test('封面名里的序号按数字排，Cover 2 在 Cover 10 之前', () {
+      for (final String name in <String>['Cover 10.jpg', 'Cover 2.jpg']) {
+        writeCover('作品乙', name);
+      }
+      writeThere('作品乙', '作品乙 [01].mp4', <int>[0]);
+
+      expect(namesOf(entryOf('作品乙')), <String>['Cover 2.jpg', 'Cover 10.jpg']);
+    });
+
+    test('有编号的封面组优先，不带编号的图不混进来', () {
+      writeCover('作品丙', 'Cover 01.jpg');
+      writeCover('作品丙', 'fanart.jpg');
+      writeThere('作品丙', '作品丙 [01].mp4', <int>[0]);
+
+      expect(namesOf(entryOf('作品丙')), <String>['Cover 01.jpg']);
+    });
+
+    test('一个编号都没有时，仍按常见封面名挑一张', () {
+      writeCover('作品丁', 'fanart.jpg');
+      writeCover('作品丁', 'Cover.jpg');
+      writeThere('作品丁', '作品丁 [01].mp4', <int>[0]);
+
+      expect(namesOf(entryOf('作品丁')), <String>['Cover.jpg']);
+    });
+
+    test('每张封面各读自己的宽高比', () {
+      writeCover('作品戊', 'Cover 01.jpg', pngHeaderBytes(800, 538));
+      writeCover('作品戊', 'Cover 02.jpg', pngHeaderBytes(800, 1200));
+      writeThere('作品戊', '作品戊 [01].mp4', <int>[0]);
+
+      final MediaEntry entry = entryOf('作品戊');
+      expect(entry.covers[0].aspectRatio, closeTo(800 / 538, 0.001));
+      expect(entry.covers[1].aspectRatio, closeTo(800 / 1200, 0.001));
+      expect(entry.coverAspectRatio, closeTo(800 / 538, 0.001));
+    });
+  });
 }

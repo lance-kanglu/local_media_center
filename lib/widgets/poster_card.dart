@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../models/media_cover.dart';
 import '../models/media_entry.dart';
 import '../theme/app_theme.dart';
 import 'device_pixel_snap.dart';
@@ -23,6 +24,7 @@ class PosterCard extends StatefulWidget {
     required this.onTap,
     this.onPlay,
     this.cacheWidth,
+    this.cover,
   });
 
   final MediaSeries series;
@@ -36,6 +38,12 @@ class PosterCard extends StatefulWidget {
   /// 同一个值，同一张封面因此只解码一次 (见 [AppTheme.coverCacheWidth])。
   final int? cacheWidth;
 
+  /// 这张海报画哪一张封面；留空时用主版本的第一张。
+  ///
+  /// 海报墙传的是「续播那一集」的封面 (见 [MediaSeries.coverForResume])：一个入口
+  /// 目录的封面常常一集一张，详情页进来也停在续播那一集，于是 Hero 起飞与落点是同一张。
+  final MediaCover? cover;
+
   @override
   State<PosterCard> createState() => _PosterCardState();
 }
@@ -44,6 +52,7 @@ class _PosterCardState extends State<PosterCard> {
   @override
   Widget build(BuildContext context) {
     final MediaSeries series = widget.series;
+    final MediaCover? cover = widget.cover ?? series.cover;
     return FocusableCard(
       onActivate: widget.onTap,
       onSpace: widget.onPlay,
@@ -75,12 +84,12 @@ class _PosterCardState extends State<PosterCard> {
                         AppTheme.posterRadius - 1,
                       ),
                       child: MediaImage(
-                        path: series.coverPath,
+                        path: cover?.path ?? series.coverPath,
                         label: series.title,
                         // 裁切位置与墙上那张一致：不然飞行途中先居中、落回详情页
                         // 才跳到右侧，看起来像图片自己动了。
                         alignment: AppTheme.coverAlignment(
-                          series.coverAspectRatio,
+                          cover?.aspectRatio ?? series.coverAspectRatio,
                         ),
                         // 与海报墙用同一个解码宽度：起飞那一刻图已经在缓存里。
                         cacheWidth:
@@ -105,6 +114,7 @@ class _PosterCardState extends State<PosterCard> {
                           ),
                   child: _PosterFrame(
                     series: series,
+                    cover: cover,
                     hovered: hovered,
                     focused: focused,
                     cacheWidth:
@@ -154,6 +164,7 @@ class _PosterCardState extends State<PosterCard> {
 class _PosterFrame extends StatelessWidget {
   const _PosterFrame({
     required this.series,
+    required this.cover,
     required this.hovered,
     required this.focused,
     required this.cacheWidth,
@@ -161,6 +172,7 @@ class _PosterFrame extends StatelessWidget {
   });
 
   final MediaSeries series;
+  final MediaCover? cover;
   final bool hovered;
   final bool focused;
   final int cacheWidth;
@@ -195,11 +207,13 @@ class _PosterFrame extends StatelessWidget {
               EdgeCrop(
                 inset: AppTheme.posterEdgeCrop,
                 child: MediaImage(
-                  path: series.coverPath,
+                  path: cover?.path ?? series.coverPath,
                   label: series.title,
                   subtitle: series.meta.premiereText,
                   // 明显横向的封面 (光盘包装那类) 右对齐，别切在画面接缝上。
-                  alignment: AppTheme.coverAlignment(series.coverAspectRatio),
+                  alignment: AppTheme.coverAlignment(
+                    cover?.aspectRatio ?? series.coverAspectRatio,
+                  ),
                   cacheWidth: cacheWidth,
                 ),
               ),

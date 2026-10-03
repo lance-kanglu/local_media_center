@@ -43,6 +43,8 @@ class FocusableCard extends StatefulWidget {
     this.onSpace,
     this.autofocus = false,
     this.mouseCursor = SystemMouseCursors.click,
+    this.onHoverChanged,
+    this.onFocusChanged,
   });
 
   final FocusableCardBuilder builder;
@@ -57,6 +59,18 @@ class FocusableCard extends StatefulWidget {
 
   /// 鼠标停在卡片上时的指针形状。
   final MouseCursor mouseCursor;
+
+  /// 悬停状态变化时的回调 (进入为 true，离开为 false)。
+  ///
+  /// 与 [builder] 收到的 `hovered` 是同一份状态，只是给「卡片之外也要跟着动」的地方
+  /// 用：详情页里悬停某张选集卡片时，右上主视觉与整页背景要换成这一集的封面。
+  final ValueChanged<bool>? onHoverChanged;
+
+  /// 键盘焦点变化时的回调。
+  ///
+  /// 它报的是**焦点**本身，不受「焦点环只在键盘操作之后才画」那条门控影响：
+  /// 方向键把焦点移到选集卡片上时，主视觉同样要跟着换。
+  final ValueChanged<bool>? onFocusChanged;
 
   @override
   State<FocusableCard> createState() => _FocusableCardState();
@@ -110,11 +124,13 @@ class _FocusableCardState extends State<FocusableCard> {
       onShowHoverHighlight: (bool value) {
         if (_hovered != value) {
           setState(() => _hovered = value);
+          widget.onHoverChanged?.call(value);
         }
       },
       onShowFocusHighlight: (bool value) {
         if (_focused != value) {
           setState(() => _focused = value);
+          widget.onFocusChanged?.call(value);
         }
       },
       // 这两条改写的是应用级默认快捷键 (Enter / 空格 → ActivateIntent)：

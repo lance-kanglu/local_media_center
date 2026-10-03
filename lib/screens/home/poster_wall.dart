@@ -81,6 +81,11 @@ class PosterWall extends StatelessWidget {
                   (BuildContext context, int index) => PosterCard(
                     key: ValueKey<String>('poster-${series[index].id}'),
                     series: series[index],
+                    // 一个入口目录的封面常常一集一张：墙上这张跟着续播点走，
+                    // 与详情页进来时默认显示的那张是同一张 (Hero 起飞与落点一致)。
+                    cover: series[index].coverForResume(
+                      state.resumePointFor(series[index]),
+                    ),
                     cacheWidth: cacheWidth,
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(

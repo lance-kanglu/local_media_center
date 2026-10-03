@@ -1,19 +1,22 @@
 import 'package:flutter/foundation.dart';
 
 import '../utils/text_collator.dart';
+import 'media_cover.dart';
 import 'media_episode.dart';
 import 'media_meta.dart';
+import 'resume_point.dart';
 
-/// 一个「海报入口」：目录下直接存在 `Thumbs` 文件夹，封面取 `Thumbs` 下的 `Cover` 图片，
+/// 一个「海报入口」：目录下直接存在 `Thumbs` 文件夹，封面取 `Thumbs` 下的图片，
 /// 可播放视频取自同目录 (必要时下探一层子目录)。
+///
+/// `Thumbs` 下有多张封面时它们与分集一一对应 (见 [covers] 与 [coverIndexForEpisode])。
 @immutable
 class MediaEntry {
   const MediaEntry({
     required this.dirPath,
     required this.meta,
     required this.episodes,
-    this.coverPath,
-    this.coverAspectRatio,
+    this.covers = const <MediaCover>[],
     this.modifiedAt,
     this.subtitleDirs = const <String>[],
   });
@@ -23,14 +26,10 @@ class MediaEntry {
 
   final MediaMeta meta;
 
-  /// 封面图片的绝对路径，`Thumbs` 下找不到图片时为 null。
-  final String? coverPath;
-
-  /// 封面的宽高比 (`宽 / 高`)，扫描时从图片文件头读出；读不出时为 null。
+  /// `Thumbs` 下的一组封面，按文件名里的序号排好；一张都找不到时为空。
   ///
-  /// 只用来决定海报从哪一侧裁切：明显横向的封面 (光盘包装那类) 居中裁会切在画面
-  /// 接缝上，改右对齐 (见 `AppTheme.coverAlignment`)。
-  final double? coverAspectRatio;
+  /// 多张封面的入口里，第 i 张对应哪几集由 [coverIndexForEpisode] 决定。
+  final List<MediaCover> covers;
 
   final List<MediaEpisode> episodes;
 
@@ -41,6 +40,64 @@ class MediaEntry {
   /// 真实媒体库常把字幕统一放在 `Subs\` 下，mpv 默认不会去子目录找。
   final List<String> subtitleDirs;
 
+  /// 主封面：海报墙、详情页主视觉与背景的默认选择，也是没有续播点时显示的那一张。
+  MediaCover? get cover => covers.isEmpty ? null : covers.first;
+
+  /// 主封面的路径，没有封面时为 null。
+  String? get coverPath => cover?.path;
+
+  /// 主封面的宽高比 (宽 / 高)，读不出时为 null。
+  double? get coverAspectRatio => cover?.aspectRatio;
+
+  /// 第 [episodeIndex] 集 (0 起) 用第几张封面，封面为空时返回 null。
+  ///
+  /// 按比例均分：`floor(集序号 × 封面数 / 集数)`。封面数与集数相等时它正好等于
+  /// [episodeIndex] —— 真实媒体库里 18 个多封面入口有 14 个是这种严格一一对应
+  /// (`Cover 01.jpg` 对第 1 集)，剩下 4 个数量不等 (实测「86 -不存在的战区-」与
+  /// 「间谍过家家」都是 25 集 2 封面、「八尺八话快乐轮回」是 3 集 2 封面)，
+  /// 均分之后前一半集数归第 1 张、后一半归第 2 张。
+  int? coverIndexForEpisode(int episodeIndex) {
+    if (covers.isEmpty || episodes.isEmpty) {
+      return null;
+    }
+    final int index = episodeIndex.clamp(0, episodes.length - 1);
+    return (index * covers.length ~/ episodes.length).clamp(
+      0,
+      covers.length - 1,
+    );
+  }
+
+  /// 第 [episodeIndex] 集对应的封面；没有封面时为 null。
+  MediaCover? coverAt(int episodeIndex) {
+    final int? index = coverIndexForEpisode(episodeIndex);
+    return index == null ? null : covers[index];
+  }
+
+  /// 第 [coverIndex] 张封面覆盖的第一集 (0 起)。
+  ///
+  /// 与 [coverIndexForEpisode] 互逆：`ceil(封面序号 × 集数 / 封面数)`。
+  int? firstEpisodeOfCover(int coverIndex) {
+    if (covers.isEmpty || episodes.isEmpty) {
+      return null;
+    }
+    final int index = coverIndex.clamp(0, covers.length - 1);
+    final int first =
+        (index * episodes.length + covers.length - 1) ~/ covers.length;
+    return first.clamp(0, episodes.length - 1);
+  }
+
+  /// 第 [coverIndex] 张封面覆盖的最后一集 (0 起，闭区间)。
+  int? lastEpisodeOfCover(int coverIndex) {
+    if (covers.isEmpty || episodes.isEmpty) {
+      return null;
+    }
+    final int index = coverIndex.clamp(0, covers.length - 1);
+    final int? next = index + 1 >= covers.length
+        ? episodes.length
+        : firstEpisodeOfCover(index + 1);
+    return (next ?? episodes.length) - 1;
+  }
+
   /// 目录名，作为错误信息与回退展示用。
   String get folderName => meta.folderName;
 
@@ -50,7 +107,8 @@ class MediaEntry {
   String get versionLabel => meta.versionLabel;
 
   @override
-  String toString() => 'MediaEntry($dirPath, ${episodes.length} episodes)';
+  String toString() =>
+      'MediaEntry($dirPath, ${episodes.length} episodes, ${covers.length} covers)';
 }
 
 /// 同年同标题的多个海报入口归并为一个系列。
@@ -93,10 +151,41 @@ class MediaSeries {
 
   int? get month => meta.month;
 
+  /// 主版本的主封面 (第一张)。
+  MediaCover? get cover => primary.cover;
+
   String? get coverPath => primary.coverPath;
 
   /// 主视觉那张封面的宽高比，读不出时为 null。
   double? get coverAspectRatio => primary.coverAspectRatio;
+
+  /// 续播那一集对应的封面；没有续播点、或它在版本 / 集数里找不到时退回 [cover]。
+  ///
+  /// 海报墙上的一张海报因此会跟着「看到第几集」换 —— 推进详情页时主视觉默认也是
+  /// 这一张 (详情页默认停在续播点那一集)，`Hero` 起飞与落点是同一张图。
+  MediaCover? coverForResume(ResumePoint? resume) {
+    if (resume == null) {
+      return cover;
+    }
+    final MediaCover? byPath = coverForEpisodePath(resume.episode.path);
+    return byPath ?? cover;
+  }
+
+  /// 这一集 (按路径找) 对应的封面；找不到这一集时返回 null。
+  MediaCover? coverForEpisodePath(String episodePath) {
+    if (episodePath.isEmpty) {
+      return null;
+    }
+    for (final MediaEntry entry in versions) {
+      final int index = entry.episodes.indexWhere(
+        (MediaEpisode episode) => episode.path == episodePath,
+      );
+      if (index >= 0) {
+        return entry.coverAt(index);
+      }
+    }
+    return null;
+  }
 
   int get versionCount => versions.length;
 

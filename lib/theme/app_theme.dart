@@ -147,6 +147,23 @@ class AppTheme {
               MediaQuery.devicePixelRatioOf(context))
           .round();
 
+  /// 详情页「封面条」里一张缩略图的宽度 (逻辑像素)，高度按 2:3 算。
+  ///
+  /// 一个入口目录的封面可能有十来张 (真实媒体库是一张封面对一集)，所以条子整体要窄，
+  /// 一屏能横着排下七八张。
+  static const double coverThumbWidth = 48;
+
+  /// 缩略图的解码宽度 (物理像素)。
+  ///
+  /// **故意不与 [coverCacheWidth] 共用**：那一份是给海报墙上那张 232 逻辑像素宽的
+  /// 大图用的 (DPR 2 时一张 1.3 MB)，封面条里十来张 48 逻辑像素的小图若都按它解码，
+  /// 光解码缓存就要十几 MB，而其中九张永远只当缩略图看。代价是当前这一张在缓存里
+  /// 会存两份 (大图 + 小图)，用这点重复换十张缩略图的内存是划算的。
+  static int coverThumbCacheWidth(BuildContext context) =>
+      ((coverThumbWidth + posterEdgeCrop * 2) *
+              MediaQuery.devicePixelRatioOf(context))
+          .round();
+
   /// 「明显横向」的封面宽高比门槛 (宽 / 高)，见 [coverAlignment]。
   ///
   /// 本机真实媒体库实测 (45 张封面)：竖版海报全在 0.60 ~ 0.75，光盘包装那类横向

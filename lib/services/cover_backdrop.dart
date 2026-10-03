@@ -44,8 +44,12 @@ class CoverBackdropLoader {
   /// 0.16 × (96 × 2) ≈ 30 —— 背景要的是「只剩大块颜色」，比值取大一点更稳。
   static const double blurSigma = 30;
 
-  /// 缓存上限。一张背景图约 220 KB，8 张不到 2 MB。
-  static const int maxCacheEntries = 8;
+  /// 缓存上限。一张背景图约 220 KB，16 张不到 4 MB。
+  ///
+  /// 上限从 8 提到 16，是因为详情页要在一部作品的十来张封面之间切换 —— 悬停哪一集
+  /// 就换成哪一张 (真实媒体库是一集一张封面)。条数不够时边烤边丢，鼠标扫一遍选集
+  /// 就等于每张都重新解码一次。
+  static const int maxCacheEntries = 16;
 
   static final Map<String, CoverBackdrop> _cache = <String, CoverBackdrop>{};
 
@@ -72,6 +76,17 @@ class CoverBackdropLoader {
   /// 提前把背景烤好 (例如点开海报的瞬间)，免得详情页先空一下再出现背景。
   static void prefetch(String? path) {
     unawaited(load(path));
+  }
+
+  /// 按顺序把一组封面都烤好：详情页打开时用它预热这一版的全部封面，
+  /// 之后悬停哪一集切背景都能直接命中缓存，不会先闪一下旧图。
+  ///
+  /// 逐个 `await` 而不是一次全发出去：烤一张要读盘 + 解码 + 模糊，串着做每张之间
+  /// 都会让出一次事件循环，帧该画还画。
+  static Future<void> prefetchAll(Iterable<String> paths) async {
+    for (final String path in paths) {
+      await load(path);
+    }
   }
 
   @visibleForTesting

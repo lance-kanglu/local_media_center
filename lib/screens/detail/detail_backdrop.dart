@@ -33,6 +33,9 @@ class DetailBackdrop extends StatefulWidget {
 class _DetailBackdropState extends State<DetailBackdrop> {
   CoverBackdrop? _backdrop;
 
+  /// 最近一次请求的封面路径，用来丢掉过时的异步结果。
+  String? _requested;
+
   @override
   void initState() {
     super.initState();
@@ -43,16 +46,24 @@ class _DetailBackdropState extends State<DetailBackdrop> {
   void didUpdateWidget(covariant DetailBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.coverPath != widget.coverPath) {
-      _backdrop = null;
+      // 换封面时**不清空**旧图：清掉会让整页闪一下纯底色 (悬停选集卡片时一张接一张
+      // 地换，闪得最明显)，留住旧图等新的烤好再整张替换更干净。
       _load();
     }
   }
 
   Future<void> _load() async {
-    final CoverBackdrop? backdrop = await CoverBackdropLoader.load(
-      widget.coverPath,
-    );
-    if (!mounted || backdrop == null) {
+    final String? path = widget.coverPath;
+    _requested = path;
+    if (path == null || path.isEmpty) {
+      if (mounted) {
+        setState(() => _backdrop = null);
+      }
+      return;
+    }
+    final CoverBackdrop? backdrop = await CoverBackdropLoader.load(path);
+    // 鼠标扫得快时会有多个请求在飞，只认最后一次那个的结果。
+    if (!mounted || backdrop == null || _requested != path) {
       return;
     }
     setState(() => _backdrop = backdrop);

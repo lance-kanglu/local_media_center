@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../models/media_cover.dart';
 import '../../models/media_entry.dart';
 import '../../models/media_meta.dart';
 import '../../models/resume_point.dart';
@@ -27,12 +28,18 @@ class DetailHero extends StatelessWidget {
     required this.series,
     required this.entry,
     required this.onPlayAll,
+    this.cover,
     this.resume,
     this.onResume,
   });
 
   final MediaSeries series;
   final MediaEntry entry;
+
+  /// 主视觉要画的那一张封面；留空时用主版本的第一张。
+  ///
+  /// 详情页会把它换成「当前那一集」的封面 (悬停 / 聚焦选集卡片时跟着换)。
+  final MediaCover? cover;
 
   /// 从头连播当前版本的全部集数。
   final VoidCallback onPlayAll;
@@ -61,7 +68,11 @@ class DetailHero extends StatelessWidget {
       children: <Widget>[
         Hero(
           tag: 'poster-${series.id}',
-          child: _Poster(series: series, meta: meta),
+          child: _Poster(
+            series: series,
+            meta: meta,
+            cover: cover ?? series.cover,
+          ),
         ),
         const SizedBox(width: 34),
         Expanded(
@@ -191,19 +202,23 @@ class DetailHero extends StatelessWidget {
 
 /// 详情页那张大海报，也是 `Hero` 的子节点。
 class _Poster extends StatelessWidget {
-  const _Poster({required this.series, required this.meta});
+  const _Poster({required this.series, required this.meta, this.cover});
 
   final MediaSeries series;
   final MediaMeta meta;
+  final MediaCover? cover;
 
   @override
   Widget build(BuildContext context) {
     final Widget image = MediaImage(
-      path: series.coverPath,
+      path: cover?.path ?? series.coverPath,
       label: series.title,
       subtitle: meta.premiereText,
-      // 明显横向的封面 (光盘包装那类) 右对齐，与海报墙用的是同一份判断。
-      alignment: AppTheme.coverAlignment(series.coverAspectRatio),
+      // 明显横向的封面 (光盘包装那类) 右对齐，与海报墙用的是同一份判断；
+      // 宽高比跟着每张封面走，同一部作品的不同集封面可以横竖不一。
+      alignment: AppTheme.coverAlignment(
+        cover?.aspectRatio ?? series.coverAspectRatio,
+      ),
       // 与海报墙用同一个解码宽度：这张图在墙上就已经解好了，
       // Hero 飞行时直接命中缓存，不会先空一下再补上。
       cacheWidth: AppTheme.coverCacheWidth(context),
