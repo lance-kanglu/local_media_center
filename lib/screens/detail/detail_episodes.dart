@@ -61,6 +61,7 @@ class EpisodeTile extends StatefulWidget {
     required this.onTap,
     this.onHoverChanged,
     this.onFocusChanged,
+    this.focusNode,
   });
 
   final MediaEpisode episode;
@@ -71,6 +72,9 @@ class EpisodeTile extends StatefulWidget {
 
   /// 键盘焦点变化时上报 (方向键移到这一集时主视觉也跟着换)。
   final ValueChanged<bool>? onFocusChanged;
+
+  /// 这一集的焦点节点。详情页持有它，点封面缩略图时把焦点落到对应的那一集上。
+  final FocusNode? focusNode;
 
   @override
   State<EpisodeTile> createState() => _EpisodeTileState();
@@ -88,6 +92,7 @@ class _EpisodeTileState extends State<EpisodeTile> {
     return FocusableCard(
       // 选集卡片上「确认」与「播放」是同一件事：Enter 与空格都播这一集。
       onActivate: widget.onTap,
+      focusNode: widget.focusNode,
       onHoverChanged: widget.onHoverChanged,
       onFocusChanged: widget.onFocusChanged,
       builder: (BuildContext context, bool hovered, bool focused) {

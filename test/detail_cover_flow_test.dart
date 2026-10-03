@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail/detail_backdrop.dart';
 import 'package:local_media_center/screens/detail/detail_covers.dart';
+import 'package:local_media_center/screens/detail/detail_episodes.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
@@ -258,7 +259,7 @@ void main() {
     expect(backdropCover(tester), endsWith(coverName(5)));
   });
 
-  testWidgets('点封面条上的一张，选集网格滚到它覆盖的那一集', (WidgetTester tester) async {
+  testWidgets('点封面条上的一张，选集网格滚到它覆盖的那一集并落焦点', (WidgetTester tester) async {
     final AppState state = await bootState(tester, settings());
     // 默认视口 800×600：24 集加主视觉、封面条之后一屏放不下。
     await pumpApp(tester, state, size: const Size(800, 600));
@@ -276,12 +277,19 @@ void main() {
     // 最后几集这时还没上树。
     expect(find.byKey(const ValueKey<String>('episode-23')), findsNothing);
     expect(detailScroll().offset, 0);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('episode-10'));
 
-    // 点第 11 张封面 (它对应第 11 集)，网格往下滚。
+    // 点第 11 张封面 (一集一张，它对应第 11 集)，网格往下滚。
     await tester.tap(thumb(10));
     await tester.pumpAndSettle();
 
     expect(detailScroll().offset, greaterThan(0));
     expect(find.byKey(const ValueKey<String>('episode-23')), findsOneWidget);
+
+    // 焦点也落到那一集上：接着按方向键或 Enter 就从这儿走。
+    // (鼠标点过之后不画焦点环 —— 那圈琥珀金只认键盘操作，见 AGENTS 的「焦点只有一种表达」。)
+    final Finder tile = find.byKey(const ValueKey<String>('episode-10'));
+    expect(tester.widget<EpisodeTile>(tile).focusNode?.hasFocus, isTrue);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'episode-10');
   });
 }

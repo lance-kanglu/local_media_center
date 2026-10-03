@@ -42,6 +42,7 @@ class FocusableCard extends StatefulWidget {
     this.onActivate,
     this.onSpace,
     this.autofocus = false,
+    this.focusNode,
     this.mouseCursor = SystemMouseCursors.click,
     this.onHoverChanged,
     this.onFocusChanged,
@@ -56,6 +57,12 @@ class FocusableCard extends StatefulWidget {
   final VoidCallback? onSpace;
 
   final bool autofocus;
+
+  /// 卡片用的焦点节点；留空时由 [FocusableActionDetector] 自建。
+  ///
+  /// 外部持有它就能把焦点**送到**某张卡片上 (详情页点封面缩略图时，把焦点落到那一集)，
+  /// 键盘接着从那儿走。
+  final FocusNode? focusNode;
 
   /// 鼠标停在卡片上时的指针形状。
   final MouseCursor mouseCursor;
@@ -119,6 +126,7 @@ class _FocusableCardState extends State<FocusableCard> {
 
     return FocusableActionDetector(
       autofocus: widget.autofocus,
+      focusNode: widget.focusNode,
       enabled: enabled,
       mouseCursor: widget.mouseCursor,
       onShowHoverHighlight: (bool value) {
