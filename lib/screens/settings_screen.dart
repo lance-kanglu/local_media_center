@@ -7,11 +7,12 @@ import '../theme/app_theme.dart';
 import 'page_layout.dart';
 import 'settings/settings_about.dart';
 import 'settings/settings_libraries.dart';
+import 'settings/settings_naming.dart';
 import 'settings/settings_panel.dart';
 import 'settings/settings_player.dart';
 import 'settings/settings_tag_knowledge.dart';
 
-/// 设置页：媒体库管理 + mpv 路径 + 标签知识 + 关于。
+/// 设置页：媒体库管理 + mpv 路径 + 标签知识 + 命名规则 + 扫描规则。
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -47,6 +48,8 @@ class SettingsScreen extends StatelessWidget {
                       const PlayerSection(),
                       const SizedBox(height: 22),
                       const TagKnowledgeSection(),
+                      const SizedBox(height: 22),
+                      const NamingRulesSection(),
                       const SizedBox(height: 22),
                       const AboutSection(),
                     ],

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../models/media_library.dart';
+import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
 
 /// 一条播放记录，用于首页的「继续观看」。
@@ -71,6 +72,7 @@ class AppSettings {
     this.activeLibraryPath = '',
     this.hasCompletedFirstRun = false,
     this.tagKnowledge = const TagKnowledge(),
+    this.namingRules = const NamingRules(),
   });
 
   /// 用户指定的媒体库文件夹列表。
@@ -106,6 +108,9 @@ class AppSettings {
   /// 目录名标签的归类名单，可在设置里增删。
   final TagKnowledge tagKnowledge;
 
+  /// 目录名与文件名的判据表，可在设置里改，见 [NamingRules]。
+  final NamingRules namingRules;
+
   static const int maxRecent = 24;
 
   /// 字幕文件夹名的默认值。
@@ -122,6 +127,7 @@ class AppSettings {
     String? activeLibraryPath,
     bool? hasCompletedFirstRun,
     TagKnowledge? tagKnowledge,
+    NamingRules? namingRules,
   }) {
     return AppSettings(
       libraries: libraries ?? this.libraries,
@@ -134,6 +140,7 @@ class AppSettings {
       activeLibraryPath: activeLibraryPath ?? this.activeLibraryPath,
       hasCompletedFirstRun: hasCompletedFirstRun ?? this.hasCompletedFirstRun,
       tagKnowledge: tagKnowledge ?? this.tagKnowledge,
+      namingRules: namingRules ?? this.namingRules,
     );
   }
 
@@ -162,7 +169,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 5,
+    'version': 6,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
@@ -177,6 +184,7 @@ class AppSettings {
     'activeLibraryPath': activeLibraryPath,
     'hasCompletedFirstRun': hasCompletedFirstRun,
     'tagKnowledge': tagKnowledge.toJson(),
+    'namingRules': namingRules.toJson(),
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -229,6 +237,12 @@ class AppSettings {
       );
     }
 
+    NamingRules namingRules = const NamingRules();
+    final Object? rawRules = json['namingRules'];
+    if (rawRules is Map) {
+      namingRules = NamingRules.fromJson(Map<String, dynamic>.from(rawRules));
+    }
+
     return AppSettings(
       libraries: List<LibraryConfig>.unmodifiable(libraries),
       mpvPath: (json['mpvPath'] as String?) ?? '',
@@ -244,6 +258,7 @@ class AppSettings {
       activeLibraryPath: (json['activeLibraryPath'] as String?) ?? '',
       hasCompletedFirstRun: (json['hasCompletedFirstRun'] as bool?) ?? false,
       tagKnowledge: knowledge,
+      namingRules: namingRules,
     );
   }
 
@@ -252,6 +267,7 @@ class AppSettings {
   /// 版本 4 起不再内置任何标签名单：旧配置里那份名单 (内置默认，或用户在内置默认
   /// 上改过的结果) 整份丢掉，改由用户在设置页里现归；留着它等于这次改动没落地。
   /// 版本 5 起多记一个「上次选中的媒体库」 ([activeLibraryPath])，旧配置读到空串。
+  /// 版本 6 起多记「命名判据表」 ([namingRules])，旧配置读到默认规则。
   static int _configVersion(Map<String, dynamic> json) =>
       (json['version'] as num?)?.toInt() ?? 1;
 

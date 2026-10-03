@@ -74,7 +74,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('设置页正常渲染媒体库、播放器、标签知识与扫描规则四段', (WidgetTester tester) async {
+  testWidgets('设置页正常渲染媒体库、播放器、标签知识、命名规则与扫描规则五段', (WidgetTester tester) async {
     final Directory library = Directory(
       '${sandbox.path}${Platform.pathSeparator}动画',
     )..createSync();
@@ -90,6 +90,7 @@ void main() {
     expect(find.text('媒体库'), findsOneWidget);
     expect(find.text('播放器 (mpv)'), findsOneWidget);
     expect(find.text('标签知识'), findsOneWidget);
+    expect(find.text('命名规则'), findsOneWidget);
     expect(find.text('扫描规则'), findsOneWidget);
     expect(find.text('番剧库'), findsOneWidget);
     // 未找到 mpv 时给出明确提示。

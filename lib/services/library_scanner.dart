@@ -6,6 +6,7 @@ import '../models/media_entry.dart';
 import '../models/media_episode.dart';
 import '../models/media_library.dart';
 import '../models/media_meta.dart';
+import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
 import '../utils/text_collator.dart';
 import 'episode_name_parser.dart';
@@ -105,24 +106,28 @@ class LibraryScanner {
   /// 按媒体库逐个扫描，每扫完一个就通过 [onProgress] 回报，便于界面显示进度。
   /// 停用 ([LibraryConfig.enabled] 为 false) 的媒体库直接跳过。
   ///
-  /// [knowledge] 是设置里可编辑的标签名单，随扫描一起送进 isolate。
+  /// [knowledge] 是设置里可编辑的标签名单，[rules] 是目录名 / 文件名的判据表
+  /// (见 [NamingRules])，都随扫描一起送进 isolate。
   /// 每个媒体库都跑在独立 isolate 里，因此调用方不会被文件遍历阻塞。
   static Future<ScanReport> scan(
     List<LibraryConfig> libraries, {
     void Function(int index, LibraryScanResult result)? onProgress,
     TagKnowledge? knowledge,
+    NamingRules? rules,
   }) async {
     final Stopwatch stopwatch = Stopwatch()..start();
     final List<LibraryConfig> active = _activeLibraries(libraries);
     final List<LibraryScanResult> results = <LibraryScanResult>[];
     final Map<String, dynamic> knowledgeJson =
         (knowledge ?? const TagKnowledge()).toJson();
+    final Map<String, dynamic> rulesJson = (rules ?? NamingRules.defaults)
+        .toJson();
 
     for (int i = 0; i < active.length; i++) {
       final LibraryConfig library = active[i];
       final Map<String, dynamic> payload = library.toJson();
       final _LibraryScanPayload raw = await Isolate.run(
-        () => _scanOneLibrary(payload, knowledgeJson),
+        () => _scanOneLibrary(payload, knowledgeJson, rulesJson),
       );
       results.add(_toResult(library, raw));
       onProgress?.call(i, results.last);
@@ -144,18 +149,24 @@ class LibraryScanner {
     List<LibraryConfig> libraries, {
     void Function(int index, LibraryScanResult result)? onProgress,
     TagKnowledge? knowledge,
+    NamingRules? rules,
   }) {
     final Stopwatch stopwatch = Stopwatch()..start();
     final List<LibraryConfig> active = _activeLibraries(libraries);
     final List<LibraryScanResult> results = <LibraryScanResult>[];
     final TagKnowledge effective = knowledge ?? const TagKnowledge();
+    final NamingRules effectiveRules = rules ?? NamingRules.defaults;
 
     for (int i = 0; i < active.length; i++) {
       final LibraryConfig library = active[i];
       results.add(
         _toResult(
           library,
-          _scanOneLibrary(library.toJson(), effective.toJson()),
+          _scanOneLibrary(
+            library.toJson(),
+            effective.toJson(),
+            effectiveRules.toJson(),
+          ),
         ),
       );
       onProgress?.call(i, results.last);
@@ -193,6 +204,7 @@ class LibraryScanner {
   static _LibraryScanPayload _scanOneLibrary(
     Map<String, dynamic> libraryJson,
     Map<String, dynamic> knowledgeJson,
+    Map<String, dynamic> rulesJson,
   ) {
     final LibraryConfig library = LibraryConfig.fromJson(libraryJson);
     final Directory root = Directory(library.path);
@@ -206,11 +218,14 @@ class LibraryScanner {
     }
 
     final TagKnowledge knowledge = TagKnowledge.fromJson(knowledgeJson);
+    final NamingRules rules = NamingRules.fromJson(rulesJson);
     final _ScanContext context = _ScanContext(
       folderParser: FolderNameParser(
         groups: knowledge.normalizedGroups,
         studios: knowledge.normalizedStudios,
+        rules: rules,
       ),
+      episodeParser: EpisodeNameParser(rules: rules),
     );
     final List<MediaEntry> entries = <MediaEntry>[];
     try {
@@ -239,9 +254,11 @@ class LibraryScanner {
 
 /// 扫描过程中的可变计数，避免在递归里到处传引用。
 class _ScanContext {
-  _ScanContext({required this.folderParser});
+  _ScanContext({required this.folderParser, required this.episodeParser});
 
   final FolderNameParser folderParser;
+
+  final EpisodeNameParser episodeParser;
 
   int scannedDirectories = 0;
 
@@ -249,8 +266,6 @@ class _ScanContext {
   /// [LibraryScanResult.skippedVideoDirs]。计数给全，路径只留样本。
   int skippedVideoDirCount = 0;
   final List<String> skippedVideoDirs = <String>[];
-
-  final EpisodeNameParser _episodeParser = const EpisodeNameParser();
 
   /// 递归遍历目录，命中海报入口即收集并停止深入。
   void walk(Directory dir, int depth, List<MediaEntry> out) {
@@ -341,7 +356,7 @@ class _ScanContext {
         if (child is! File) {
           continue;
         }
-        final MediaEpisode? episode = _episodeParser.parse(
+        final MediaEpisode? episode = episodeParser.parse(
           child.path,
           seriesTitle: seriesTitle,
         );

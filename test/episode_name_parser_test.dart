@@ -4,7 +4,7 @@ import 'package:local_media_center/services/episode_name_parser.dart';
 
 /// 文件名同样取自真实媒体库。
 void main() {
-  const EpisodeNameParser parser = EpisodeNameParser();
+  final EpisodeNameParser parser = EpisodeNameParser();
 
   group('集数推断', () {
     test('方括号里的数字是集数', () {

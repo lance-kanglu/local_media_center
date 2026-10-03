@@ -1,5 +1,6 @@
 import '../models/media_episode.dart';
 import '../models/media_meta.dart';
+import '../models/naming_rules.dart';
 import '../utils/text_collator.dart';
 
 /// 从视频文件名推断集数、单集名称与附加标记，不做任何刮削。
@@ -9,8 +10,14 @@ import '../utils/text_collator.dart';
 /// - `星际牛仔 [02][DTS + FLAC].mkv`
 /// - `为美好的世界献上祝福！ [OVA][11].mkv`
 /// - `[2016.11] 八尺八话快乐轮回 ～异形怪异谈～ [01] 八尺大人.mp4`
+///
+/// 认哪些形态由 [rules] 说了算 (见 [NamingRules])，解析器只做按表比对。
 class EpisodeNameParser {
-  const EpisodeNameParser();
+  EpisodeNameParser({NamingRules? rules})
+    : rules = rules ?? NamingRules.defaults;
+
+  /// 判据表：首播日期 / 集数 / 噪音 / 兜底写法 / 单集名称拆分策略。
+  final NamingRules rules;
 
   /// 认定的视频扩展名 (小写，不含点)。
   static const Set<String> videoExtensions = <String>{
@@ -39,13 +46,29 @@ class EpisodeNameParser {
     'iso',
   };
 
-  static final RegExp _pureNumberRe = RegExp(r'^(\d{1,4})(?:\.(\d))?$');
+  /// 方括号里的集数：整段就是编号。
+  late final RegExp _pureNumberRe = NamingRules.compile(
+    rules.episodeNumberPattern,
+    NamingRules.defaultEpisodeNumberPattern,
+  );
 
   /// 首播日期方括号，形如 `[2016.11]`。真实媒体库在文件名最前面又写了一遍
   /// 入口目录名里的日期，它属于整部作品而不是这一集。
-  static final RegExp _premiereRe = RegExp(
-    r'^(\d{4})(?:[.\-/](\d{1,2}))?(?:[.\-/](\d{1,2}))?$',
+  late final RegExp _premiereRe = NamingRules.compile(
+    rules.premierePattern,
+    NamingRules.defaultPremierePattern,
   );
+
+  /// 没有方括号集数时的兜底写法，按序尝试，第一条命中的生效。
+  late final List<RegExp> _fallbackRes = <RegExp>[
+    for (int i = 0; i < rules.episodeFallbackPatterns.length; i++)
+      NamingRules.compile(
+        rules.episodeFallbackPatterns[i],
+        i < NamingRules.defaultEpisodeFallbackPatterns.length
+            ? NamingRules.defaultEpisodeFallbackPatterns[i]
+            : r'(?!)',
+      ),
+  ];
 
   /// 单集名称两端要修掉的分隔符。
   static final RegExp _edgeSeparatorRe = RegExp(
@@ -55,11 +78,10 @@ class EpisodeNameParser {
   /// 只剩数字的片段：它多半是漏在方括号外的集数，不是名称。
   static final RegExp _numberOnlyRe = RegExp(r'^[\d.\s]+$');
 
-  static final RegExp _specRe = RegExp(
-    r'(?:aac|flac|dts|ac3|eac3|opus|truehd|atmos|mp3|pcm|hevc|avc|av1|'
-    r'\d{3,4}p|\d{1,2}bit|ma\d{2}p|hi10p|x26[45]|h\.?26[45]|web-?dl|bd|'
-    r'[257]\.[01]|chs|cht|sc|tc|gb|big5|v2|v3|repack)',
-    caseSensitive: false,
+  /// 方括号里的噪音 (规格、版本号之类)：不算集数也不算标记，直接排掉。
+  late final RegExp _specRe = NamingRules.compile(
+    rules.episodeNoisePattern,
+    NamingRules.defaultEpisodeNoisePattern,
   );
 
   /// 文件名是否为可播放的视频。
@@ -103,8 +125,9 @@ class EpisodeNameParser {
       }
       final Match? numeric = _pureNumberRe.firstMatch(inner);
       if (numeric != null) {
+        // number 是认出来的那一段原文，numberValue 取捕获组 1 (判据没写组时取整段)。
         number = inner;
-        numberValue = int.tryParse(numeric.group(1)!);
+        numberValue = int.tryParse(NamingRules.groupOf(numeric, 1) ?? inner);
         continue;
       }
       if (!_specRe.hasMatch(inner)) {
@@ -112,17 +135,18 @@ class EpisodeNameParser {
       }
     }
 
-    // 2. 没有方括号集数时，退回常见的 ` - 01`、`第01话`、结尾裸数字等写法。
+    // 2. 没有方括号集数时，退回判据表里的兜底写法 (`第01话`、` - 01`、结尾裸数字)，
+    // 按表里的顺序试，第一条命中的生效。
     if (number == null) {
-      final Match? dashed = RegExp(r'[-–—]\s*(\d{1,4})(?:\s|$)')
-          .firstMatch(stem);
-      final Match? japanese = RegExp(r'第\s*(\d{1,4})\s*[话話集]').firstMatch(stem);
-      final Match? trailing = RegExp(r'(?:^|[\s_.])(\d{1,4})$')
-          .firstMatch(stem);
-      final Match? hit = japanese ?? dashed ?? trailing;
-      if (hit != null) {
-        number = hit.group(1)!.padLeft(2, '0');
-        numberValue = int.tryParse(hit.group(1)!);
+      for (final RegExp fallback in _fallbackRes) {
+        final Match? hit = fallback.firstMatch(stem);
+        if (hit == null) {
+          continue;
+        }
+        final String captured = NamingRules.groupOf(hit, 1) ?? hit.group(0)!;
+        number = captured.padLeft(2, '0');
+        numberValue = int.tryParse(captured);
+        break;
       }
     }
 
@@ -140,9 +164,13 @@ class EpisodeNameParser {
   /// 单集名称：去掉方括号之后，文件名里除作品名之外剩下的那一段。
   ///
   /// 真实媒体库的形态是 `[首播日期] 作品名 [集数] 单集名`，作品名与海报入口目录
-  /// 的标题同名。同名那一段没找着时 (简繁用字、标点差异) 按位置认定第一段是作品名。
+  /// 的标题同名。同名那一段怎么找、找不着怎么办，由 [rules] 的 [TitleSplitPolicy]
+  /// 说了算；历来行为是「对不上时按位置认定第一段是作品名」([TitleSplitPolicy.matchThenFirst])。
   /// 少于两段文本就无从区分作品名与单集名，这时不猜。
-  static String? _episodeTitle(List<String> plains, String? seriesTitle) {
+  String? _episodeTitle(List<String> plains, String? seriesTitle) {
+    if (rules.titleSplit == TitleSplitPolicy.off) {
+      return null;
+    }
     if (plains.length < 2) {
       return null;
     }
@@ -150,12 +178,19 @@ class EpisodeNameParser {
     if (title.isEmpty) {
       return null;
     }
-    int skip = 0;
+    int? skip;
     for (int i = 0; i < plains.length; i++) {
       if (MediaMeta.normalizedTitle(plains[i]) == title) {
         skip = i;
         break;
       }
+    }
+    if (skip == null) {
+      // 只按作品名匹配的策略下，对不上就不猜 —— 把作品名当单集名比没有更糟。
+      if (rules.titleSplit == TitleSplitPolicy.matchOnly) {
+        return null;
+      }
+      skip = 0;
     }
     return _cleanTitle(
       <String>[

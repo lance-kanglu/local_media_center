@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/library_scanner.dart';
 import 'package:local_media_center/services/settings_store.dart';
@@ -92,10 +93,12 @@ Future<ScanReport> scanWithoutIsolate(
   List<LibraryConfig> libraries, {
   void Function(int index, LibraryScanResult result)? onProgress,
   TagKnowledge? knowledge,
+  NamingRules? rules,
 }) async {
   return LibraryScanner.scanSync(
     libraries,
     onProgress: onProgress,
     knowledge: knowledge,
+    rules: rules,
   );
 }

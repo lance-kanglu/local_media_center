@@ -1,4 +1,5 @@
 import '../models/media_meta.dart';
+import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
 
 /// 目录名里的一段内容：方括号标签或普通文本。
@@ -28,36 +29,39 @@ class _Plain extends _Token {
 /// 程序不内置任何名单，也不再用「studio」「raws」这类特征词去猜。
 class FolderNameParser {
   /// [groups] / [studios] 是归一化后的已知名单，来自设置里的「标签知识」；
-  /// 留空表示两张名单都是空的。
-  FolderNameParser({Set<String>? groups, Set<String>? studios})
-    : groups = groups ?? const <String>{},
-      studios = studios ?? const <String>{};
+  /// 留空表示两张名单都是空的。[rules] 是判据表 (见 [NamingRules])，
+  /// 留空用默认规则，解析结果与历来一致。
+  FolderNameParser({
+    Set<String>? groups,
+    Set<String>? studios,
+    NamingRules? rules,
+  }) : groups = groups ?? const <String>{},
+       studios = studios ?? const <String>{},
+       rules = rules ?? NamingRules.defaults;
 
   final Set<String> groups;
 
   final Set<String> studios;
 
+  /// 判据表：哪些方括号算首播日期 / 规格 / 语言，全由它说了算。
+  final NamingRules rules;
+
   /// 形如 `1995` / `1995.10` / `1995-10-04` / `1995.10.04` 的前导日期。
-  static final RegExp _premiereRe = RegExp(
-    r'^(\d{4})(?:[.\-/](\d{1,2}))?(?:[.\-/](\d{1,2}))?$',
+  late final RegExp _premiereRe = NamingRules.compile(
+    rules.premierePattern,
+    NamingRules.defaultPremierePattern,
   );
 
   /// 语言标签整体形态：`zh-Hans`、`zh-Hant`、`GB`、`BIG5`、`ja` 等。
-  static final RegExp _languagePartRe = RegExp(
-    r'^(?:zh|en|ja|jp|ko|chi|eng|jpn|chs|cht|sc|tc|gb|big5)'
-    r'(?:[-_](?:hans|hant|cn|tw|hk|jp|sc|tc|gb|chs|cht))?$',
-    caseSensitive: false,
+  late final RegExp _languagePartRe = NamingRules.compile(
+    rules.tagLanguagePattern,
+    NamingRules.defaultTagLanguagePattern,
   );
 
   /// 规格标签：压制方式、分辨率、编码、位深、音轨。
-  static final RegExp _specRe = RegExp(
-    r'(?:\b(?:bdrip|webrip|web-dl|webdl|tvrip|dvdrip|hdtv|bluray|blu-ray|remux|bd|uhd|4k|8k)\b)'
-    r'|(?:\b\d{3,4}p\b)'
-    r'|(?:\b(?:hevc|avc|av1|vp9|x264|x265|h264|h265|h\.264|h\.265)\b)'
-    r'|(?:\b(?:hi10p|ma10p|10bit|8bit|yuv420p)\b)'
-    r'|(?:\b(?:aac|flac|dts|ac3|eac3|opus|truehd|atmos|mp3|pcm|dts-hd)\b)'
-    r'|(?:\b[257]\.[01]\b)',
-    caseSensitive: false,
+  late final RegExp _specRe = NamingRules.compile(
+    rules.tagSpecPattern,
+    NamingRules.defaultTagSpecPattern,
   );
 
   /// 把目录名解析成元数据。目录名为空时返回以目录名兜底的结果。
@@ -75,8 +79,10 @@ class FolderNameParser {
         (tokens.first as _Bracket).text,
       );
       if (match != null) {
-        year = int.tryParse(match.group(1)!);
-        month = match.group(2) == null ? null : int.tryParse(match.group(2)!);
+        // 捕获组 1 是年、2 是月；判据没写够组时按「没取到」处理。
+        year = int.tryParse(NamingRules.groupOf(match, 1) ?? '');
+        final String? monthText = NamingRules.groupOf(match, 2);
+        month = monthText == null ? null : int.tryParse(monthText);
         index = 1;
       }
     }
@@ -186,7 +192,7 @@ class FolderNameParser {
 
   /// 语言标签要求 `&`、`,`、`+`、`/` 拆开后每一段都是语言代号，
   /// 否则 `AAC` 之类的规格片段也可能被误判。
-  static bool _isLanguage(String text) {
+  bool _isLanguage(String text) {
     final List<String> parts = text
         .split(RegExp(r'\s*[&,+/]\s*'))
         .map((String part) => part.trim())

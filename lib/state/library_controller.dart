@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../models/media_entry.dart';
 import '../models/media_library.dart';
 import '../models/media_meta.dart';
+import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
 import '../services/library_scanner.dart';
 import '../services/settings_store.dart';
@@ -14,6 +15,7 @@ typedef LibraryScanHandler = Future<ScanReport> Function(
   List<LibraryConfig> libraries, {
   void Function(int index, LibraryScanResult result)? onProgress,
   TagKnowledge? knowledge,
+  NamingRules? rules,
 });
 
 /// 媒体库清单与扫描结果：添加 / 移除 / 启停媒体库、全量重扫、
@@ -50,15 +52,6 @@ class LibraryController extends ChangeNotifier {
 
   /// 已经扫描到的海报入口总数。
   int get totalEntryCount => _report?.totalEntries ?? 0;
-
-  /// 全部媒体库「含视频但没有 Thumbs」的目录总数。
-  int get totalSkippedVideoDirs =>
-      _report?.libraries.fold<int>(
-        0,
-        (int sum, LibraryScanResult result) =>
-            sum + result.skippedVideoDirCount,
-      ) ??
-      0;
 
   /// 某个媒体库「含视频但没有 Thumbs」的目录数，用于设置页统计。
   int skippedVideoDirCountOf(String libraryPath) {
@@ -148,6 +141,7 @@ class LibraryController extends ChangeNotifier {
           notifyListeners();
         },
         knowledge: _settings.settings.tagKnowledge,
+        rules: _settings.settings.namingRules,
       );
       _report = report;
 
@@ -233,6 +227,17 @@ class LibraryController extends ChangeNotifier {
     await rescan();
   }
 
+  /// 更新命名判据表并重新扫描，让新认的形态立刻反映到海报墙。
+  Future<void> updateNamingRules(NamingRules rules) async {
+    if (rules == _settings.settings.namingRules) {
+      return;
+    }
+    await _settings.update(
+      (AppSettings current) => current.copyWith(namingRules: rules),
+    );
+    await rescan();
+  }
+
   /// 某个媒体库扫描到的入口数，用于设置页统计。
   int entryCountOf(String libraryPath) {
     final ScanReport? report = _report;
@@ -245,20 +250,6 @@ class LibraryController extends ChangeNotifier {
       }
     }
     return 0;
-  }
-
-  /// 按媒体库路径取出扫描到的入口，供详情页定位系列使用。
-  List<MediaEntry> entriesOf(String libraryPath) {
-    final ScanReport? report = _report;
-    if (report == null) {
-      return const <MediaEntry>[];
-    }
-    for (final LibraryScanResult result in report.libraries) {
-      if (result.library.path == libraryPath) {
-        return result.entries;
-      }
-    }
-    return const <MediaEntry>[];
   }
 
   /// 扫描结果里还没归类的标签：既不是规格 / 语言，也没落进「标签知识」的两张名单。
