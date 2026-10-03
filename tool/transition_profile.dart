@@ -13,6 +13,15 @@
 //
 // 加 `--capture` 参数时会多跑一轮：停在详情页并把它截图到 build/profile_detail.png
 // (走 RepaintBoundary.toImage，取的是 Flutter 自己画的像素，不受窗口遮挡影响)。
+//
+// 另有三个参数，都是为了「同一组数字能复现」：
+//
+//   --series=<标题关键字>   测哪一部作品 (标题含关键字的第一个，匹配不到时退回第一部)；
+//                           不传时是第一部的旧行为。26 集那类的首帧开销要拿这一条点名。
+//   --library=<路径>        用这一条媒体库替换配置里的媒体库列表 (可重复)。
+//                           配置仍然只读、不写盘；给没有真实媒体库的机器用一份合成
+//                           媒体库复核同一组数字。
+//   --list                  只打印扫描到的作品 (标题 + 集数) 就退出，用来先挑关键字。
 import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
@@ -22,6 +31,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:local_media_center/models/media_entry.dart';
+import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/settings_store.dart';
@@ -60,15 +70,81 @@ final Map<String, int> _phaseStarts = <String, int>{};
 
 /// 只读配置仓库：读真实配置，但绝不落盘 (测量台不该动用户的配置)。
 class _ReadOnlyStore extends SettingsStore {
-  const _ReadOnlyStore();
+  const _ReadOnlyStore({this.libraryOverride});
+
+  /// `--library=<路径>` 给出的媒体库列表，为空时用配置里那一份。
+  final List<String>? libraryOverride;
+
+  @override
+  Future<SettingsLoadResult> load() async {
+    final SettingsLoadResult result = await super.load();
+    final List<String>? override = libraryOverride;
+    if (override == null || override.isEmpty) {
+      return result;
+    }
+    return SettingsLoadResult(
+      settings: result.settings.copyWith(
+        libraries: <LibraryConfig>[
+          for (final String path in override) LibraryConfig(path: path),
+        ],
+      ),
+      recoveredFromBackup: result.recoveredFromBackup,
+      fellBackToDefaults: result.fellBackToDefaults,
+      tagKnowledgeReset: result.tagKnowledgeReset,
+      detail: result.detail,
+    );
+  }
 
   @override
   Future<void> save(AppSettings settings) async {}
 }
 
+/// 取 `--名字=值` 形式的参数值，没给或值为空时返回 null。
+String? _argValue(List<String> args, String name) {
+  final String prefix = '--$name=';
+  for (final String arg in args) {
+    if (arg.startsWith(prefix)) {
+      final String value = arg.substring(prefix.length).trim();
+      if (value.isNotEmpty) {
+        return value;
+      }
+    }
+  }
+  return null;
+}
+
+/// 取 `--名字=值` 形式的全部参数值 (可重复的参数用)。
+List<String> _argValues(List<String> args, String name) {
+  final String prefix = '--$name=';
+  return <String>[
+    for (final String arg in args)
+      if (arg.startsWith(prefix) &&
+          arg.substring(prefix.length).trim().isNotEmpty)
+        arg.substring(prefix.length).trim(),
+  ];
+}
+
+/// 按标题关键字挑作品：匹配不到时退回第一部，并把这件事说出来。
+MediaSeries _pickSeries(List<MediaSeries> series, String? keyword) {
+  if (keyword == null) {
+    return series.first;
+  }
+  final String needle = keyword.toLowerCase();
+  for (final MediaSeries item in series) {
+    if (item.title.toLowerCase().contains(needle)) {
+      return item;
+    }
+  }
+  stdout.writeln('PROFILE: 没有标题含「$keyword」的作品，退回第一部');
+  return series.first;
+}
+
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   final bool capture = args.contains('--capture');
+  final bool listOnly = args.contains('--list');
+  final String? seriesKeyword = _argValue(args, 'series');
+  final List<String> libraryOverride = _argValues(args, 'library');
 
   // 崩溃 / 异常都要留下痕迹：profile 模式下没有断言，出错不打印就只剩「连接断开」。
   FlutterError.onError = (FlutterErrorDetails details) {
@@ -84,7 +160,11 @@ Future<void> main(List<String> args) async {
 
   final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final GlobalKey captureKey = GlobalKey();
-  final AppState state = AppState(store: const _ReadOnlyStore());
+  final AppState state = AppState(
+    store: _ReadOnlyStore(
+      libraryOverride: libraryOverride.isEmpty ? null : libraryOverride,
+    ),
+  );
 
   SchedulerBinding.instance.addTimingsCallback((List<FrameTiming> batch) {
     for (final FrameTiming timing in batch) {
@@ -119,7 +199,14 @@ Future<void> main(List<String> args) async {
     stderr.writeln('PROFILE: 媒体库里一部作品都没有，无法测量');
     exit(2);
   }
-  final MediaSeries target = series.first;
+  if (listOnly) {
+    for (final MediaSeries item in series) {
+      stdout.writeln('  ${item.title}  ${item.episodeCount} 集');
+    }
+    await stdout.flush();
+    exit(0);
+  }
+  final MediaSeries target = _pickSeries(series, seriesKeyword);
 
   _logEnvironment();
   stdout.writeln('PROFILE: 目标作品 = ${target.title} (${target.episodeCount} 集)');
@@ -182,19 +269,26 @@ void _logEnvironment() {
 }
 
 /// 统计并汇总：按轮次看最差光栅耗时与掉帧数。
+///
+/// **看哪几个数字**：`中位帧` 是这一组里所有帧的光栅耗时中位数 (平滑帧 ~2 ms，
+/// 与页面内容基本无关地稳定)，用来比较方案；`每轮最差 / 中位最差` 用来抓「首帧」
+/// 这类每轮一次的开销，但它同样会把**偶发停滞**算进来 —— 本机实测同一个配置连跑
+/// 8 次，中位最差能在 10 ~ 28 ms 之间跳，而中位帧几乎不动 (见 AGENTS.md 的
+/// 「转场性能测量台」)。所以报告末尾会点出「停滞帧」有多少、落在几轮里：停滞帧
+/// 占比很低时，别拿最差帧去下结论。
 String _buildReport() {
   final StringBuffer out = StringBuffer();
   out.writeln('');
   out.writeln('=== 汇总 (时间单位 ms) ===');
 
-  // 单次测量里「某一轮最差的一帧」受系统噪声影响很大，所以按方向把每一轮的
-  // 最差值都列出来，再给出中位数 —— 比较方案好坏时看中位数，别只看最大值。
   for (final String direction in <String>['push', 'pop']) {
     final List<int> perRoundMax = <int>[];
     final List<int> perRoundBuildMax = <int>[];
+    final List<int> allRasters = <int>[];
     int over16 = 0;
     int over33 = 0;
     int count = 0;
+    int roundsWithStall = 0;
     for (int round = 1; round <= _rounds; round++) {
       final List<_Frame> samples = _frames
           .where((_Frame frame) => frame.phase == '$direction$round')
@@ -203,6 +297,7 @@ String _buildReport() {
         continue;
       }
       count += samples.length;
+      allRasters.addAll(samples.map((_Frame f) => f.raster));
       perRoundMax.add(
         samples
             .map((_Frame f) => f.raster)
@@ -219,20 +314,45 @@ String _buildReport() {
       over33 += samples
           .where((_Frame f) => f.raster > 33300 || f.build > 33300)
           .length;
+      // 一帧光栅超过 16.7 ms 就算这一轮「有停滞」。停滞帧是中位帧的十倍量级、
+      // 而页面内容并没有变，所以它落在几轮里比它有多快更值得看。
+      if (samples.any((_Frame f) => f.raster > 16700)) {
+        roundsWithStall++;
+      }
     }
     if (perRoundMax.isEmpty) {
       continue;
     }
     final List<int> sortedMax = List<int>.of(perRoundMax)..sort();
     final List<int> sortedBuild = List<int>.of(perRoundBuildMax)..sort();
+    final List<int> sortedAll = List<int>.of(allRasters)..sort();
+    final int medianFrame = sortedAll[sortedAll.length ~/ 2];
+    final int p95Frame =
+        sortedAll[((sortedAll.length - 1) * 0.95).round().clamp(
+          0,
+          sortedAll.length - 1,
+        )];
     out.writeln(
       '$direction: 每轮最差光栅 = ${perRoundMax.map((int v) => _ms(v)).join(' / ')}',
     );
     out.writeln(
       '      中位最差 = ${_ms(sortedMax[sortedMax.length ~/ 2])} ms   '
-      '中位 build 峰值 = ${_ms(sortedBuild[sortedBuild.length ~/ 2])} ms   '
-      '帧数 $count   >16.7ms $over16   >33.3ms $over33',
+      '中位帧 = ${_ms(medianFrame)} ms   p95 帧 = ${_ms(p95Frame)} ms   '
+      '中位 build 峰值 = ${_ms(sortedBuild[sortedBuild.length ~/ 2])} ms',
     );
+    out.writeln(
+      '      帧数 $count   >16.7ms $over16 (分布在 $roundsWithStall/${perRoundMax.length} 轮)   '
+      '>33.3ms $over33',
+    );
+    // 停滞帧远高于中位帧时给一句提示：这一组数字里「最差帧」不是页面画得慢，
+    // 而是外部停了一下，拿它跟别的方案比会得出错误结论。安静的一轮里最差帧只有
+    // 中位帧的 1.5 倍上下 (首帧那次)，停滞帧是它的四倍以上，2 倍这条线两边都留足余量。
+    if (over16 > 0 && medianFrame * 2 < sortedMax[sortedMax.length ~/ 2]) {
+      out.writeln(
+        '      注意：最差帧是中位帧的 ${(sortedMax[sortedMax.length ~/ 2] / medianFrame).toStringAsFixed(1)} 倍，'
+        '这批「最差帧」由偶发停滞主导 (与页面内容无关)，比较方案请看中位帧。',
+      );
+    }
   }
 
   out.writeln('');
@@ -253,6 +373,20 @@ String _buildReport() {
           '  +${((frame.atUs - originUs) ~/ 1000).toString().padLeft(4)} ms  '
           'build ${_ms(frame.build).padLeft(6)}  raster ${_ms(frame.raster).padLeft(6)}',
         );
+      }
+      // 上面只列前 16 帧 (165 Hz 下才 60 ~ 100 ms)，而「最差的那一帧」经常在此之后
+      // (例如背景图解码完成后烘焙的那一帧)，所以把超过 10 ms 的帧单独列一遍 ——
+      // 归因时先看它落在第几毫秒，比只看一个最差值有用得多。
+      final String spikes = samples
+          .where((_Frame f) => f.raster > 10000 || f.build > 10000)
+          .map(
+            (_Frame f) =>
+                '+${((f.atUs - originUs) ~/ 1000)}ms '
+                'build ${_ms(f.build)} / raster ${_ms(f.raster)}',
+          )
+          .join('  ');
+      if (spikes.isNotEmpty) {
+        out.writeln('  超过 10 ms 的帧: $spikes');
       }
     }
   }
