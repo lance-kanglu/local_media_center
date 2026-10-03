@@ -18,6 +18,7 @@ pwsh -File utils/test.ps1      # 跑测试 (见下文「测试」)
 flutter test test/xxx_test.dart          # 单跑某个套件 (也可能碰上抖动)
 flutter test test_integration/mpv_launch_test.dart   # 真实拉起 mpv 的端到端用例
 flutter build windows --release          # 构建产物在 build\windows\x64\runner\Release\
+pwsh -File utils/smoke_shell.ps1         # C++ 壳冒烟 (原生单测 + 真进程全屏切换)
 flutter run -d windows                   # 开发调试
 ```
 
@@ -32,13 +33,15 @@ lib/
                              #   MediaCover / MediaMeta / TagKnowledge /
                              #   LibraryConfig / ResumePoint
   services/
-    library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)
+    library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)；
+                             #   顺带数出「有视频但缺 Thumbs」的未收录目录
     folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析
     episode_name_parser.dart # 集数、单集名称与标记解析
     mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
     settings_store.dart      # config.json 原子写入 + 备份恢复
-    watch_later_store.dart   # 读 mpv 的续播记录 (同步 API)，定「续播点」
+    watch_later_store.dart   # 读 mpv 的续播记录 (同步 API)，定「续播点」；
+                             #   读不出的条目计数进快照，供首页降级提示
     image_header.dart        # 图片文件头的尺寸解析 (判断封面横向 / 竖向)
     cover_palette.dart       # 主色调提取 + Mica 管线的纯函数 (移植自参考实现)
     cover_backdrop.dart      # 详情页背景：解码 → 烘焙 Mica → 树外模糊 + 缓存
@@ -58,8 +61,11 @@ tool/
   transition_profile.dart    # 转场性能测量台 (profile 模式跑)
   scroll_profile.dart        # 滚动性能测量台 (profile 模式跑)
   generate_icon.py           # icon_windows.png → windows 多尺寸 .ico
-utils/                       # PowerShell：build / drop / install / test
+utils/                       # PowerShell：build / drop / install / test /
+                             #   smoke_shell (C++ 壳冒烟)
 windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_picker 插件
+windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式无框架测试
+                             #   (shim/ 里替换了 flutter_windows.h，见「工具脚本」)
 ```
 
 ## 测试
@@ -158,6 +164,14 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 
   **定位手法 (可照抄)**：拿真实封面与 `--skip-images` 各量一次 → 再把嫌疑项逐个从绘制里摘掉重编重测。本批就是这么做出来的：整张海报换成纯色块 1.1 ms (说明成本全在卡片内容里) → 去掉投影的模糊 20 ms (不是它) → 去掉封面图 20 ms (不是它) → 去掉文字与角标 1.0 ms，同一步里把底部渐隐换成纯色，锁定是**底部那条 `LinearGradient`** (1.2 ms/张 × 一屏 15 张)。每换一个变量重编约 25 秒、跑一轮 (加 `--rounds=1 --events=32`) 约 40 秒。
 
+- **C++ 壳冒烟** `utils\smoke_shell.ps1`：C++ 壳 (窗口、全屏、`--windowed`、参数解析) 的自动化验证，两层都不碰 Flutter 引擎。其一 `windows\runner_tests`：**独立 CMake 工程，刻意不挂进 flutter build**，断言式无框架测试，36 条 —— 参数解析 (从 `main.cpp` 抽出的 `app_arguments.h` 纯头文件)、中文窗口名的 UTF-8 转换、真实隐藏窗口上的 `SetFullscreen` 样式保存/恢复、`WM_SYSKEYDOWN` 的 Alt+Enter 路径、960 × 600 最小尺寸、工作区居中；其二把真 exe 拉起来，断言两种启动形态的标题栏样式与每次 Alt+Enter (直接向顶层窗口发 `WM_SYSKEYDOWN`，不真敲键盘) 前后的切换，8 条：
+
+  ```bash
+  pwsh -File utils/smoke_shell.ps1           # 加 -Build 先跑 utils\build.ps1 重编译
+  ```
+
+  引擎入口的桩经 `windows\runner_tests\shim\flutter_windows.h` 提供：真头文件把入口声明成 `dllimport`，调用点走 `__imp_` 导入桩，普通定义接不上 (实测 LNK2019，`FLUTTER_DESKTOP_LIBRARY` 转发也不行) —— shim 只声明壳用到的两个入口 (`FlutterDesktopGetDpiForMonitor` / `FlutterDesktopResyncOutputStreams`)、普通链接，测试里给桩并把 DPI 钉在 96，尺度相关断言才有确定值。cmake 不在 `Path`，脚本按 vswhere 定位 VS 自带的那份。选择器的 `IFileOpenDialog` 要人对着对话框点，不进冒烟 (Dart 侧已有 `folder_picker_test.dart`)；真进程冒烟会在屏幕上闪出应用窗口几秒，属预期。
+
 - **应用图标**：源是仓库根目录的 `icon_windows.png` (256 × 256)，替换后跑：
 
   ```bash
@@ -178,7 +192,7 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 
 - **字号只有五档**：30 作品标题 / 17 页面与应用标题 / 15 区块标题 / 13 正文与控件标签 / 11.5 说明与角标，档位表在各档用途写在 `AppTheme` 里。新增界面照表取档，别再引入 12 / 12.5 这类中间档 —— `test/app_theme_test.dart` 会扫 `lib/` 下每一处字号声明，出现表外的值就红；
 - **焦点只有一种表达**：谁拿到键盘焦点，谁就被一圈 2 像素琥珀金 `FocusRing` 圈住。它**只在键盘操作之后出现** (`FocusableCard` 判断 `FocusManager.highlightMode`，鼠标一按下就收走)，卡片自己的底色 / 描边 / 字重只跟着悬停走；「标签知识」的标签胶囊刻意不进焦点系统 (只能用鼠标拖拽归类)，同一栏的输入框与按钮照常可聚焦；
-- **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据；
+- **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据。watch_later 条目**读不出来**不算错误：解析结局分三类 (视频条目 / mpv 给目录写的 redirect entry / 读不出来)，读不出来的条目数进 `WatchLaterSnapshot.unreadableCount`，经 `PlayerController.watchLaterNotice` 在首页提示降级 —— 别把它改回静默跳过，也别改成抛异常 (`test/watch_later_store_test.dart` 守着)；
 - **选集按钮的主行是单集名称**：文件名去掉所有方括号后，与入口目录标题 (也就是海报名) 同名的那一段是作品名，**剩下的一段**才是单集名称 —— 作品名由 `LibraryScanner` 解析目录名后经 `EpisodeNameParser.parse(seriesTitle:)` 传入，新增调用点必须带上它，否则解析器认不出作品名、面板上只剩「第 N 集」。`MediaEpisode.label` 的优先级是 单集名称 → `第 $number 集` → 文件名；方括号里的首播日期 (`[2016.11]`) 既不算集数也不算标记，四位数的方括号 (`[1080]`) 算年份 / 分辨率而不是集数。没有集数时徽章画 `Icons.movie_creation_rounded` (场记板)，别再画三角播放键 —— 行尾那颗播放图标已经表达了这个意思 (`test/detail_episodes_test.dart` 守着)；
 - **封面是一组，不是一张**：`MediaEntry.covers` 是 `Thumbs` 里按序号排好的整组封面 (真实媒体库一集一张)，第 i 集用哪张由 `coverIndexForEpisode` (`floor(集序号 × 封面数 / 集数)`) 决定，反函数 `firstEpisodeOfCover` 是 `ceil`，两者互逆有单测 (`test/media_cover_test.dart`)。默认显示哪张 = 本版续播点所在的那一集 (`MediaSeries.coverForResume`) —— **海报墙 / 「继续观看」/ 详情页进来时必须是同一张**，否则 `Hero` 起飞与落点会中途换图；详情页的「当前封面」= 光标或焦点**最后指向**的那一张，**离开不回落** (选集卡片之间有 10 像素空隙，光标穿过去时若回落，预览会一路闪两下 —— 别再改回「离开卡片就回落」)，没人指过时才是默认那张。副作用是 hover 过别的集再按返回时，`Hero` 的穿梭 widget 取的是 `toHero` (海报墙上那张，见 `heroes.dart` 的 `toHero.flightShuttleBuilder ?? fromHero... ?? 默认`) 而不是详情页当前那张，飞行开始那一瞬会有一次硬切换；要两边都要就把回落做成「离开整个选集区 150 ms 之后」的延时回落。新增显示封面的位置都走这套，别再把 `coverPath` 当成「这部作品的那张图」；扫描端要往 `Thumbs` 里加封面规则时看 `LibraryScanner._findCovers` (编号组优先，没编号才按常见封面名挑一张)；
 - **会换行或被收窄的按钮组用 `Wrap`，不要用 `Row`**：详情页四个操作按钮 (续播 / 从头播放 / 打开目录 / 复制路径) 在 760 逻辑像素宽的窗口下用 `Row` 溢出过 123 像素；

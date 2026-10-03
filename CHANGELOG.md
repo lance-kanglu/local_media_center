@@ -2,6 +2,26 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.19
+
+**三条工程加固，来自一次代码评审：续播降级要说出口、目录没被收录要说原因、C++ 壳要有冒烟**：
+
+- **watch_later 解析防御**：
+  - 现象 (评审指出)：`WatchLaterStore._parse` 对一切异常一律静默返回 null，续播悄悄退回应用内播放记录 —— mpv 换条目格式或记录损坏时，用户看到的是「续播忽然回到第一集」，无从排查；
+  - 修法：解析结局分成三类 (视频条目 / mpv 给目录写的 redirect entry / 读不出来)，`readSnapshotSync` 把前两类之外的条目数进 `WatchLaterSnapshot.unreadableCount`；`PlayerController.watchLaterNotice` 把它换算成一句人话，首页在现有通知条区展示。降级行为本身不变 (续播记录仍是锦上添花，兜底依旧是应用内播放记录)，这次只把降级说出来；提示与海报墙每张卡的续播点查询共用同一份按目录指纹记忆化的快照，指纹没变时只多一次目录列取；
+  - 测试：新增 `test/watch_later_store_test.dart` 13 条 —— mpv 0.41 实测格式、redirect entry 不算异常、合法与非法混存各归各位、目录缺失、`readSync` 兼容，以及提示随指纹刷新 (条目修好后提示消失)；
+- **扫描可诊断性**：
+  - 现象：「明明有视频，海报墙上却没有」此前无法自查 —— README 只能告诉用户这是设计如此，具体哪些目录没被收录、为什么，应用一概不说；
+  - 修法：`LibraryScanner.walk` 在目录没有 Thumbs 但直接含视频文件时计入 `skippedVideoDirCount`，路径样本封顶 200 个 (计数永远给全，超出时界面提示「其余 N 个未列出」)；入口目录内部不再下探，所以 `SP\` 这类子目录不会误报，空目录与只有无关文件的目录也不算。设置页媒体库行在数量大于 0 时显示「另有 N 个目录含视频但没有 Thumbs 文件夹，未收录」，点开弹窗列出样本路径；首页在「某个媒体库一个入口都没扫到、但下面有含视频目录」时给出空墙提示，说清缺的是 Thumbs 而不是没东西 —— 库里有入口时不占首页，漏收的明细归设置页；
+  - 测试：新增 `test/scan_diagnostics_test.dart` 4 条 (空墙提示、有入口不提示、设置页链接与弹窗、样本封顶)，`library_scanner_test.dart` 补「未收录目录的诊断」组 4 条 (入口与空目录不算、SP 子目录不误报、根目录散落视频、封顶计数)；
+- **C++ 壳冒烟**：
+  - 现象 (评审指出)：窗口、全屏、`--windowed` 这些 C++ 壳路径此前零自动化覆盖，改一行只能靠手点；
+  - 修法：两层冒烟，都不碰 Flutter 引擎。其一 `windows\runner_tests`：独立 CMake 工程，**刻意不挂进 flutter build**，断言式无框架测试；参数解析从 `main.cpp` 抽成 `windows\runner\app_arguments.h` 纯头文件 (行为不变) 供测试包含，`win32_window.cpp` 与 `utils.cpp` 直接编进测试，两个引擎入口经 `shim\flutter_windows.h` 以普通链接声明、测试里给桩 (DPI 钉在 96，尺度相关断言才有确定值)，共 36 条断言。其二 `utils\smoke_shell.ps1`：定位 VS 自带的 cmake (通常不在 `Path`，脚本按 vswhere 探测) 编好原生测试后把真 exe 拉起来 —— 窗口模式启动要带标题栏、默认启动要没有，每次 Alt+Enter (直接向顶层窗口发 `WM_SYSKEYDOWN`，不真敲键盘) 前后各断言一次样式，共 8 条；
+  - 踩坑：shim 头第一版把真头文件带着 `FLUTTER_DESKTOP_LIBRARY` 转发，结果 LNK2019 —— `dllexport` 声明的调用点走 `__imp_` 导入桩，普通定义接不上；shim 只声明壳真正用到的两个入口、普通链接即可；
+  - 没做的事：选择器的 `IFileOpenDialog` 要人对着对话框点，不进冒烟 (Dart 侧 method channel 已有 `folder_picker_test.dart`)；真进程冒烟会在屏幕上闪出应用窗口几秒，属预期，脚本头部已注明。
+
+实测：`utils\test.ps1` 全量 29 个套件全绿；冒烟 36 + 8 条断言全过，且用重构后的 `main.cpp` 重新编译的 Release 产物复跑通过。
+
 ### v1.18
 
 **根治海报墙滚动卡顿：每张海报底部那条渐变，原先每一帧都在现算**：
