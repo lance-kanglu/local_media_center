@@ -9,8 +9,9 @@
 //      (配置只读，不会写盘)；
 //   2. 等海报墙上的封面解码完成后，反复「按下海报进详情页 → 返回」若干轮，
 //      期间用 SchedulerBinding.addTimingsCallback 收集每一帧的 build / raster 耗时；
-//   3. 打印统计：每轮最差的光栅耗时、全体帧的光栅耗时中位数 (中位帧) 与 p95、
-//      超过 16.7 ms 的帧数 (以及它分布在几轮里)，再把超过 10 ms 的帧逐帧列出来。
+//   3. 打印统计：报告开头先自述身份 (时间 / 环境 / 扫描到的作品数 / 目标作品 /
+//      测量协议)，然后是每轮最差的光栅耗时、全体帧的光栅耗时中位数 (中位帧) 与
+//      p95、超过 16.7 ms 的帧数 (以及它分布在几轮里)，再把超过 10 ms 的帧逐帧列出来。
 //
 // **看数字的顺序**：先看「中位帧」比较方案，再看慢帧落在第几毫秒 —— 首帧开销总在
 // +0 ~ +30 ms 这一段，随机分布的慢帧是外部停滞 (同一配置连跑多次，中位最差能在
@@ -214,8 +215,16 @@ Future<void> main(List<String> args) async {
   }
   final MediaSeries target = _pickSeries(series, seriesKeyword);
 
-  _logEnvironment();
-  stdout.writeln('PROFILE: 目标作品 = ${target.title} (${target.episodeCount} 集)');
+  final _Identity identity = _Identity(
+    viewport: _viewportLine(),
+    seriesCount: series.length,
+    target:
+        '${target.title} (${target.episodeCount} 集, ${target.versionCount} 个版本)',
+    libraryOverride: libraryOverride,
+    startedAt: DateTime.now(),
+  );
+  stdout.writeln('PROFILE: 视口 = ${identity.viewport}');
+  stdout.writeln('PROFILE: 目标作品 = ${identity.target}');
 
   // 让海报墙上的封面解码完、悬停动画停下来，再开始测量。
   _setPhase('idle');
@@ -237,7 +246,7 @@ Future<void> main(List<String> args) async {
 
   _setPhase('done');
   await Future<void>.delayed(const Duration(milliseconds: 500));
-  final String report = _buildReport();
+  final String report = _buildReport(identity);
   stdout.writeln(report);
   File('build/profile_report.txt').writeAsStringSync(report);
   // 报告是一口气写出来的：进程直接 exit 会把它丢在缓冲里，必须显式冲一次。
@@ -262,16 +271,69 @@ void _setPhase(String phase) {
   _phaseStarts[phase] = _clock.elapsedMilliseconds;
 }
 
-void _logEnvironment() {
+/// 这一次测量的身份：报告开头要自述「什么时候、在什么环境、测的哪一部作品」。
+///
+/// 报告是会被留档、几份混着看的 (实测复核上一版结论时，旧报告里没有这几个字段，
+/// 只能靠同一时间留下的 stdout 日志去对时间与作品，差点把两部作品的数字当成同一份)，
+/// 所以环境与目标作品必须写进**报告文件本身**，不能只打在控制台上。
+@immutable
+class _Identity {
+  const _Identity({
+    required this.viewport,
+    required this.seriesCount,
+    required this.target,
+    required this.libraryOverride,
+    required this.startedAt,
+  });
+
+  /// 视口 / DPR / 刷新率。
+  final String viewport;
+
+  /// 扫描到的作品总数。
+  final int seriesCount;
+
+  /// 目标作品，形如 `福音战士基准 (26 集, 1 个版本)`。
+  final String target;
+
+  /// 命令行 `--library=` 指定的媒体库 (为空表示用的是配置里那一份)。
+  final List<String> libraryOverride;
+
+  final DateTime startedAt;
+
+  /// 报告开头的那几行。
+  String header() {
+    final StringBuffer out = StringBuffer();
+    out.writeln('=== 本次测量 ===');
+    out.writeln('时间 = ${_formatTime(startedAt)}');
+    out.writeln('环境 = $viewport');
+    out.writeln('扫描到 = $seriesCount 部作品');
+    out.writeln('目标作品 = $target');
+    if (libraryOverride.isNotEmpty) {
+      // 只读测量台可以用 --library 临时替掉配置里的媒体库，报告里要写明换了什么。
+      out.writeln('媒体库 = 命令行指定 ${libraryOverride.join(' ; ')}');
+    }
+    out.writeln(
+      '测量协议 = $_rounds 轮 push / pop，每段观察 ${_phaseWindow.inMilliseconds} ms',
+    );
+    return out.toString();
+  }
+}
+
+String _formatTime(DateTime at) {
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${at.year}-${two(at.month)}-${two(at.day)} '
+      '${two(at.hour)}:${two(at.minute)}:${two(at.second)}';
+}
+
+/// 视口 / DPR / 刷新率，拿不到视口时说明一下而不是留空。
+String _viewportLine() {
   final ui.FlutterView? view =
       WidgetsBinding.instance.platformDispatcher.implicitView;
   if (view == null) {
-    return;
+    return '视口未知';
   }
-  stdout.writeln(
-    'PROFILE: 视口 = ${view.physicalSize.width} x ${view.physicalSize.height} 物理像素, '
-    'DPR ${view.devicePixelRatio}, 刷新率 ${view.display.refreshRate} Hz',
-  );
+  return '${view.physicalSize.width} x ${view.physicalSize.height} 物理像素, '
+      'DPR ${view.devicePixelRatio}, 刷新率 ${view.display.refreshRate} Hz';
 }
 
 /// 统计并汇总：按轮次看最差光栅耗时与掉帧数。
@@ -282,8 +344,10 @@ void _logEnvironment() {
 /// 8 次，中位最差能在 10 ~ 28 ms 之间跳，而中位帧几乎不动 (见 AGENTS.md 的
 /// 「转场性能测量台」)。所以报告末尾会点出「停滞帧」有多少、落在几轮里：停滞帧
 /// 占比很低时，别拿最差帧去下结论。
-String _buildReport() {
+String _buildReport(_Identity identity) {
   final StringBuffer out = StringBuffer();
+  out.writeln('');
+  out.write(identity.header());
   out.writeln('');
   out.writeln('=== 汇总 (时间单位 ms) ===');
 
