@@ -2,6 +2,21 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.15
+
+**设置页输入框与旁边的按钮等高**：
+
+- 现象：设置页里「输入框 + 带边框 / 带底色按钮」的行 (mpv 路径、字幕文件夹名、标签知识的添加行)，按钮画出来比输入框矮 4 像素，带边框的按钮看着像缩在输入框里；按钮之间倒是一致；
+- root cause：两边的高度各算各的 —— 输入框按 `inputDecorationTheme` 画出来正好 36 (`contentPadding` 上下各 12 加一行 13 号字 ~20，再减掉桌面端密度的 8)，而 Material 按钮只画到 32：`minimumSize` 的 40 同样被 `VisualDensity.compact` 的 `baseSizeAdjustment.dy(-8)` 压掉，`padding` 又是从 40 里扣的 (`button_style_button.dart` 里 `padding + dy`)。`InputDecorator` 的 `containerHeight` 只按内容高度算、外层给多高它都不填，所以「外套一个 SizedBox」治不了输入框这一侧，只能把按钮那一侧顶满；
+- 修法：新增 `AppTheme.controlHeight = 36` 与 `ControlSlot` (固定高度的槽，紧约束把按钮的 `ConstrainedBox` 与 `Material` 一起撑满)，设置页四处按钮各套一层；顶部工具条原先私有的同值常量改用它，同一份高度只留一处；
+- 实测 (widget 测试按桌面端密度 `VisualDensity.compact` 量「画出来的高度」，输入框量 `InputDecorator` 里的 `CustomPaint`、按钮量内部那层 `Material`)：修前输入框 36 / 按钮 32，修后两者都是 36；测试环境默认按 android 解析密度，不显式指定密度这条用例会假通过；
+- 没走「加大输入框 `contentPadding`」那条路：多出来的内边距会从插槽高度里扣掉，字数一多就被裁。
+
+**停用的媒体库前面的文件夹图标改成灰色**：
+
+- 媒体库停用后不参与扫描，行首图标却还是琥珀金 —— 这套配色里琥珀金专表「在用」，停用了从图标上看不出来；现在用次级文字色 (`AppTheme.textSecondary`)，与「标签知识」里当前扫描看不到的僵尸标签同一个灰；
+- 出错仍是红色 + `folder_off_rounded`，优先级为出错 > 停用；顺手把写了两遍的红色提成 `_LibraryRow._errorColor`。
+
 ### v1.14
 
 **复核「选集网格首帧开销」：原结论作废，测量口径修正**：
