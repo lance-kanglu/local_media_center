@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,8 +40,7 @@ void main() {
     );
   }
 
-  testWidgets('悬停与键盘聚焦都会上报', (WidgetTester tester) async {
-    final List<bool> hovered = <bool>[];
+  testWidgets('键盘聚焦时上报', (WidgetTester tester) async {
     final List<bool> focused = <bool>[];
     await tester.pumpWidget(
       MaterialApp(
@@ -61,7 +59,6 @@ void main() {
                   numberValue: 1,
                 ),
                 onTap: () {},
-                onHoverChanged: hovered.add,
                 onFocusChanged: focused.add,
               ),
             ),
@@ -70,21 +67,8 @@ void main() {
       ),
     );
 
-    final TestGesture gesture = await tester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    await gesture.addPointer(location: Offset.zero);
-    addTearDown(gesture.removePointer);
-
-    await gesture.moveTo(tester.getCenter(find.byType(EpisodeTile)));
-    await tester.pump();
-    expect(hovered, <bool>[true], reason: '鼠标进入卡片');
-
-    await gesture.moveTo(const Offset(5, 500));
-    await tester.pump();
-    expect(hovered, <bool>[true, false], reason: '鼠标离开卡片');
-
     // 方向键把焦点移过来：主视觉要跟着换，靠的就是这条上报。
+    // (悬停不上报 —— 详情页的封面预览只认点击缩略图与键盘焦点。)
     await tester.sendKeyEvent(LogicalKeyboardKey.tab);
     await tester.pump();
     expect(focused, <bool>[true]);

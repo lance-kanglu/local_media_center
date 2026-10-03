@@ -23,7 +23,8 @@ import 'package:local_media_center/widgets/poster_card.dart';
 import 'test_helpers.dart';
 
 /// 「一集一张封面」这条关系在界面上的走法：海报墙上那张跟着续播点，详情页主视觉与
-/// 背景跟着悬停 / 聚焦的那一集，封面条把两边串起来，点封面条滚到对应的集。
+/// 背景跟着点击的缩略图 / 键盘聚焦的那一集 (悬停不参与)，封面条把两边串起来，
+/// 点封面条滚到对应的集并落焦点。
 ///
 /// 素材取自真实媒体库的形态：入口目录里 `Thumbs\Cover 01.jpg` … `Cover 24.jpg`
 /// 与 24 个视频文件一一对应。
@@ -190,7 +191,7 @@ void main() {
     );
   });
 
-  testWidgets('详情页默认停在续播那一集，悬停哪一集就换成哪一集的封面', (WidgetTester tester) async {
+  testWidgets('详情页默认停在续播那一集，键盘聚焦哪一集就换成哪一集的封面', (WidgetTester tester) async {
     final AppState state = await bootState(tester, settings(played: 2));
     await pumpApp(tester, state);
     await openDetail(tester);
@@ -206,42 +207,45 @@ void main() {
     await gesture.addPointer(location: Offset.zero);
     addTearDown(gesture.removePointer);
 
-    // 悬停第 4 集：主视觉与背景跟着换，封面条上对应那张同时点亮。
+    // 悬停第 4 集：预览不动 (v1.21 起悬停不再参与切换)，只有卡片自己点亮。
     await gesture.moveTo(
       tester.getCenter(find.byKey(const ValueKey<String>('episode-3'))),
     );
+    await tester.pumpAndSettle();
+    expect(heroCover(tester), endsWith(coverName(2)), reason: '悬停不再切换预览');
+    expect(backdropCover(tester), endsWith(coverName(2)));
+    expect(activeCover(tester), 2);
+
+    // 键盘焦点落到第 4 集：主视觉与背景跟着换，封面条上对应那张同时点亮。
+    // (走的正是方向键移动焦点时会触发的 onFocusChanged 上报。)
+    tester
+        .widget<EpisodeTile>(find.byKey(const ValueKey<String>('episode-3')))
+        .focusNode!
+        .requestFocus();
     await tester.pumpAndSettle();
 
     expect(heroCover(tester), endsWith(coverName(3)));
     expect(backdropCover(tester), endsWith(coverName(3)));
     expect(activeCover(tester), 3);
 
-    // 光标移到两张卡片之间的空隙：预览停在最后指向的那一张，不回落默认那张 ——
-    // 回落的话，光标从一集移到下一集时一路上会闪两下 (默认 → 目标)。
-    final Finder hoveredTile = find.byKey(const ValueKey<String>('episode-3'));
-    final Finder nextTile = find.byKey(const ValueKey<String>('episode-4'));
-    final Rect tileRect = tester.getRect(hoveredTile);
-    final Rect nextRect = tester.getRect(nextTile);
-    await gesture.moveTo(
-      Offset((tileRect.right + nextRect.left) / 2, tileRect.center.dy),
-    );
+    // 焦点移走：预览停在最后指向的那张，不回落默认那张 —— 回落的话，焦点在选集区
+    // 里来回走时预览会闪 (默认 → 目标)。
+    FocusManager.instance.primaryFocus!.unfocus();
     await tester.pumpAndSettle();
-    expect(heroCover(tester), endsWith(coverName(3)), reason: '空隙里也不回落');
-
-    // 离开整个选集区也一样留在原处。
-    await gesture.moveTo(const Offset(5, 5));
-    await tester.pumpAndSettle();
-    expect(heroCover(tester), endsWith(coverName(3)));
+    expect(heroCover(tester), endsWith(coverName(3)), reason: '焦点离开也不回落');
     expect(activeCover(tester), 3);
 
-    // 再指向下一集：预览跟着走。
-    await gesture.moveTo(tester.getCenter(nextTile));
+    // 焦点再到下一集：预览跟着走。
+    tester
+        .widget<EpisodeTile>(find.byKey(const ValueKey<String>('episode-4')))
+        .focusNode!
+        .requestFocus();
     await tester.pumpAndSettle();
     expect(heroCover(tester), endsWith(coverName(4)));
     expect(activeCover(tester), 4);
   });
 
-  testWidgets('悬停封面条上的某一张，预览的就是那一张', (WidgetTester tester) async {
+  testWidgets('悬停封面条不再切换预览，点击才切换', (WidgetTester tester) async {
     final AppState state = await bootState(tester, settings());
     await pumpApp(tester, state);
     await openDetail(tester);
@@ -256,9 +260,15 @@ void main() {
 
     await gesture.moveTo(tester.getCenter(thumb(5)));
     await tester.pumpAndSettle();
+    expect(heroCover(tester), endsWith(coverName(0)), reason: '悬停不再预览');
+    expect(backdropCover(tester), endsWith(coverName(0)));
 
+    // 点第 6 张：预览立刻换成它，并滚到它覆盖的第一集、把焦点落上去。
+    await tester.tap(thumb(5));
+    await tester.pumpAndSettle();
     expect(heroCover(tester), endsWith(coverName(5)));
     expect(backdropCover(tester), endsWith(coverName(5)));
+    expect(activeCover(tester), 5);
   });
 
   testWidgets('点封面条上的一张，选集网格滚到它覆盖的那一集并落焦点', (WidgetTester tester) async {
@@ -282,6 +292,7 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('episode-10'));
 
     // 点第 11 张封面 (一集一张，它对应第 11 集)，网格往下滚。
+    // (窄视口下主视觉与封面条早已滚出缓存范围被回收，预览断言放在上一条宽视口用例里。)
     await tester.tap(thumb(10));
     await tester.pumpAndSettle();
 

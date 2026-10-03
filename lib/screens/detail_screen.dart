@@ -23,9 +23,10 @@ import 'detail/detail_versions.dart';
 /// 作品详情页：背景用海报 (降采样放大后压暗) 铺满，前景是海报 + 元信息 + 选集列表。
 ///
 /// 一个入口目录的封面常常一集一张 (见 `MediaEntry.covers`)，所以这一页有「当前封面」
-/// 这个概念：悬停或键盘聚焦哪一集，左侧主视觉与整页背景就换成那一集的封面，封面条上
-/// 对应的那张同时点亮。指针离开选集区就回到默认那张 —— 也就是续播点那一集，
-/// 与海报墙上那张海报是同一张，`Hero` 起飞与落点因此对得上。
+/// 这个概念：点封面条上的缩略图或键盘聚焦哪一集，左侧主视觉与整页背景就换成那一集
+/// 的封面，封面条上对应的那张同时点亮；悬停不参与切换。焦点离开后预览停在原处
+/// (不回落)，没人点过也没聚焦过时才是默认那张 —— 也就是续播点那一集，与海报墙上
+/// 那张海报是同一张，`Hero` 起飞与落点因此对得上。
 class DetailScreen extends StatefulWidget {
   const DetailScreen({super.key, required this.seriesId});
 
@@ -42,12 +43,11 @@ class _DetailScreenState extends State<DetailScreen> {
   /// 而不是每次都被重置回第一个版本。
   int? _pickedVersion;
 
-  /// 预览停在哪一张封面：光标或键盘焦点**最后指向**的那一张。
+  /// 预览停在哪一张封面：点击的缩略图或键盘焦点**最后指向**的那一张。
   ///
-  /// **离开不回落**，这是刻意的：选集卡片之间 (10 像素) 与封面缩略图之间 (10 像素)
-  /// 都有空隙，光标从一格移到下一格必然先经过空隙 —— 若在离开卡片时回落默认那张，
-  /// 一路上预览就会闪两下 (默认 → 目标)，看着像画面在抖。悬停与焦点共用这一个字段，
-  /// 于是「鼠标停在第 5 集上、又用方向键移到第 7 集」时由后动的那个说了算。
+  /// **离开不回落**，这是刻意的：键盘焦点从一张选集卡片移到别处再回来，若中途回落
+  /// 默认那张，预览就会闪 (默认 → 目标)。点击与焦点共用这一个字段，谁后动谁说了算；
+  /// 悬停不参与切换 (v1.21 起) —— 光标扫过选集区不再连带换整页背景。
   int? _pointedCover;
 
   /// 选集网格的 key：点封面条时靠它拿到 `RenderSliverGrid`，算要滚到哪一行。
@@ -167,10 +167,14 @@ class _DetailScreenState extends State<DetailScreen> {
                       child: CoverStrip(
                         entry: entry,
                         activeIndex: currentCover,
-                        onHover: _pointAt,
-                        onTap: (int coverIndex) => _scrollToEpisode(
-                          entry.firstEpisodeOfCover(coverIndex),
-                        ),
+                        // 点缩略图：先把预览换成这张 (点按不产生键盘焦点上报，要立刻换)，
+                        // 再滚到它覆盖的第一集并把焦点落上去，键盘接着从那儿走。
+                        onTap: (int coverIndex) {
+                          _pointAt(coverIndex);
+                          _scrollToEpisode(
+                            entry.firstEpisodeOfCover(coverIndex),
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -204,14 +208,13 @@ class _DetailScreenState extends State<DetailScreen> {
                           key: ValueKey<String>('episode-$i'),
                           episode: episodes[i],
                           focusNode: _focusNodeFor(i),
-                          onHoverChanged: (bool hovered) {
-                            if (hovered) {
-                              _pointAt(entry.coverIndexForEpisode(i));
-                            }
-                          },
                           onFocusChanged: (bool focused) {
-                            if (focused) {
-                              _pointAt(entry.coverIndexForEpisode(i));
+                            // 没有封面的入口给 null：保持现状就好，不换预览。
+                            final int? coverIndex = entry.coverIndexForEpisode(
+                              i,
+                            );
+                            if (focused && coverIndex != null) {
+                              _pointAt(coverIndex);
                             }
                           },
                           onTap: () => _play(
@@ -254,22 +257,22 @@ class _DetailScreenState extends State<DetailScreen> {
     return (_pointedCover ?? defaultCover).clamp(0, entry.covers.length - 1);
   }
 
-  /// 光标或焦点指到某一张封面 (传 null 表示离开 —— 此时什么都不做，见 [_pointedCover])。
-  void _pointAt(int? coverIndex) {
-    if (coverIndex == null || _pointedCover == coverIndex) {
+  /// 把预览指到某一张封面：点封面条缩略图、或键盘焦点落到某一集时调用。
+  void _pointAt(int coverIndex) {
+    if (_pointedCover == coverIndex) {
       return;
     }
     setState(() => _pointedCover = coverIndex);
   }
 
-  /// 把这一版的封面挨个预热好 (只做一次)：之后悬停哪一集切背景都直接命中缓存。
+  /// 把这一版的封面挨个预热好 (只做一次)：之后点缩略图 / 聚焦选集切背景都直接命中缓存。
   ///
   /// 在 build 里起这一次副作用是故意的 —— 预热是幂等的后台 I/O，不参与绘制；
   /// 放进 `initState` 反而要在这里再算一遍「当前是哪一版」。
   ///
   /// **推迟到转场之后再烤**：详情页是淡入进来的，十来张封面各要读盘 + 解码 + 模糊，
   /// 正好压在转场那几帧上会白白抢主线程。晚 400 ms 开始，逐张串行烤，看得见的帧
-  /// 已经画完了；真等到用户悬停时才烤也不会出错，只是那一下背景换得稍晚。
+  /// 已经画完了；真等到用户点击时才烤也不会出错，只是那一下背景换得稍晚。
   void _prefetchCovers(MediaSeries series, int versionIndex, MediaEntry entry) {
     final String key = '${series.id}#$versionIndex';
     if (_prefetchedVersion == key) {

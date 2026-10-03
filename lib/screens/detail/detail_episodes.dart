@@ -59,7 +59,6 @@ class EpisodeTile extends StatefulWidget {
     super.key,
     required this.episode,
     required this.onTap,
-    this.onHoverChanged,
     this.onFocusChanged,
     this.focusNode,
   });
@@ -67,10 +66,9 @@ class EpisodeTile extends StatefulWidget {
   final MediaEpisode episode;
   final VoidCallback onTap;
 
-  /// 悬停状态变化时上报：详情页据此把主视觉与整页背景换成这一集的封面。
-  final ValueChanged<bool>? onHoverChanged;
-
   /// 键盘焦点变化时上报 (方向键移到这一集时主视觉也跟着换)。
+  ///
+  /// 悬停不上报：详情页的封面预览只认点击缩略图与键盘焦点，悬停只点亮卡片自己。
   final ValueChanged<bool>? onFocusChanged;
 
   /// 这一集的焦点节点。详情页持有它，点封面缩略图时把焦点落到对应的那一集上。
@@ -93,7 +91,6 @@ class _EpisodeTileState extends State<EpisodeTile> {
       // 选集卡片上「确认」与「播放」是同一件事：Enter 与空格都播这一集。
       onActivate: widget.onTap,
       focusNode: widget.focusNode,
-      onHoverChanged: widget.onHoverChanged,
       onFocusChanged: widget.onFocusChanged,
       builder: (BuildContext context, bool hovered, bool focused) {
         // 焦点只由最上层那圈焦点环表达，卡片自身的底色与描边只跟着悬停走。

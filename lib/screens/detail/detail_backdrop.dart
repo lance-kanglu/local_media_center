@@ -46,8 +46,8 @@ class _DetailBackdropState extends State<DetailBackdrop> {
   void didUpdateWidget(covariant DetailBackdrop oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.coverPath != widget.coverPath) {
-      // 换封面时**不清空**旧图：清掉会让整页闪一下纯底色 (悬停选集卡片时一张接一张
-      // 地换，闪得最明显)，留住旧图等新的烤好再整张替换更干净。
+      // 换封面时**不清空**旧图：清掉会让整页闪一下纯底色 (键盘扫过选集卡片时一张
+      // 接一张地换，闪得最明显)，留住旧图等新的烤好再整张替换更干净。
       _load();
     }
   }

@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_cover.dart';
@@ -11,7 +10,7 @@ import 'package:local_media_center/widgets/media_image.dart';
 
 import 'test_helpers.dart';
 
-/// 详情页封面条：一张封面对哪几集、悬停预览、点击跳集。
+/// 详情页封面条：一张封面对哪几集、点击预览并跳集。
 void main() {
   setUp(disableRealImageLoading);
   tearDown(enableRealImageLoading);
@@ -39,7 +38,6 @@ void main() {
     WidgetTester tester,
     MediaEntry value, {
     int active = 0,
-    ValueChanged<int?>? onHover,
     ValueChanged<int>? onTap,
   }) {
     return tester.pumpWidget(
@@ -54,7 +52,6 @@ void main() {
               child: CoverStrip(
                 entry: value,
                 activeIndex: active,
-                onHover: onHover ?? (int? index) {},
                 onTap: onTap ?? (int index) {},
               ),
             ),
@@ -111,25 +108,6 @@ void main() {
     await pumpStrip(tester, entry(1, 1));
     expect(find.byType(CoverStrip), findsOneWidget);
     expect(find.text('封面'), findsNothing);
-  });
-
-  testWidgets('悬停哪一张就上报哪一张，离开上报 null', (WidgetTester tester) async {
-    final List<int?> hovered = <int?>[];
-    await pumpStrip(tester, entry(3, 3), onHover: hovered.add);
-
-    final TestGesture gesture = await tester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    await gesture.addPointer(location: Offset.zero);
-    addTearDown(gesture.removePointer);
-
-    await gesture.moveTo(tester.getCenter(thumb('Cover 2.jpg')));
-    await tester.pump();
-    expect(hovered.last, 1);
-
-    await gesture.moveTo(const Offset(5, 500));
-    await tester.pump();
-    expect(hovered.last, isNull);
   });
 
   testWidgets('点哪一张就上报哪一张的序号', (WidgetTester tester) async {
