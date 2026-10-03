@@ -33,6 +33,25 @@ class WatchLaterEntry {
   String get key => normalizeWatchLaterPath(path);
 }
 
+/// 一次「读出 watch_later 目录」的完整产物。
+@immutable
+class WatchLaterSnapshot {
+  const WatchLaterSnapshot({
+    this.entries = const <String, WatchLaterEntry>{},
+    this.unreadableCount = 0,
+  });
+
+  /// 解读成功的条目，键是 [WatchLaterEntry.key]。
+  final Map<String, WatchLaterEntry> entries;
+
+  /// 存在但解读不了的条目数：文件头部不是 mpv 写的路径注释、内容读不动、
+  /// 或者 mpv 哪天换了条目格式。
+  ///
+  /// 续播缺失本身不值得报错 (还有应用内播放记录兜底)，但「降级发生过」要让人
+  /// 看得见 —— 静默降级的表现是「续播忽然回到第一集」，用户无从排查。
+  final int unreadableCount;
+}
+
 /// 读 mpv 写在 watch_later 目录里的续播记录。
 ///
 /// 本应用拉起 mpv 时会把 `--watch-later-directory` 指到自己的数据目录
@@ -95,50 +114,65 @@ class WatchLaterStore {
     return '$count:$newest';
   }
 
-  /// 读出目录里全部条目，键是 [WatchLaterEntry.key]。
+  /// 读出目录里的全部条目，键是 [WatchLaterEntry.key]。
   ///
-  /// 目录不存在、条目读不动或格式不认识时一律跳过：续播记录只是锦上添花，
-  /// 缺了它还有应用自己的播放记录兜底，不值得为它报错。
-  Map<String, WatchLaterEntry> readSync() {
+  /// 等价于 [readSnapshotSync].entries，给只关心条目本身的调用方用。
+  Map<String, WatchLaterEntry> readSync() => readSnapshotSync().entries;
+
+  /// 读出目录里的条目，并数清「存在但解读不了」的条目 ([WatchLaterSnapshot.unreadableCount])。
+  ///
+  /// 目录不存在时返回空快照；解读不了的条目不进结果也不报错 —— 它们的职责是
+  /// 被数出来，让界面把「续播记录部分失效」说出来，见 [WatchLaterSnapshot]。
+  WatchLaterSnapshot readSnapshotSync() {
     final Directory dir = resolveDirectory();
-    final Map<String, WatchLaterEntry> result = <String, WatchLaterEntry>{};
+    Map<String, WatchLaterEntry> result = const <String, WatchLaterEntry>{};
+    int unreadable = 0;
     if (!dir.existsSync()) {
-      return result;
+      return const WatchLaterSnapshot();
     }
     List<FileSystemEntity> entities;
     try {
       entities = dir.listSync();
     } on Object {
-      return result;
+      return const WatchLaterSnapshot();
     }
+    result = <String, WatchLaterEntry>{};
     for (final FileSystemEntity entity in entities) {
       if (entity is! File) {
         continue;
       }
-      final WatchLaterEntry? entry = _parse(entity);
-      if (entry != null) {
-        result[entry.key] = entry;
+      switch (_parse(entity)) {
+        case _ParsedEntry(:final WatchLaterEntry entry):
+          result[entry.key] = entry;
+        case _RedirectEntry():
+          // mpv 给目录写的续播记录，认识它，只是它不是视频。
+          break;
+        case _UnreadableEntry():
+          unreadable++;
       }
     }
-    return result;
+    return WatchLaterSnapshot(entries: result, unreadableCount: unreadable);
   }
 
-  /// 解析单个条目；不是「某个视频的续播记录」时返回 null。
-  static WatchLaterEntry? _parse(File file) {
+  /// 解析单个条目。不是「某个视频的续播记录」时给出原因：
+  /// [_RedirectEntry] 是 mpv 对目录写的记录 (正常，跳过)；[_UnreadableEntry]
+  /// 是真读不出来的 (格式不认识、内容损坏)，要计入 [WatchLaterSnapshot.unreadableCount]。
+  static _ParseOutcome _parse(File file) {
     try {
       final List<String> lines = file.readAsLinesSync();
       if (lines.isEmpty) {
-        return null;
+        return const _UnreadableEntry();
       }
       final String head = lines.first.trim();
       if (!head.startsWith('#')) {
-        // 没开 --write-filename-in-watch-later-config 时条目里没有路径，认不出是哪一集。
-        return null;
+        // 没开 --write-filename-in-watch-later-config 时条目里没有路径，
+        // 认不出是哪一集 —— 与格式变更一样，都算读不出来。
+        return const _UnreadableEntry();
       }
       final String path = head.substring(1).trim();
       // 目录也有续播记录 (mpv 写成 `# redirect entry`)，那不是视频，跳过。
       if (path.isEmpty || path == 'redirect entry') {
-        return null;
+        return const _RedirectEntry();
       }
       Duration? position;
       for (final String line in lines) {
@@ -151,13 +185,37 @@ class WatchLaterStore {
         }
         break;
       }
-      return WatchLaterEntry(
-        path: path,
-        updatedAt: file.statSync().modified,
-        position: position,
+      return _ParsedEntry(
+        WatchLaterEntry(
+          path: path,
+          updatedAt: file.statSync().modified,
+          position: position,
+        ),
       );
     } on Object {
-      return null;
+      return const _UnreadableEntry();
     }
   }
+}
+
+/// [WatchLaterStore._parse] 的三种结局。
+sealed class _ParseOutcome {
+  const _ParseOutcome();
+}
+
+/// 一个视频的续播记录。
+class _ParsedEntry extends _ParseOutcome {
+  const _ParsedEntry(this.entry);
+
+  final WatchLaterEntry entry;
+}
+
+/// mpv 给目录写的 redirect entry：认识，但不是视频。
+class _RedirectEntry extends _ParseOutcome {
+  const _RedirectEntry();
+}
+
+/// 读不出来：格式不认识、头部没有路径注释、内容损坏。
+class _UnreadableEntry extends _ParseOutcome {
+  const _UnreadableEntry();
 }

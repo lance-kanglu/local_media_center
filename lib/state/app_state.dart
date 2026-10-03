@@ -114,6 +114,9 @@ class AppState extends ChangeNotifier {
   /// 探测到的 mpv 是否为控制台子系统程序 (启动时会闪黑窗)。
   bool get mpvIsConsoleBuild => _player.mpvIsConsoleBuild;
 
+  /// mpv 的续播记录里有解读不了的条目时的一句人话，正常时为 null。
+  String? get watchLaterNotice => _player.watchLaterNotice;
+
   List<RecentPlay> get recentPlays => _player.recentPlays;
 
   /// 读取配置、探测 mpv、按需自动扫描。

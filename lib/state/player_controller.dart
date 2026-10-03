@@ -40,8 +40,8 @@ class PlayerController extends ChangeNotifier {
   /// mpv 的续播记录，用来回答「上次看到第几集」。
   final WatchLaterStore _watchLater;
 
-  /// 解析过的续播记录与它对应的目录指纹，见 [_watchLaterEntries]。
-  Map<String, WatchLaterEntry>? _watchLaterCache;
+  /// 解析过的续播快照与它对应的目录指纹，见 [_watchLaterSnapshot]。
+  WatchLaterSnapshot? _watchLaterSnapshotCache;
   String? _watchLaterSignature;
 
   String? _mpvExecutable;
@@ -52,6 +52,13 @@ class PlayerController extends ChangeNotifier {
 
   /// 探测到的 mpv 是否为控制台子系统程序 (启动时会闪黑窗)。
   bool get mpvIsConsoleBuild => _mpvConsoleBuild;
+
+  /// mpv 的续播记录里有解读不了的条目时的一句人话，正常时为 null。
+  ///
+  /// 读不出来的那些条目对应的作品会退回应用内播放记录 (或从头开始)，续播本身
+  /// 不值得报错；这里只是把降级说出来 —— 静默降级的表现是「续播忽然回到第一集」，
+  /// 用户无从排查。走 [ _watchLaterSnapshot] 的同一份缓存，指纹没变时不重读文件。
+  String? get watchLaterNotice => _noticeOf(_watchLaterSnapshot());
 
   /// 最近的播放记录，最新的在最前。
   List<RecentPlay> get recentPlays => _settings.settings.recent;
@@ -168,7 +175,7 @@ class PlayerController extends ChangeNotifier {
   /// 从第一集重来。watch_later 读不到时 (用户在 mpv 配置里关了续播、或目录被清过)
   /// 退回应用记录，仍然比「永远从头」强。
   ResumePoint? resumePointFor(MediaSeries series) {
-    final Map<String, WatchLaterEntry> watched = _watchLaterEntries();
+    final Map<String, WatchLaterEntry> watched = _watchLaterSnapshot().entries;
     ResumePoint? best;
     DateTime? bestAt;
     for (int i = 0; i < series.versions.length; i++) {
@@ -207,20 +214,32 @@ class PlayerController extends ChangeNotifier {
     return null;
   }
 
-  /// 续播记录按「目录指纹」记忆化：目录内容没变时只做一次 listSync + statSync。
+  /// 续播快照按「目录指纹」记忆化：指纹没变时不重读文件内容，只做一次
+  /// listSync + statSync。
   ///
   /// 指纹里含最新修改时间，所以 mpv 退出写完条目之后下一次查询就会重读 —— 这正是
-  /// 「看完第 7 集退出，回来点续播」那条路径必须拿到新数据的地方。
-  Map<String, WatchLaterEntry> _watchLaterEntries() {
+  /// 「看完第 7 集退出，回来点续播」那条路径必须拿到新数据的地方。海报墙每张卡
+  /// 的 [resumePointFor] 与首页的 [watchLaterNotice] 共用这一份缓存。
+  WatchLaterSnapshot _watchLaterSnapshot() {
     final String signature = _watchLater.signatureSync();
-    final Map<String, WatchLaterEntry>? cached = _watchLaterCache;
+    final WatchLaterSnapshot? cached = _watchLaterSnapshotCache;
     if (cached != null && signature == _watchLaterSignature) {
       return cached;
     }
-    final Map<String, WatchLaterEntry> entries = _watchLater.readSync();
+    final WatchLaterSnapshot snapshot = _watchLater.readSnapshotSync();
     _watchLaterSignature = signature;
-    _watchLaterCache = entries;
-    return entries;
+    _watchLaterSnapshotCache = snapshot;
+    return snapshot;
+  }
+
+  /// 快照里读不出来的条目换算成一句提示；没有异常时为 null。
+  static String? _noticeOf(WatchLaterSnapshot snapshot) {
+    final int unreadable = snapshot.unreadableCount;
+    if (unreadable <= 0) {
+      return null;
+    }
+    return '有 $unreadable 个 mpv 续播条目解读不了 (mpv 写下的格式本程序认不出)，'
+        '相关作品改按应用内的播放记录续播';
   }
 
   /// 找出这些集数所属的入口目录，用来取该目录的外挂字幕搜索路径。
