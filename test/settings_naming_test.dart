@@ -65,7 +65,7 @@ void main() {
   }
 
   Future<void> apply(WidgetTester tester) async {
-    await tester.tap(find.widgetWithText(FilledButton, '应用并重新扫描'));
+    await tester.tap(find.widgetWithText(FilledButton, '应用'));
     await tester.pumpAndSettle();
   }
 
@@ -160,7 +160,7 @@ void main() {
 
     expect(textOf(tester, 'naming-episode-number'), r'^EP(\d+)$');
 
-    await tester.tap(find.widgetWithText(OutlinedButton, '恢复默认'));
+    await tester.tap(find.widgetWithText(TextButton, '恢复默认'));
     await tester.pumpAndSettle();
 
     expect(state.config.settings.namingRules, NamingRules.defaults);

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_libraries.dart';
+import 'package:local_media_center/screens/settings/settings_player.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
@@ -159,7 +160,8 @@ void main() {
 
     for (final Finder button in <Finder>[
       find.widgetWithText(OutlinedButton, '浏览. . .'),
-      find.widgetWithText(FilledButton, '应用'),
+      // 「应用」在整个设置页不止一个 (命名规则的也是 FilledButton)，要圈在面板内找。
+      _playerApplyButton(),
       find.widgetWithText(TextButton, '自动探测'),
       find.widgetWithText(OutlinedButton, '应用'),
     ]) {
@@ -194,10 +196,7 @@ void main() {
       tester,
       find.widgetWithText(OutlinedButton, '浏览. . .'),
     );
-    final double apply = _paintedButtonWidth(
-      tester,
-      find.widgetWithText(FilledButton, '应用'),
-    );
+    final double apply = _paintedButtonWidth(tester, _playerApplyButton());
     expect(browse, apply, reason: '并列的两个动作按钮要一样宽');
     expect(browse, 88, reason: '宽度是设计常量，改了要连注释里的实测数一起改');
   });
@@ -247,8 +246,8 @@ void main() {
       find.byKey(const ValueKey<String>('mpv-path-input')),
       r'C:\tools\mpv.exe',
     );
-    // 「应用」在播放器面板里出现两次 (mpv 路径与字幕文件夹名)，按控件类型定位。
-    await tester.tap(find.widgetWithText(FilledButton, '应用'));
+    // 「应用」在整个设置页不止一个，按「播放器面板内 + 类型 + 文案」定位。
+    await tester.tap(_playerApplyButton());
     await tester.pumpAndSettle();
 
     expect(state.config.settings.mpvPath, r'C:\tools\mpv.exe');
@@ -637,6 +636,16 @@ double _paintedFieldHeight(WidgetTester tester, String key) {
   expect(paint, findsOneWidget, reason: '常态下输入框里只应有一个画底色与边框的 CustomPaint');
   return tester.getSize(paint).height;
 }
+
+/// 播放器面板里的 mpv「应用」按钮。
+///
+/// 整个设置页有多个「应用」：播放器面板的 mpv 行 (FilledButton) 与字幕文件夹行
+/// (OutlinedButton)，命名规则的「应用」也是 FilledButton —— 裸用 `widgetWithText`
+/// 会命中多个候选，一律按「面板内 + 类型 + 文案」定位。
+Finder _playerApplyButton() => find.descendant(
+  of: find.byType(PlayerSection),
+  matching: find.widgetWithText(FilledButton, '应用'),
+);
 
 /// 取按钮里真正**画底色与边框**的那层 `Material`。
 ///

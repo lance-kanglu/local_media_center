@@ -4,13 +4,13 @@ import '../../models/naming_rules.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/control_slot.dart';
 import 'settings_panel.dart';
 
 /// 设置页的「命名规则」面板：目录名与文件名认哪些形态，全靠这张判据表。
 ///
 /// 表里的每条都是正则表达式 (不区分大小写)；捕获组的约定写在各输入框的提示里。
-/// 改完点「应用并重新扫描」才会生效 —— 判据只影响扫描时的解析结果。
+/// 改完点右下角的「应用」才会生效，应用后会用新判据重新扫描；「恢复默认」在面板
+/// 标题行右侧，点了立即回到出厂判据并重扫。
 class NamingRulesSection extends StatefulWidget {
   const NamingRulesSection({super.key});
 
@@ -119,13 +119,19 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
     return SettingsPanel(
       title: '命名规则',
       icon: Icons.tune_rounded,
+      // 「恢复默认」进标题行右侧，与播放器面板的「验证」同一样式。
+      trailing: TextButton.icon(
+        onPressed: () => _restoreDefaults(state),
+        icon: const Icon(Icons.settings_backup_restore_rounded, size: 15),
+        label: const Text('恢复默认'),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const Text(
             '目录名与文件名认哪些形态，全靠下面这张判据表；写法是正则表达式 '
             '(不区分大小写，捕获组 1 是编号 / 年份)。认错了新形态时改这里就行，'
-            '不用等新版本 —— 改完点「应用并重新扫描」。',
+            '不用等新版本 —— 改完点「应用」，会用新判据重新扫描。',
             style: TextStyle(
               fontSize: 13,
               height: 1.7,
@@ -222,29 +228,16 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
             WarningText(text: _error!),
           ],
           const SizedBox(height: 14),
+          // 主按钮靠右下收尾；旁边没有输入框，不需要 ControlSlot 凑等高。
           Row(
+            mainAxisAlignment: MainAxisAlignment.end,
             children: <Widget>[
-              ControlSlot(
-                width: 150,
-                child: FilledButton(
-                  onPressed: () => _apply(state),
-                  child: const Text(
-                    '应用并重新扫描',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              ControlSlot(
-                width: 88,
-                child: OutlinedButton(
-                  onPressed: () => _restoreDefaults(state),
-                  child: const Text(
-                    '恢复默认',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
+              FilledButton(
+                onPressed: () => _apply(state),
+                child: const Text(
+                  '应用',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
