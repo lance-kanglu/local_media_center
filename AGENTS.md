@@ -56,6 +56,7 @@ test/                        # 单元 + widget 测试；test_helpers.dart 顶部
 test_integration/            # 真实拉起 mpv 的端到端用例，不进 flutter test
 tool/
   transition_profile.dart    # 转场性能测量台 (profile 模式跑)
+  scroll_profile.dart        # 滚动性能测量台 (profile 模式跑)
   generate_icon.py           # icon_windows.png → windows 多尺寸 .ico
 utils/                       # PowerShell：build / drop / install / test
 windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_picker 插件
@@ -133,6 +134,30 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 
   于是给「海报墙 ⇄ 详情页」提速的正确流程是：先看 `中位帧` 有没有变 → 再看慢帧落在第几毫秒 → 同一配置连跑 3 次以上取 `中位帧` 比较。停滞帧是纯光栅侧的 (~25 ms，build 只有 0.5 ms)、push 与 pop 都会出现、与页面内容无关 (拿 4 个满载 CPU 的后台进程做对照，数字不变)，所以**不要**看到「最差帧 31 ms」就去改页面绘制 —— v1.14 作废的那条选集网格 TODO 就是这么来的。
 
+- **滚动性能测量台** `tool\scroll_profile.dart`：量「海报墙滚动一帧要花多少光栅时间」。它先按真实配置扫描媒体库，等封面解码完，然后每轮跑四种驱动方式各一段，逐帧记「这一帧滚了多少像素」与「这一帧光栅花了多少毫秒」，报告写 `build\scroll_profile_report.txt`。**必须用 profile 模式跑**：
+
+  ```bash
+  flutter build windows --profile -t tool/scroll_profile.dart
+  build\windows\x64\runner\Profile\local_media_center.exe --windowed
+  # 加 --skip-images 量「占位封面」那一档；--library=<路径> 换掉配置里的媒体库 (可重复)
+  # --events / --interval / --rounds 缩放每一段的长度与滚轮节奏
+  ```
+
+  它只读配置、**绝不写盘**。
+
+  **四组驱动方式各回答一个问题**：
+
+  | 组 | 怎么驱动 | 回答什么 |
+  | --- | --- | --- |
+  | `wheel` | 往树上打真 `PointerScrollEvent` (一格 53 逻辑像素) | 用户现在的实际体验 |
+  | `drive` | 按同一平均速度逐帧 `jumpTo` | 「滚动要是动画」的上限 —— 平滑滚动的每帧成本就是它 |
+  | `driveSnap` | 同速，落点对齐设备像素 | 逐帧重画是不是小数位移让光栅缓存失效造成的 |
+  | `driveSlow` | 四分之一速度 | 成本来自「新露出来的那一条」还是「每帧重画全部格子」 |
+
+  **报告怎么读**：只看 `移动帧中位` 与 `fps` 两列 —— 没动的帧 (只剩滚动条淡出) 便宜，把中位数拉低，不能拿 `全体中位` 下结论。本机 (2278 × 1369 物理像素 / DPR 2 / 165 Hz，42 部作品) 的实测：**滚动一帧的光栅时间与「这一帧滚了多远」几乎无关** (每帧 1.6 px 的 `driveSlow` 与每帧 23 px 的 `drive` 都是 ~20 ms)，也就是说每一帧都在重画整面墙；`driveSnap` 与 `drive` 一样慢，说明对齐设备像素救不了它 (光栅缓存的键含位移，滚动时必然失效)。于是**要找的是「每帧重画一层墙」里最贵的那一项**，而不是「少滚一点」。
+
+  **定位手法 (可照抄)**：拿真实封面与 `--skip-images` 各量一次 → 再把嫌疑项逐个从绘制里摘掉重编重测。本批就是这么做出来的：整张海报换成纯色块 1.1 ms (说明成本全在卡片内容里) → 去掉投影的模糊 20 ms (不是它) → 去掉封面图 20 ms (不是它) → 去掉文字与角标 1.0 ms，同一步里把底部渐隐换成纯色，锁定是**底部那条 `LinearGradient`** (1.2 ms/张 × 一屏 15 张)。每换一个变量重编约 25 秒、跑一轮 (加 `--rounds=1 --events=32`) 约 40 秒。
+
 - **应用图标**：源是仓库根目录的 `icon_windows.png` (256 × 256)，替换后跑：
 
   ```bash
@@ -146,7 +171,8 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 「海报墙 ⇄ 详情页」转场的卡顿根治史与对照数据见 `test/transition_performance_test.dart` 顶部注释与 `CHANGELOG.md` 的 v1.8 / v1.10：zoom 转场把整条路由同步光栅化成快照 (`SnapshotWidget` → `toImageSync`) 是一切离屏渲染被一次付清的地方；现在转场是不快照的纯淡入 (`FadePageTransitionsBuilder`，挂在 `AppTheme` 的 `pageTransitionsTheme` 上)，进详情页最差一帧从 42.5 ms 降到 10.0 ms。改 UI 时守住两类东西：
 
 - **根因**：页面转场不许再出现整条路由的快照 (用例直接断言 `SnapshotWidget` 不上树)；也别换回「每帧改几何」的转场 (缩放 / 平移都算) —— 实测 zoom 不快照 84.1 ms、纯平移 63.9 ms，都比带快照更糟；
-- **成本卫生** (与转场机制无关，任何设计下都是每帧 / 首帧的真金白银)：详情页背景不许出现 `ImageFiltered` 与 `Opacity` (压暗画进 `MediaImage.opacity`)；`Hero` 穿梭 widget 只画封面与圆角；选集卡片不许用 `AnimatedOpacity` (透明度画进颜色里)；海报墙与详情页共用同一个封面解码宽度 (`AppTheme.coverCacheWidth`)；**封面条的缩略图另有解码宽度** (`AppTheme.coverThumbCacheWidth`，48 逻辑像素 × DPR) —— 十来张缩略图若按海报那个 232 逻辑像素的宽度解码要多占十几 MB，而其中九张永远只当缩略图看，这份重复 (当前那张在缓存里存两份) 是划算的；**详情页的封面预热推迟到转场之后 400 ms** 才开始逐张串行烤 (`CoverBackdropLoader.prefetchAll`)，一部作品十来张封面同时读盘 + 解码 + 模糊正好压在淡入的那几帧上；**切封面时不清空旧背景图**，留住旧的等新的烤好整张替换 (清掉会闪一下纯底色，悬停扫过选集时最明显)。
+- **成本卫生** (与转场机制无关，任何设计下都是每帧 / 首帧的真金白银)：详情页背景不许出现 `ImageFiltered` 与 `Opacity` (压暗画进 `MediaImage.opacity`)；`Hero` 穿梭 widget 只画封面与圆角；选集卡片不许用 `AnimatedOpacity` (透明度画进颜色里)；海报墙与详情页共用同一个封面解码宽度 (`AppTheme.coverCacheWidth`)；**封面条的缩略图另有解码宽度** (`AppTheme.coverThumbCacheWidth`，48 逻辑像素 × DPR) —— 十来张缩略图若按海报那个 232 逻辑像素的宽度解码要多占十几 MB，而其中九张永远只当缩略图看，这份重复 (当前那张在缓存里存两份) 是划算的；**详情页的封面预热推迟到转场之后 400 ms** 才开始逐张串行烤 (`CoverBackdropLoader.prefetchAll`)，一部作品十来张封面同时读盘 + 解码 + 模糊正好压在淡入的那几帧上；**切封面时不清空旧背景图**，留住旧的等新的烤好整张替换 (清掉会闪一下纯底色，悬停扫过选集时最明显)；
+- **逐帧重画的东西里不许现算渐变**：滚动时**每一帧都在重画整面墙** (滚多远都一样 —— 每帧 1.6 px 与每帧 23 px 都是 ~20 ms，见「滚动性能测量台」)，所以卡片上的每一条 `LinearGradient` 都是每帧付一次的真金白银。本机实测 Impeller OpenGLES 后端下一条海报大小的渐变 1.2 ms，一屏 15 张海报 = 19.5 ms/帧 (165 Hz 下只有 32 fps)；把海报底部的渐隐与占位封面的底色渐变**烘焙成小图** (`bakedGradient` → `RawImage`) 之后，同样滚动的移动帧中位光栅 19.5 → 1.4 ms、32 → 109 fps，肉眼与逐像素对照都没有差别 (烘焙图与原渐变逐行最大差 1.25)。新增「会随滚动重画」的渐变一律先烘焙；不随滚动重画的 (详情页整屏背景那一条) 可以留，但要知道它也是每帧 1 ms 量级。`test/scroll_performance_test.dart` 守着这条：海报卡片与占位封面里出现 `gradient` 的 `BoxDecoration` 就红。
 
 ## 界面约定 (有测试守着)
 
