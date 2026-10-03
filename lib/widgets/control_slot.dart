@@ -12,13 +12,20 @@ import '../theme/app_theme.dart';
 ///
 /// 只在「按钮旁边就是输入框」的行里用：别处按钮自带的高度已经是对的，
 /// 无事可做的槽只会让下一个人以为这里藏着什么玄机。
+///
+/// 传了 [width] 就把宽度也钉死 —— 一行里并列的动作按钮文案长短不一 (例如
+/// 「浏览. . .」与「应用」)，各自按内容撑开就会有近一倍的宽度差，钉成同一个宽度
+/// 才像一对。
 class ControlSlot extends StatelessWidget {
-  const ControlSlot({super.key, required this.child});
+  const ControlSlot({super.key, required this.child, this.width});
+
+  /// 钉死的宽度；留空表示只统一高度、宽度按内容撑开。
+  final double? width;
 
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(height: AppTheme.controlHeight, child: child);
+    return SizedBox(width: width, height: AppTheme.controlHeight, child: child);
   }
 }

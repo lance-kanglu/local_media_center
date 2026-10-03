@@ -174,6 +174,31 @@ void main() {
     }
   });
 
+  testWidgets('mpv 路径行的「浏览. . .」与「应用」等宽', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync();
+    final AppState state = await makeState(
+      tester,
+      libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 两个标签的文字宽度差近一倍 (真实字体下实测 42.6 与 26.0)，不钉宽度就是
+    // 78.6 与 66 两个宽度 —— 测试字体下更是 127 与 66，所以这条同时守着
+    // 「宽度写死了」与「两个一样」。
+    final double browse = _paintedButtonWidth(
+      tester,
+      find.widgetWithText(OutlinedButton, '浏览. . .'),
+    );
+    final double apply = _paintedButtonWidth(
+      tester,
+      find.widgetWithText(FilledButton, '应用'),
+    );
+    expect(browse, apply, reason: '并列的两个动作按钮要一样宽');
+    expect(browse, 88, reason: '宽度是设计常量，改了要连注释里的实测数一起改');
+  });
+
   testWidgets('停用的媒体库前面的文件夹图标变灰，重新启用后恢复强调色', (WidgetTester tester) async {
     final Directory library = Directory(
       '${sandbox.path}${Platform.pathSeparator}动画',
@@ -598,19 +623,26 @@ double _paintedFieldHeight(WidgetTester tester, String key) {
   return tester.getSize(paint).height;
 }
 
-/// 取按钮真正**画出来**的高度。
+/// 取按钮里真正**画底色与边框**的那层 `Material`。
 ///
-/// 与输入框同理：`FilledButton` / `OutlinedButton` 最外层是 `_InputPadding` 撑出来的
-/// 点击热区 (桌面端至少 40 高)，量最外层永远看不出与输入框的差 —— 必须量里面那层
-/// 画底色与边框的 `Material`。
-double _paintedButtonHeight(WidgetTester tester, Finder button) {
+/// `FilledButton` / `OutlinedButton` 最外层是 `_InputPadding` 撑出来的点击热区
+/// (桌面端至少 40 高)，量最外层永远看不出与输入框的差 —— 要量里面那一层。
+Finder _buttonMaterial(Finder button) {
   final Finder material = find.descendant(
     of: button,
     matching: find.byType(Material),
   );
   expect(material, findsOneWidget, reason: '一个按钮里只应有一层画底色与边框的 Material');
-  return tester.getSize(material).height;
+  return material;
 }
+
+/// 取按钮真正**画出来**的高度 (与输入框对照用)。
+double _paintedButtonHeight(WidgetTester tester, Finder button) =>
+    tester.getSize(_buttonMaterial(button)).height;
+
+/// 取按钮真正**画出来**的宽度 (并列的两个按钮等宽用)。
+double _paintedButtonWidth(WidgetTester tester, Finder button) =>
+    tester.getSize(_buttonMaterial(button)).width;
 
 /// 取媒体库行前面那个文件夹图标的颜色。
 Color _folderIconColor(WidgetTester tester) {

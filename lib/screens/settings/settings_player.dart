@@ -17,6 +17,14 @@ class PlayerSection extends StatefulWidget {
   State<PlayerSection> createState() => _PlayerSectionState();
 }
 
+/// mpv 路径行里两个动作按钮钉死的宽度。
+///
+/// 「浏览. . .」与「应用」的文字宽度差近一倍 (真实字体下实测 42.6 与 26.0 逻辑像素)，
+/// 各自按内容撑开就是 78.6 与 66 两个宽度，并排看着不齐；钉成同一个宽度才像一对。
+/// 88 比最宽的那个还留了约 9 像素余量，换个字体或微调文案都不会挤到换行
+/// (真挤到了也只会出省略号，见下面的 maxLines)。
+const double _kPathActionWidth = 88;
+
 class _PlayerSectionState extends State<PlayerSection> {
   final TextEditingController _controller = TextEditingController();
   final TextEditingController _subtitleFolderController =
@@ -109,8 +117,10 @@ class _PlayerSectionState extends State<PlayerSection> {
               ),
               const SizedBox(width: 10),
               // 三个按钮都套进与输入框等高的槽里：Material 按钮在桌面端密度下只画到
-              // 32，比输入框矮 4 像素，见 AppTheme.controlHeight。
+              // 32，比输入框矮 4 像素，见 AppTheme.controlHeight。前两个再把宽度钉成
+              // 同一个值 —— 文案长短差近一倍，不钉就是两个宽度。
               ControlSlot(
+                width: _kPathActionWidth,
                 child: OutlinedButton(
                   onPressed: () async {
                     final String? picked = await pickMpvExecutable(context);
@@ -120,14 +130,23 @@ class _PlayerSectionState extends State<PlayerSection> {
                     _controller.text = picked;
                     await state.setMpvPath(picked);
                   },
-                  child: const Text('浏览. . .'),
+                  child: const Text(
+                    '浏览. . .',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
               ControlSlot(
+                width: _kPathActionWidth,
                 child: FilledButton(
                   onPressed: () => state.setMpvPath(_controller.text),
-                  child: const Text('应用'),
+                  child: const Text(
+                    '应用',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
