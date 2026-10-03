@@ -33,7 +33,7 @@ lib/
   services/
     library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)
     folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析
-    episode_name_parser.dart # 集数与标记解析
+    episode_name_parser.dart # 集数、单集名称与标记解析
     mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
     settings_store.dart      # config.json 原子写入 + 备份恢复
@@ -83,7 +83,7 @@ windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_p
 - 事后残留 `flutter_tester.exe` 进程；
 - 真回归则一定有 `Expected:` / `Actual:` 断言差异。
 
-处理方式已自动化：`pwsh -File utils\test.ps1` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。`dart_test.yaml` 已设 `concurrency: 1` (并行编译更易触发)。
+处理方式已自动化：`pwsh -File utils\test.ps1` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency`，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
 
 ## 打包分发 (utils 三脚本)
 
@@ -151,6 +151,7 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 - **字号只有五档**：30 作品标题 / 17 页面与应用标题 / 15 区块标题 / 13 正文与控件标签 / 11.5 说明与角标，档位表在各档用途写在 `AppTheme` 里。新增界面照表取档，别再引入 12 / 12.5 这类中间档 —— `test/app_theme_test.dart` 会扫 `lib/` 下每一处字号声明，出现表外的值就红；
 - **焦点只有一种表达**：谁拿到键盘焦点，谁就被一圈 2 像素琥珀金 `FocusRing` 圈住。它**只在键盘操作之后出现** (`FocusableCard` 判断 `FocusManager.highlightMode`，鼠标一按下就收走)，卡片自己的底色 / 描边 / 字重只跟着悬停走；「标签知识」的标签胶囊刻意不进焦点系统 (只能用鼠标拖拽归类)，同一栏的输入框与按钮照常可聚焦；
 - **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据；
+- **选集按钮的主行是单集名称**：文件名去掉所有方括号后，与入口目录标题 (也就是海报名) 同名的那一段是作品名，**剩下的一段**才是单集名称 —— 作品名由 `LibraryScanner` 解析目录名后经 `EpisodeNameParser.parse(seriesTitle:)` 传入，新增调用点必须带上它，否则解析器认不出作品名、面板上只剩「第 N 集」。`MediaEpisode.label` 的优先级是 单集名称 → `第 $number 集` → 文件名；方括号里的首播日期 (`[2016.11]`) 既不算集数也不算标记，四位数的方括号 (`[1080]`) 算年份 / 分辨率而不是集数。没有集数时徽章画 `Icons.movie_creation_rounded` (场记板)，别再画三角播放键 —— 行尾那颗播放图标已经表达了这个意思 (`test/detail_episodes_test.dart` 守着)；
 - **会换行或被收窄的按钮组用 `Wrap`，不要用 `Row`**：详情页四个操作按钮 (续播 / 从头播放 / 打开目录 / 复制路径) 在 760 逻辑像素宽的窗口下用 `Row` 溢出过 123 像素；
 - **一行里的输入框与按钮要等高**：输入框按 `inputDecorationTheme` 画出来正好是 `AppTheme.controlHeight` (36)，Material 按钮只画到 32 —— 它的 `minimumSize` 与 `padding` 都要再减掉桌面端密度的 8 (`VisualDensity.compact` 的 `baseSizeAdjustment.dy`)，于是带边框 / 带底色的按钮看着像缩在输入框里。按钮要套 `ControlSlot` (固定高度的槽，紧约束把 `ConstrainedBox` 与 `Material` 一起撑满)；并列的两个动作按钮文案长短不一时再传 `width:` 钉成同一个宽度 (mpv 行的「浏览. . .」78.6 与「应用」66 就是这么统一的)，标签顺手带上 `maxLines: 1` + 省略号，字体变化时最坏只出省略号而不会折行。**别**改用「加大输入框的 `contentPadding`」去凑，那份内边距会从插槽高度里扣掉，字一多就被裁。`test/settings_screen_test.dart` 按桌面端密度量「画出来的高度」守着这条 (输入框量 `InputDecorator` 里的 `CustomPaint`、按钮量内部那层 `Material`；测试环境默认按 android 解析密度，不显式指定 `VisualDensity.compact` 就会假通过)；**宽度关系的实测要用真实字体**：测试字体每个字形都是等宽方块，「浏览. . .」在它下面宽 127、真实字体只有 78.6，宽度差与真机不是一回事 —— 要量就临时加一个入口点 (`flutter build windows -t <只渲染那个界面的 main>.dart`，跑起来打印控件尺寸并 `RepaintBoundary.toImage` 截图)，本批的 78.6 / 66 → 88 就是这么量的；
 - **停用 = 灰，出错 = 红**：媒体库停用后不参与扫描，行首的文件夹图标用次级文字色 (`AppTheme.textSecondary`，与「标签知识」里当前扫描看不到的僵尸标签同一个灰)；只有扫描出错才用红色 + `folder_off_rounded`，优先级为出错 > 停用。琥珀金在这套配色里专表「在用」，别让它出现在已经停用的东西上；
