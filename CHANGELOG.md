@@ -2,6 +2,18 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.24
+
+**「命名规则」里那个单集名称拆分的下拉，从字体到外观都归位到与同一栏输入框同一套**：
+
+- **字体不是一套 (用户报的问题)**：`DropdownButton` 把它收到的 `style` **整份**塞进自己的 `DefaultTextStyle` (框架 `dropdown.dart` 的 `_textStyle => widget.style ?? textTheme.titleMedium`)，展开后的菜单项用的还是同一份 —— 不像普通 `Text` 那样与继承来的样式**合并**。代码里那份 `TextStyle(fontSize: 13, color: textPrimary)` 没带字体族与汉字回退链，于是下拉里 (含展开后的菜单项) 的汉字掉回引擎自己挑的字体，与旁边走回退链的标签 / 输入框不是一套字形。实测 (把 `RenderParagraph` 里那份解析完的样式打出来)：下拉与菜单项是 `family=null fallback=null`，而旁边那行的标签、输入框里的 `EditableText` 都是 `family=Segoe UI` + 17 条汉字回退链；
+  - 修法：`AppTheme` 里的字体基座从私有的 `_fontBase` 提为公有的 `fontBase`(组件主题与「自己搭 `DefaultTextStyle`」的控件都从它取字体)，下拉的 `style` 改为 `AppTheme.fontBase.copyWith(fontSize: 13, height: 1.5, color: textPrimary)`；
+- **顺带把外观也统一了 (同一处控件，用户确认一并改)**：裸 `DropdownButton` 画出来是 **48** 高 (`DropdownMenuItem` 自带 `_kMenuItemHeight` = `kMinInteractiveDimension` 48 的最小高度；`isDense` 的按钮也有 `_kDenseButtonHeight` 24 的硬下限)、底下还压着一条 1 像素的 `#BDBDBD` 浅灰下划线 —— 在近黑底上很显眼，而上面六行输入框都是 36 高、无下划线。改用 `DropdownButtonFormField`：它内部是 `DropdownButtonHideUnderline` + 带 `inputDecoration` 的 `DropdownButton`，直接吃主题的 `inputDecorationTheme` (surfaceHigh 底、divider 描边、8 圆角、上下各 12 内边距、焦点态琥珀金描边)，再配 `isDense: false` + `itemHeight: null` + `selectedItemBuilder`(按钮内容改由普通 `Text` 决定，绕开 `DropdownMenuItem` 的 48 下限) —— 量出来与输入框同为 **36**，菜单项仍按 48 排。`height: 1.5` 也是这一步的必需项：输入框里的文字走 `bodyLarge`(行高 1.5)，不带上的话这行字只有 13 高、整个控件比输入框矮 7 像素；
+- 测试：`settings_naming_test.dart` 把原来那条字体用例扩成「下拉与同一张面板里的输入框同款：字体、高度、外观」—— 按桌面端密度 (`VisualDensity.compact`) 量 `InputDecorator` 里那个画底色与边框的 `CustomPaint`、与输入框对齐；读 `RenderParagraph` 的样式比对字体族与回退链 (展开后的菜单项也查)；断言 `InputDecorator` 与 `DropdownButtonHideUnderline` 都在。**反向验证**：把下拉换回 v1.23 的裸 `DropdownButton`，用例报的正是 `Expected: 'Segoe UI' / Actual: <null>`；「恢复默认」那条也补了「下拉跟着回到默认策略」的断言 (它的值现在由 `DropdownButtonFormField` 自己存，`initialValue` 变了才同步)；
+- 人眼复核：临时入口点 (profile 构建 + `RepaintBoundary.toImage`) 出图看过收起与展开两种形态，字体与同栏的标签 / 输入框一致、菜单底为 `surfaceHigh`、选中项高亮；出图用的临时工具用完即删。
+
+实测：`utils\test.ps1` 全量 32 个套件**全绿** (中途 `media_image_test` 与 `settings_naming_test` 各撞一次上游运行器抖动 —— `did not complete`、无断言差异，脚本自动重跑后通过；本批改到的 `settings_naming_test` 5 条，含新增的那条)。
+
 ### v1.23
 
 **两处设置页整改：「重新扫描」不再是与众不同的带框按钮，「验证」弹窗里 mpv 版本行的乱码修掉**：
