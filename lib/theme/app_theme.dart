@@ -58,11 +58,23 @@ class AppTheme {
   /// 六档，0.5 像素的差别读不出层级，只是噪声。守这条规则的用例在
   /// `test/app_theme_test.dart`，它扫 `lib/` 下每一处字号声明，出现表外的值就红。
   ///
-  /// 带统一字体与汉字回退链的样式基座，所有自定义 [TextStyle] 都由它派生。
+  /// 带统一字体与汉字回退链的样式基座，所有「整份替换」默认文本样式的地方都从它派生。
   ///
-  /// 组件主题里的样式会整份替换掉默认文本样式 (`DefaultTextStyle`)，光靠
-  /// `ThemeData.fontFamily` 覆盖不到，所以这些地方要从这里取字体。
-  static const TextStyle _fontBase = TextStyle(
+  /// 普通 [Text] 的 `style` 是**合并**到继承来的 [DefaultTextStyle] 上的，字体族与
+  /// 汉字回退链由 `MaterialApp` 那层带下来，写个 `TextStyle(fontSize: 13)` 就够了。
+  /// 但有两处是**整份替换**，光靠 `ThemeData.fontFamily` 覆盖不到，必须从这里取字体：
+  ///
+  /// - **组件主题** (`filledButtonTheme` / `outlinedButtonTheme` / `textButtonTheme` /
+  ///   `tooltipTheme` / `snackBarTheme` 的 `textStyle`、`hintStyle`)；
+  /// - **自己搭 [DefaultTextStyle] 的控件** —— 例如 [DropdownButton] 把它收到的
+  ///   `style` (缺省是 `textTheme.titleMedium`) 整个塞进 `DefaultTextStyle`
+  ///   (框架 `dropdown.dart` 的 `_textStyle => widget.style ?? textTheme.titleMedium`)，
+  ///   展开后的菜单项用的还是同一份 (`_DropdownRoute` 的 `style` 参数)。
+  ///
+  /// 漏掉这一步的后果 (v1.24)：设置页「单集名称拆分」的下拉传了一个不带字体族的
+  /// `style`，于是下拉里 (含展开后的菜单项) 的汉字掉回引擎自己挑的字体 —— 本机实测
+  /// 会挑中日文字体，与旁边走回退链的输入框、标签不是一套字形。
+  static const TextStyle fontBase = TextStyle(
     fontFamily: fontFamily,
     fontFamilyFallback: fontFamilyFallback,
   );
@@ -286,7 +298,7 @@ class AppTheme {
           borderRadius: BorderRadius.circular(6),
           border: Border.all(color: divider),
         ),
-        textStyle: _fontBase.copyWith(color: textPrimary, fontSize: 11.5),
+        textStyle: fontBase.copyWith(color: textPrimary, fontSize: 11.5),
         waitDuration: const Duration(milliseconds: 500),
       ),
       scrollbarTheme: ScrollbarThemeData(
@@ -305,7 +317,7 @@ class AppTheme {
           foregroundColor: const Color(0xFF1A1206),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          textStyle: _fontBase.copyWith(
+          textStyle: fontBase.copyWith(
             fontSize: 13,
             fontWeight: FontWeight.w600,
           ),
@@ -317,7 +329,7 @@ class AppTheme {
           side: const BorderSide(color: divider),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          textStyle: _fontBase.copyWith(
+          textStyle: fontBase.copyWith(
             fontSize: 13,
             fontWeight: FontWeight.w500,
           ),
@@ -326,7 +338,7 @@ class AppTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           foregroundColor: textSecondary,
-          textStyle: _fontBase.copyWith(
+          textStyle: fontBase.copyWith(
             fontSize: 13,
             fontWeight: FontWeight.w500,
           ),
@@ -340,7 +352,7 @@ class AppTheme {
           horizontal: 12,
           vertical: 12,
         ),
-        hintStyle: _fontBase.copyWith(color: textSecondary, fontSize: 13),
+        hintStyle: fontBase.copyWith(color: textSecondary, fontSize: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
           borderSide: const BorderSide(color: divider),
@@ -364,7 +376,7 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: surfaceHigh,
-        contentTextStyle: _fontBase.copyWith(color: textPrimary, fontSize: 13),
+        contentTextStyle: fontBase.copyWith(color: textPrimary, fontSize: 13),
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),

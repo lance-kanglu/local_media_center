@@ -193,11 +193,52 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: DropdownButton<TitleSplitPolicy>(
-                  value: _titleSplit,
+                // 用 `DropdownButtonFormField` 而不是裸 `DropdownButton`：它把按钮包进
+                // `InputDecorator` (内部就是 `DropdownButtonHideUnderline` + 带
+                // `inputDecoration` 的 DropdownButton)，于是这个下拉直接吃主题里的
+                // `inputDecorationTheme` —— surfaceHigh 底、divider 描边、8 圆角、
+                // 上下各 12 的内边距，画出来与上面六行的输入框同为 AppTheme.controlHeight
+                // (36)，焦点态也一样是琥珀金描边。裸 DropdownButton 会长到 48
+                // (DropdownMenuItem 自带 48 的最小高度) 并在底下画一条 1 像素的
+                // #BDBDBD 浅灰下划线，在这套深色界面里与谁都不像。
+                child: DropdownButtonFormField<TitleSplitPolicy>(
+                  initialValue: _titleSplit,
                   isExpanded: true,
-                  style: const TextStyle(
+                  // 关掉 isDense 并把 itemHeight 设为 null，按钮高度才只由这行 13 号字
+                  // 决定 (~20)：isDense 的按钮有 24 的硬下限 (框架 `_kDenseButtonHeight`)，
+                  // 落进 InputDecorator 就是 24 + 24 - 8 = 40，比旁边的输入框高 4 像素。
+                  // 菜单项不受影响，仍按 kMinInteractiveDimension (48) 排。
+                  isDense: false,
+                  itemHeight: null,
+                  // 关掉 isDense 后按钮内容由 selectedItemBuilder 决定 —— 缺省那条路
+                  // 用的是 DropdownMenuItem，而它自带 48 的最小高度 (框架
+                  // `_DropdownMenuItemContainer` 的 minHeight)。
+                  selectedItemBuilder: (BuildContext context) => <Widget>[
+                    for (final TitleSplitPolicy policy
+                        in TitleSplitPolicy.values)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          policy.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  iconSize: 18,
+                  iconEnabledColor: AppTheme.textSecondary,
+                  // 这份 style 必须带上 AppTheme.fontBase：`DropdownButton` 会把它
+                  // **整份**塞进自己的 `DefaultTextStyle` (框架 dropdown.dart 的
+                  // `_textStyle => widget.style ?? textTheme.titleMedium`)，展开后的
+                  // 菜单项用的也是它 —— 不像普通 Text 那样与继承来的样式合并。只写
+                  // fontSize / color 的话，字体族与汉字回退链就丢了，下拉里 (含菜单项)
+                  // 的汉字会掉回引擎自己挑的字体，与旁边几行不是一套字形。
+                  //
+                  // `height: 1.5` 也是同一回事：输入框里的文字走的是 bodyLarge，行高
+                  // 1.5，这里不带上的话这行字只有 13 高，整个控件比输入框矮 7 像素。
+                  style: AppTheme.fontBase.copyWith(
                     fontSize: 13,
+                    height: 1.5,
                     color: AppTheme.textPrimary,
                   ),
                   dropdownColor: AppTheme.surfaceHigh,

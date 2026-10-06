@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/naming_rules.dart';
@@ -50,13 +51,17 @@ void main() {
     return state;
   }
 
-  Future<void> pumpPanel(WidgetTester tester, AppState state) async {
+  Future<void> pumpPanel(
+    WidgetTester tester,
+    AppState state, {
+    ThemeData? theme,
+  }) async {
     useLogicalViewSize(tester, const Size(1600, 1400));
     await tester.pumpWidget(
       AppScope(
         state: state,
         child: MaterialApp(
-          theme: AppTheme.dark(),
+          theme: theme ?? AppTheme.dark(),
           home: const Scaffold(body: NamingRulesSection()),
         ),
       ),
@@ -90,6 +95,91 @@ void main() {
     expect(
       textOf(tester, 'naming-episode-noise'),
       NamingRules.defaultEpisodeNoisePattern,
+    );
+  });
+
+  testWidgets('下拉与同一张面板里的输入框同款：字体、高度、外观', (WidgetTester tester) async {
+    final AppState state = await makeState();
+    // 桌面端主题的 VisualDensity 是 compact，测试环境默认按 android 解析成 standard ——
+    // 「高度对不对」这类断言不还原真机密度就是假通过 (见 AGENTS.md 的同名约定)。
+    await pumpPanel(
+      tester,
+      state,
+      theme: AppTheme.dark().copyWith(visualDensity: VisualDensity.compact),
+    );
+
+    // 取一段文字**真正画出来**时用的那份样式 (RenderParagraph 里已经解析完的)：
+    // 只看 widget 上的 style 看不出问题，`Text` 是合并、`DropdownButton` 是替换。
+    TextStyle renderedStyle(Finder text) =>
+        tester.renderObject<RenderParagraph>(text).text.style!;
+
+    // 取控件真正**画出来**的高度：`InputDecorator` 内部画底色与边框的那个 CustomPaint
+    // (量 `InputDecorator` 自己的盒子看不出问题，见 settings_screen_test)。
+    double paintedHeight(Finder target) => tester
+        .getSize(
+          find.descendant(of: target, matching: find.byType(CustomPaint)),
+        )
+        .height;
+
+    // 下拉本体是 `DropdownButtonFormField` 里那个 `DropdownButton`：按它定位，
+    // 「换了控件」与「只是样子不对」两种回归都能落在同一组断言上。
+    final Finder dropdown = find.byType(DropdownButton<TitleSplitPolicy>);
+    final Finder field = find.byKey(const ValueKey<String>('naming-premiere'));
+
+    // 1) 字体：框架 dropdown.dart 的 `_textStyle => widget.style ?? textTheme.titleMedium`
+    //    被整份塞进 DefaultTextStyle，不像普通 Text 那样与继承来的样式合并 —— 于是只写
+    //    fontSize / color 的 style 会把字体族与汉字回退链弄丢，汉字掉回引擎挑的字体。
+    final TextStyle selected = renderedStyle(
+      find.descendant(
+        of: dropdown,
+        matching: find.text(TitleSplitPolicy.matchThenFirst.label),
+      ),
+    );
+    expect(selected.fontFamily, AppTheme.fontFamily);
+    expect(selected.fontFamilyFallback, AppTheme.fontFamilyFallback);
+    expect(
+      selected.fontFamily,
+      renderedStyle(find.text('前导日期方括号')).fontFamily,
+      reason: '要与旁边那行的标签同一套字体',
+    );
+
+    // 展开后的菜单项走的是同一份样式 (下拉路由把这个 style 一起带过去了)。
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    final Finder menuItem = find.descendant(
+      of: find.byType(Scrollable),
+      matching: find.text(TitleSplitPolicy.off.label),
+    );
+    expect(renderedStyle(menuItem).fontFamily, AppTheme.fontFamily);
+    expect(
+      renderedStyle(menuItem).fontFamilyFallback,
+      AppTheme.fontFamilyFallback,
+    );
+    // 收尾：菜单压在路由上，选回原来那一项并等它收干净。
+    await tester.tap(menuItem);
+    await tester.pumpAndSettle();
+
+    // 2) 外观：控件由 `InputDecorator` 画出来 (surfaceHigh 底 + divider 描边 + 8 圆角 +
+    //    上下各 12 的内边距)，与上面六行的输入框同高。裸 `DropdownButton` 会长到 48
+    //    (DropdownMenuItem 自带 48 的最小高度)，底下还压着一条 1 像素的 #BDBDBD
+    //    浅灰下划线 —— 那条线正是靠 DropdownButtonHideUnderline 关掉的。
+    expect(
+      find.descendant(of: dropdown, matching: find.byType(InputDecorator)),
+      findsOneWidget,
+    );
+    expect(
+      find.ancestor(
+        of: dropdown,
+        matching: find.byType(DropdownButtonHideUnderline),
+      ),
+      findsOneWidget,
+      reason: '下拉自带的浅灰下划线要关掉，外观交给输入框那套',
+    );
+    expect(paintedHeight(dropdown), AppTheme.controlHeight);
+    expect(
+      paintedHeight(dropdown),
+      paintedHeight(field),
+      reason: '与同一行的输入框画出来一样高',
     );
   });
 
@@ -159,6 +249,14 @@ void main() {
     await pumpPanel(tester, state);
 
     expect(textOf(tester, 'naming-episode-number'), r'^EP(\d+)$');
+    // 下拉当前显示的是「不拆单集名称」。
+    expect(
+      find.descendant(
+        of: find.byType(DropdownButton<TitleSplitPolicy>),
+        matching: find.text(TitleSplitPolicy.off.label),
+      ),
+      findsOneWidget,
+    );
 
     await tester.tap(find.widgetWithText(TextButton, '恢复默认'));
     await tester.pumpAndSettle();
@@ -167,6 +265,15 @@ void main() {
     expect(
       textOf(tester, 'naming-episode-number'),
       NamingRules.defaultEpisodeNumberPattern,
+    );
+    // 下拉跟着回到默认策略 —— 它的值由 DropdownButtonFormField 自己存
+    // (`initialValue` 变了才同步)，这条守着「恢复默认」没漏掉它。
+    expect(
+      find.descendant(
+        of: find.byType(DropdownButton<TitleSplitPolicy>),
+        matching: find.text(TitleSplitPolicy.matchThenFirst.label),
+      ),
+      findsOneWidget,
     );
     expect(find.textContaining('不是合法的正则表达式'), findsNothing);
   });
