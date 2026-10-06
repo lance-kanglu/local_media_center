@@ -2,6 +2,18 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.23
+
+**两处设置页整改：「重新扫描」不再是与众不同的带框按钮，「验证」弹窗里 mpv 版本行的乱码修掉**：
+
+- **「重新扫描」的样式归位**：它是设置页顶栏的 `OutlinedButton.icon`，整个设置页里只有它一个带框的标题行动作 —— 各面板标题行的「添加媒体库」「验证」「恢复默认」都是 `TextButton.icon` (裸文字 + 前置图标)。改成同一档之后，设置页里带底色 / 带框的只剩主按钮 (「应用」「移除」与对话框的「取消」那类)；
+- **「验证」弹窗里 `©` 变成了「漏」**：`MpvLauncher.version()` 用 `stdoutEncoding: const SystemEncoding()` 读 `mpv --version` 的输出，而 `SystemEncoding` 在 Windows 上是系统 ANSI 代码页 (本机是 GBK) —— mpv 的版本行按 UTF-8 写出 `©` (本机逐字节实测是 `C2 A9`)，`C2 A9` 正好是「漏」的 GBK 编码，于是弹窗里显示成「Copyright 漏 2000-2025」。改为拿原始字节 (`stdoutEncoding: null`) 交给 `versionLine` 按 UTF-8 解，坏字节由 `allowMalformed` 换成替换字符 —— 一个非法字节不该让整个验证退化成「无法执行 $executable --version」；
+  - **同一处的 `_where` 没跟着改，是对的**：`where.exe` 往管道里写的是 ANSI 字节 (实测造一个 `测试程序.exe` 放进 PATH，`where.exe` 输出的中文路径字节是 `B2 E2 CA D4 ...`，UTF-8 解出来全是替换字符、ANSI 解才是原名)，与 mpv 的 UTF-8 输出正好相反。这条已写进 `_where` 的注释，免得下一个人「顺手统一」；
+  - 测试：`mpv_launcher_test.dart` 新增 `versionLine` 三条 —— 逐字节照抄本机 mpv 0.41.0 的 `--version` 前两行 (含 `C2 A9` 与 CRLF)、首行为空时顺延到下一个非空行、坏字节换替换字符。**反向验证**：把 `versionLine` 换回 `SystemEncoding` 解码，用例报出的正是 `Actual: 'mpv v0.41.0 Copyright 漏 2000-2025 mpv/MPlayer/mplayer2 projects'`；
+- 测试：`settings_screen_test.dart` 新增一条「重新扫描与面板标题行的动作按钮同属一档样式」 (四个按钮逐个断言是 `TextButton` 且不存在同名的 `OutlinedButton`)，把顶栏那一处换回 `OutlinedButton.icon` 即红。
+
+实测：`utils\test.ps1` 全量 32 个套件，30 个在包装脚本里全绿；`home_flow_test` 与 `keyboard_navigation_test` 连续 3 轮撞上游运行器抖动 (失败全是 `did not complete`、无 `Expected:` / `Actual:`、挂点每轮漂移；后者单跑 3 轮是 2 绿 1 崩，前者 v1.22 已记过)，与本批改动无关。本批碰到 / 新增用例的套件本轮全绿：`mpv_launcher_test` 13 条、`settings_screen_test` 16 条 (含新增那一条)。
+
 ### v1.22
 
 **两处界面细节整改：初次启动引导页的两个按钮不再一高一矮，详情页封面条的缩略图补上悬停反馈**：
