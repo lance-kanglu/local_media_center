@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
@@ -336,6 +337,11 @@ class MpvLauncher {
   }
 
   /// 调用 `where.exe` 在 PATH 里查找，取第一条命中。
+  ///
+  /// 这里的 `SystemEncoding` 是对的、别跟着 [versionLine] 一起改成 UTF-8：实测
+  /// `where.exe` 往管道里写的是**系统 ANSI 代码页**的字节 (本机中文 Windows 下
+  /// 一个名为 `测试程序.exe` 的命中项字节是 `B2 E2 CA D4 ...`，按 UTF-8 解出来是
+  /// 一堆替换字符，按 ANSI 解才是原名)，与 mpv 的 UTF-8 输出正好相反。
   static Future<String?> _where(String name) async {
     try {
       final ProcessResult result = await Process.run(
@@ -379,22 +385,45 @@ class MpvLauncher {
         executable,
         <String>['--version'],
         runInShell: false,
-        stdoutEncoding: const SystemEncoding(),
-        stderrEncoding: const SystemEncoding(),
+        // 原始字节自己解，不交给 `SystemEncoding` —— 原因见 [versionLine]。
+        stdoutEncoding: null,
+        stderrEncoding: null,
       );
       if (result.exitCode != 0) {
         return null;
       }
-      final String output = (result.stdout as String?) ?? '';
-      for (final String line in output.split(RegExp(r'\r?\n'))) {
-        final String trimmed = line.trim();
-        if (trimmed.isNotEmpty) {
-          return trimmed;
-        }
-      }
-      return null;
+      return versionLine((result.stdout as List<int>?) ?? const <int>[]);
     } on Object {
       return null;
     }
+  }
+
+  /// 从 `mpv --version` 的原始输出字节里取出要展示的那一行 (第一行非空内容)。
+  ///
+  /// **必须按 UTF-8 解码，不能用 `SystemEncoding`**：mpv 的版本行里带版权符号
+  /// (`mpv v0.41.0 Copyright © 2000-2025 mpv/MPlayer/mplayer2 projects`)，它按
+  /// UTF-8 写出 `©` (逐字节实测 `C2 A9`)，而 `SystemEncoding` 在中文 Windows 上
+  /// 是 GBK —— `C2 A9` 正好是「漏」的 GBK 编码，于是设置页「验证」弹出来的那一行
+  /// 成了「Copyright 漏 2000-2025」。mpv 从这个管道里出去的字节一直是 UTF-8，
+  /// 与系统的 ANSI 代码页无关，错的只是这边选了解码方式。
+  ///
+  /// **别把这里改成 `SystemEncoding` 去迁就别的外部程序**：同一个项目里 `where.exe`
+  /// 的输出恰好相反 (实测它按 ANSI 写中文路径，见 `_where`)，两者不能共用一种解码。
+  ///
+  /// 坏字节交给 `allowMalformed` 兜住 (换成替换字符)：mpv 的输出里出现个别非法
+  /// 字节时，验证结果仍然可用，不会连第一行都读不出来。
+  ///
+  /// 坏字节交给 `allowMalformed` 兜住 (换成替换字符)：mpv 的输出里出现个别非法
+  /// 字节时，验证结果仍然可用，不会连第一行都读不出来。
+  @visibleForTesting
+  static String? versionLine(List<int> bytes) {
+    final String output = utf8.decode(bytes, allowMalformed: true);
+    for (final String line in output.split(RegExp(r'\r?\n'))) {
+      final String trimmed = line.trim();
+      if (trimmed.isNotEmpty) {
+        return trimmed;
+      }
+    }
+    return null;
   }
 }

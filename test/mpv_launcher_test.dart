@@ -126,6 +126,46 @@ void main() {
     });
   });
 
+  group('versionLine', () {
+    /// 本机 mpv 0.41.0 的 `--version` 前两行，逐字节照抄 (版权符号是 UTF-8 的
+    /// `C2 A9`，行尾是 CRLF)；`built on` 那行用来钉住「只取第一行」。
+    List<int> mpvVersionBytes() => <int>[
+      ...'mpv v0.41.0 Copyright '.codeUnits,
+      0xC2, 0xA9, // UTF-8 的 ©
+      ...' 2000-2025 mpv/MPlayer/mplayer2 projects\r\n'.codeUnits,
+      ...' built on Dec 25 2025 15:27:46\r\n'.codeUnits,
+    ];
+
+    test('按 UTF-8 取第一行，版权符号是 © 而不是「漏」', () {
+      expect(
+        MpvLauncher.versionLine(mpvVersionBytes()),
+        'mpv v0.41.0 Copyright © 2000-2025 mpv/MPlayer/mplayer2 projects',
+      );
+      // 修好之前这里按 `SystemEncoding` 解码：中文 Windows 上是 GBK，`C2 A9` 正好
+      // 是「漏」的 GBK 编码，界面上显示的就是「Copyright 漏 2000-2025」。
+      expect(MpvLauncher.versionLine(mpvVersionBytes()), isNot(contains('漏')));
+    });
+
+    test('首行为空时顺延到下一个非空行，全是空行给 null', () {
+      expect(MpvLauncher.versionLine('\r\n foo \r\nbar'.codeUnits), 'foo');
+      expect(MpvLauncher.versionLine('\r\n \r\n'.codeUnits), isNull);
+      expect(MpvLauncher.versionLine(const <int>[]), isNull);
+    });
+
+    test('非法字节换成替换字符，不抛异常', () {
+      // 半个汉字 (GBK 的「测」只有前一个字节 B2) 会让严格解码抛 FormatException，
+      // 而验证弹窗只需要展示，不该因为一个坏字节就退化成「无法执行」。
+      expect(
+        MpvLauncher.versionLine(<int>[
+          ...'mpv v'.codeUnits,
+          0xB2,
+          ...' ok'.codeUnits,
+        ]),
+        'mpv v\uFFFD ok',
+      );
+    });
+  });
+
   group('subtitleDirsFor', () {
     test('关掉开关后一个字幕目录都不传', () {
       expect(
