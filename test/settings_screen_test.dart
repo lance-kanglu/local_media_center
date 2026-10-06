@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_libraries.dart';
+import 'package:local_media_center/screens/settings/settings_naming.dart';
 import 'package:local_media_center/screens/settings/settings_player.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
@@ -192,6 +193,8 @@ void main() {
       _playerApplyButton(),
       // 字幕文件夹名那一行的「应用」是描边按钮。
       find.widgetWithText(OutlinedButton, '应用'),
+      // 命名规则面板右下角的「应用」：与上面几处同名按钮必须一样高。
+      _namingApplyButton(),
     ]) {
       expect(_paintedButtonHeight(tester, button), AppTheme.controlHeight);
     }
@@ -733,6 +736,12 @@ double _paintedFieldHeight(WidgetTester tester, String key) {
 /// 会命中多个候选，一律按「面板内 + 类型 + 文案」定位。
 Finder _playerApplyButton() => find.descendant(
   of: find.byType(PlayerSection),
+  matching: find.widgetWithText(FilledButton, '应用'),
+);
+
+/// 命名规则面板右下角的「应用」按钮。
+Finder _namingApplyButton() => find.descendant(
+  of: find.byType(NamingRulesSection),
   matching: find.widgetWithText(FilledButton, '应用'),
 );
 

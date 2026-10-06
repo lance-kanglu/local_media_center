@@ -119,7 +119,8 @@ class AppTheme {
   ///   于是并排时比输入框矮 4 像素，带边框的按钮看着像缩在里面。
   ///
   /// 两者要等高，就把按钮放进固定高度的槽里 (`ControlSlot`：紧约束会连
-  /// `ConstrainedBox` 与 `Material` 一起撑满)，新增「输入框 + 按钮」的行时照做。
+  /// `ConstrainedBox` 与 `Material` 一起撑满)，新增控件行时照做 —— **旁边有没有
+  /// 输入框都一样**：按钮的自然高度 (一行文字 + 上下各 8) 本身也够不到 36。
   /// 别改用「加大输入框的 `contentPadding`」来凑：那一份内边距会从插槽高度里扣掉，
   /// 字数一多就会被裁。
   static const double controlHeight = 36;

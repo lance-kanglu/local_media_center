@@ -4,6 +4,7 @@ import '../../models/naming_rules.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/control_slot.dart';
 import 'settings_panel.dart';
 
 /// 设置页的「命名规则」面板：目录名与文件名认哪些形态，全靠这张判据表。
@@ -279,16 +280,21 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
             WarningText(text: _error!),
           ],
           const SizedBox(height: 14),
-          // 主按钮靠右下收尾；旁边没有输入框，不需要 ControlSlot 凑等高。
+          // 主按钮靠右下收尾。套 ControlSlot 与旁边有没有输入框无关：设置页里几个
+          // 「应用」按钮 (播放器面板的两处) 都套了槽，这个不套就比它们矮 —— Material
+          // 按钮的自然高度是「一行文字 + 上下各 8 的桌面端内边距」 (真实字体下约 34、
+          // 测试字体下 32)，而槽把它钉在 AppTheme.controlHeight (36)。
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: <Widget>[
-              FilledButton(
-                onPressed: () => _apply(state),
-                child: const Text(
-                  '应用',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              ControlSlot(
+                child: FilledButton(
+                  onPressed: () => _apply(state),
+                  child: const Text(
+                    '应用',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
               ),
             ],
