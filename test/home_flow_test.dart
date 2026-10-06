@@ -313,6 +313,28 @@ void main() {
     expect(secondOutline, playHeight, reason: '第二个描边按钮必须与「播放全部」等高');
   });
 
+  testWidgets('引导页的两个按钮等高，不随各自的图标尺寸变化', (WidgetTester tester) async {
+    // 还没有媒体库时才画引导页，这也是「初次启动没有配置文件」看到的那一屏。
+    final AppState state = await bootState(
+      tester,
+      settings: const AppSettings(),
+    );
+    await pumpApp(
+      tester,
+      state,
+      theme: AppTheme.dark().copyWith(visualDensity: VisualDensity.compact),
+    );
+
+    expect(find.text('添加你的第一个媒体库'), findsOneWidget);
+    // 高度 = 「图标与文字里更高的那个」+ 同一份上下内边距：两个图标原本是 18 / 17，
+    // 于是画出来是 34 / 33，并排看就是一高一矮。
+    expect(
+      paintedButtonHeight(tester, find.byType(OutlinedButton)),
+      paintedButtonHeight(tester, find.byType(FilledButton)),
+      reason: '引导页并列的两个按钮必须等高',
+    );
+  });
+
   testWidgets('排序按钮悬停时底色与边框一起高亮', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);

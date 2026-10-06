@@ -7,6 +7,14 @@ import '../../widgets/picker_actions.dart';
 import '../page_layout.dart';
 import '../settings_screen.dart';
 
+/// 引导页两个动作按钮共用的图标尺寸。
+///
+/// 与详情页那三个操作按钮同一条教训：按钮高度 =「图标与文字里更高的那个」+ 同一份
+/// 上下内边距，「选择文件夹」的图标原本是 18、「打开设置」是 17，两个按钮并排就高矮
+/// 差 1 个逻辑像素。统一到 18 之后两个图标都不高于文字行高，高度只由同一份内边距与
+/// 行高决定，永远相等 (见 `detail_hero.dart` 的 `_kHeroActionIconSize`)。
+const double _kWelcomeActionIconSize = 18;
+
 /// 还没配置媒体库时的引导页。
 class WelcomePane extends StatelessWidget {
   const WelcomePane({super.key});
@@ -87,7 +95,10 @@ class WelcomePane extends StatelessWidget {
                   children: <Widget>[
                     FilledButton.icon(
                       onPressed: () => pickAndAddLibrary(context),
-                      icon: const Icon(Icons.add_rounded, size: 18),
+                      icon: const Icon(
+                        Icons.add_rounded,
+                        size: _kWelcomeActionIconSize,
+                      ),
                       label: const Text('选择文件夹'),
                     ),
                     const SizedBox(width: 12),
@@ -97,7 +108,10 @@ class WelcomePane extends StatelessWidget {
                           builder: (_) => const SettingsScreen(),
                         ),
                       ),
-                      icon: const Icon(Icons.settings_outlined, size: 17),
+                      icon: const Icon(
+                        Icons.settings_outlined,
+                        size: _kWelcomeActionIconSize,
+                      ),
                       label: const Text('打开设置'),
                     ),
                   ],
