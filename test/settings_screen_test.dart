@@ -102,6 +102,33 @@ void main() {
     expect(find.text('重新扫描'), findsOneWidget);
   });
 
+  testWidgets('「重新扫描」与面板标题行的动作按钮同属一档样式', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync();
+    final AppState state = await makeState(
+      tester,
+      libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 设置页里带底色 / 带框的只有主按钮 (「应用」「移除」那类)；标题行的动作按钮统一
+    // 是「裸文字 + 前置图标」的 TextButton —— 顶栏的「重新扫描」原本是 OutlinedButton，
+    // 是这几行里唯一一个带框的。
+    for (final String label in <String>['重新扫描', '添加媒体库', '验证', '恢复默认']) {
+      expect(
+        find.widgetWithText(TextButton, label),
+        findsOneWidget,
+        reason: '$label 应当是 TextButton.icon',
+      );
+      expect(
+        find.widgetWithText(OutlinedButton, label),
+        findsNothing,
+        reason: '$label 不该带描边',
+      );
+    }
+  });
+
   testWidgets('设置页在窄窗口下也不溢出', (WidgetTester tester) async {
     final Directory library = Directory(
       '${sandbox.path}${Platform.pathSeparator}动画',

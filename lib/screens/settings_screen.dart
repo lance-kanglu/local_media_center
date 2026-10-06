@@ -105,7 +105,10 @@ class _SettingsHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          OutlinedButton.icon(
+          // 与各面板标题行的动作按钮 (「添加媒体库」/「验证」/「恢复默认」) 同一样式：
+          // 裸文字 + 前置图标，不带描边 —— 设置页里只有主按钮 (「应用」/「移除」)
+          // 才画底色与框。
+          TextButton.icon(
             onPressed: state.library.scanning ? null : state.library.rescan,
             icon: const Icon(Icons.refresh_rounded, size: 16),
             label: Text(state.library.scanning ? '正在扫描. . .' : '重新扫描'),
