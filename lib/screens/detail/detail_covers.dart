@@ -16,8 +16,9 @@ const double _kStripHeight = 98;
 /// 一集一张 (`Cover 01.jpg`、`Cover 02.jpg`…)，数量与集数不等时按比例均分。
 ///
 /// 它与选集列表共用详情页的「当前封面」：点这里的一张，主视觉与背景就预览成那一张，
-/// 并跳到它覆盖的第一集；键盘聚焦某张选集卡片则反过来点亮这里的对应项。悬停只换
-/// 指针形状，不切换预览。只有一张封面的入口整条都不画 —— 那没什么可说的一一对应。
+/// 并跳到它覆盖的第一集；键盘聚焦某张选集卡片则反过来点亮这里的对应项。悬停只把这一张
+/// 的描边点亮 (与选集卡片同一套反馈)，不切换预览。只有一张封面的入口整条都不画 ——
+/// 那没什么可说的一一对应。
 class CoverStrip extends StatelessWidget {
   const CoverStrip({
     super.key,
@@ -85,7 +86,7 @@ class CoverStrip extends StatelessWidget {
   }
 }
 
-class _CoverThumb extends StatelessWidget {
+class _CoverThumb extends StatefulWidget {
   const _CoverThumb({
     required this.entry,
     required this.cover,
@@ -100,54 +101,74 @@ class _CoverThumb extends StatelessWidget {
   final bool active;
   final ValueChanged<int> onTap;
 
+  @override
+  State<_CoverThumb> createState() => _CoverThumbState();
+}
+
+class _CoverThumbState extends State<_CoverThumb> {
+  /// 指针是不是停在这一张上。
+  ///
+  /// 它**只**用来点亮这一张的描边，不参与「当前封面」的判定：切换预览只认点击与键盘
+  /// 焦点 (v1.21 起)，鼠标扫过封面条不该连带换整页背景。
+  bool _hovered = false;
+
   /// 这张封面覆盖的集数文本：一集是 `01`，跨多集是 `01-13`。
   ///
   /// 用集数**原文** (`01`、`02`) 而不是下标：与选集卡片角上那个号对得上，一眼就能
   /// 看出这张封面管哪几集。
   String get _rangeText {
-    final int? first = entry.firstEpisodeOfCover(index);
-    final int? last = entry.lastEpisodeOfCover(index);
-    if (first == null || last == null || entry.episodes.isEmpty) {
-      return '${index + 1}';
+    final int? first = widget.entry.firstEpisodeOfCover(widget.index);
+    final int? last = widget.entry.lastEpisodeOfCover(widget.index);
+    if (first == null || last == null || widget.entry.episodes.isEmpty) {
+      return '${widget.index + 1}';
     }
-    final String start = entry.episodes[first].number ?? '${first + 1}';
+    final String start = widget.entry.episodes[first].number ?? '${first + 1}';
     if (first == last) {
       return start;
     }
-    final String end = entry.episodes[last].number ?? '${last + 1}';
+    final String end = widget.entry.episodes[last].number ?? '${last + 1}';
     return '$start-$end';
   }
 
   @override
   Widget build(BuildContext context) {
-    // MouseRegion 只管指针形状：悬停不切换预览 (v1.21 起)，切换只认点击与键盘焦点。
+    final bool active = widget.active;
+    // 描边三态：选中的是满强调色，悬停的那张压到 0.65 (与选集卡片悬停同值)，其余是
+    // 分隔线色。宽度不跟着悬停变 (active 定死 2 / 1)，否则鼠标一进去整张缩略图会跳。
+    final Color borderColor = active
+        ? AppTheme.accent
+        : _hovered
+        ? AppTheme.accent.withValues(alpha: 0.65)
+        : AppTheme.divider;
+    // MouseRegion 管指针形状与悬停描边：悬停不切换预览 (v1.21 起)，切换只认点击与键盘焦点。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
-        onTap: () => onTap(index),
+        onTap: () => widget.onTap(widget.index),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Container(
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
               width: AppTheme.coverThumbWidth,
               height: AppTheme.coverThumbWidth * 1.5,
               decoration: BoxDecoration(
                 color: AppTheme.surface,
                 borderRadius: BorderRadius.circular(7),
-                // 选中那圈用强调色，未选中的用分隔线：这套界面里琥珀金专表「在用」。
-                border: Border.all(
-                  color: active ? AppTheme.accent : AppTheme.divider,
-                  width: active ? 2 : 1,
-                ),
+                border: Border.all(color: borderColor, width: active ? 2 : 1),
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(active ? 5 : 6),
                 child: EdgeCrop(
                   inset: AppTheme.posterEdgeCrop,
                   child: MediaImage(
-                    path: cover.path,
-                    label: entry.meta.title,
-                    alignment: AppTheme.coverAlignment(cover.aspectRatio),
+                    path: widget.cover.path,
+                    label: widget.entry.meta.title,
+                    alignment: AppTheme.coverAlignment(
+                      widget.cover.aspectRatio,
+                    ),
                     // 缩略图按自己的小宽度解码，不与海报墙共用：见
                     // `AppTheme.coverThumbCacheWidth`。
                     cacheWidth: AppTheme.coverThumbCacheWidth(context),

@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_cover.dart';
@@ -137,5 +138,41 @@ void main() {
 
     expect(borderOf(1), AppTheme.accent);
     expect(borderOf(0), AppTheme.divider);
+  });
+
+  testWidgets('悬停的那张缩略图描边变强调色，移开后收回分隔线', (WidgetTester tester) async {
+    await pumpStrip(tester, entry(3, 3), active: 0);
+
+    Color borderOf(int index) {
+      final AnimatedContainer box = tester.widget<AnimatedContainer>(
+        find
+            .ancestor(
+              of: thumb('Cover ${index + 1}.jpg'),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      return ((box.decoration! as BoxDecoration).border! as Border).top.color;
+    }
+
+    // 常态：选中的那张是满强调色，其余是分隔线色。
+    expect(borderOf(0), AppTheme.accent);
+    expect(borderOf(1), AppTheme.divider);
+
+    final TestGesture gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+    await gesture.moveTo(tester.getCenter(thumb('Cover 2.jpg')));
+    await tester.pumpAndSettle();
+
+    // 悬停把描边点亮到与选集卡片同一个值 (强调色压到 0.65)，但不抢选中那圈满强调色。
+    expect(borderOf(1), AppTheme.accent.withValues(alpha: 0.65));
+    expect(borderOf(0), AppTheme.accent, reason: '悬停只是点亮自己，不改「当前封面」');
+
+    await gesture.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(borderOf(1), AppTheme.divider, reason: '指针移开后描边要收回去');
   });
 }
