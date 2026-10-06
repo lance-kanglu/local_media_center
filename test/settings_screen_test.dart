@@ -186,10 +186,11 @@ void main() {
     }
 
     for (final Finder button in <Finder>[
-      find.widgetWithText(OutlinedButton, '浏览. . .'),
+      find.widgetWithText(OutlinedButton, '自动'),
+      find.widgetWithText(OutlinedButton, '浏览'),
       // 「应用」在整个设置页不止一个 (命名规则的也是 FilledButton)，要圈在面板内找。
       _playerApplyButton(),
-      find.widgetWithText(TextButton, '自动探测'),
+      // 字幕文件夹名那一行的「应用」是描边按钮。
       find.widgetWithText(OutlinedButton, '应用'),
     ]) {
       expect(_paintedButtonHeight(tester, button), AppTheme.controlHeight);
@@ -206,7 +207,9 @@ void main() {
     }
   });
 
-  testWidgets('mpv 路径行的「浏览. . .」与「应用」等宽', (WidgetTester tester) async {
+  testWidgets('mpv 路径行的三个按钮按「自动 / 浏览 / 应用」从左到右排，样式分两档', (
+    WidgetTester tester,
+  ) async {
     final Directory library = Directory(
       '${sandbox.path}${Platform.pathSeparator}动画',
     )..createSync();
@@ -216,16 +219,36 @@ void main() {
     );
     await pumpAt(tester, state, const SettingsScreen());
 
-    // 两个标签的文字宽度差近一倍 (真实字体下实测 42.6 与 26.0)，不钉宽度就是
-    // 78.6 与 66 两个宽度 —— 测试字体下更是 127 与 66，所以这条同时守着
-    // 「宽度写死了」与「两个一样」。
-    final double browse = _paintedButtonWidth(
-      tester,
-      find.widgetWithText(OutlinedButton, '浏览. . .'),
+    // 「自动」与「浏览」都是描边按钮 (同一档样式)，只有「应用」是填充的主按钮，
+    // 靠这一行的右边收尾。
+    final Finder auto = find.widgetWithText(OutlinedButton, '自动');
+    final Finder browse = find.widgetWithText(OutlinedButton, '浏览');
+    final Finder apply = _playerApplyButton();
+    expect(auto, findsOneWidget);
+    expect(browse, findsOneWidget);
+    expect(apply, findsOneWidget);
+    // 旧的「自动探测」是裸文字按钮 (TextButton)，不该再有。
+    expect(find.widgetWithText(TextButton, '自动探测'), findsNothing);
+
+    final double autoX = tester.getCenter(auto).dx;
+    final double browseX = tester.getCenter(browse).dx;
+    final double applyX = tester.getCenter(apply).dx;
+    expect(autoX, lessThan(browseX), reason: '「自动」在「浏览」左边');
+    expect(browseX, lessThan(applyX), reason: '「浏览」在「应用」左边');
+
+    // 宽度不再被钉成同一个值 (v1.25 撤掉了 `_kPathActionWidth`)，各按自己的文案与
+    // 内边距撑开：测试字体下「自动」与「浏览」同为两个字、同为描边按钮，宽度相同；
+    // 「应用」是填充按钮 (主题里左右内边距各多 2 像素)，于是比它们宽 —— 旧实现把
+    // 「浏览」与「应用」一起钉在 88，那时这个断言是红的。
+    final double autoWidth = _paintedButtonWidth(tester, auto);
+    final double browseWidth = _paintedButtonWidth(tester, browse);
+    final double applyWidth = _paintedButtonWidth(tester, apply);
+    expect(autoWidth, browseWidth, reason: '同样两个字、同为描边按钮，宽度由内容决定');
+    expect(
+      browseWidth,
+      isNot(applyWidth),
+      reason: '宽度不再钉成同一个值 (填充按钮的内边距与描边按钮不同)',
     );
-    final double apply = _paintedButtonWidth(tester, _playerApplyButton());
-    expect(browse, apply, reason: '并列的两个动作按钮要一样宽');
-    expect(browse, 88, reason: '宽度是设计常量，改了要连注释里的实测数一起改');
   });
 
   testWidgets('停用的媒体库前面的文件夹图标变灰，重新启用后恢复强调色', (WidgetTester tester) async {

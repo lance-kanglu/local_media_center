@@ -17,14 +17,8 @@ class PlayerSection extends StatefulWidget {
   State<PlayerSection> createState() => _PlayerSectionState();
 }
 
-/// mpv 路径行里两个动作按钮钉死的宽度。
-///
-/// 「浏览. . .」与「应用」的文字宽度差近一倍 (真实字体下实测 42.6 与 26.0 逻辑像素)，
-/// 各自按内容撑开就是 78.6 与 66 两个宽度，并排看着不齐；钉成同一个宽度才像一对。
-/// 88 比最宽的那个还留了约 9 像素余量，换个字体或微调文案都不会挤到换行
-/// (真挤到了也只会出省略号，见下面的 maxLines)。
-const double _kPathActionWidth = 88;
-
+/// mpv 路径行的三个动作按钮不再钉宽度 (v1.25 起)：它们各按自己的文案撑开，
+/// 见 [ControlSlot] —— 槽只负责把高度对齐到输入框。
 class _PlayerSectionState extends State<PlayerSection> {
   final TextEditingController _controller = TextEditingController();
   final TextEditingController _subtitleFolderController =
@@ -117,10 +111,27 @@ class _PlayerSectionState extends State<PlayerSection> {
               ),
               const SizedBox(width: 10),
               // 三个按钮都套进与输入框等高的槽里：Material 按钮在桌面端密度下只画到
-              // 32，比输入框矮 4 像素，见 AppTheme.controlHeight。前两个再把宽度钉成
-              // 同一个值 —— 文案长短差近一倍，不钉就是两个宽度。
+              // 32，比输入框矮 4 像素，见 AppTheme.controlHeight。宽度不钉 —— 三个
+              // 按钮各按自己的文案撑开，`ControlSlot` 只统一高度 (v1.25 起撤掉了
+              // 原先给「浏览」与「应用」钉的同一个宽度)。
+              //
+              // 顺序是「自动 → 浏览 → 应用」：前两个都是描边按钮 (同一档样式)，
+              // 只有「应用」是填充的主按钮，靠右收尾。
               ControlSlot(
-                width: _kPathActionWidth,
+                child: OutlinedButton(
+                  onPressed: () async {
+                    _controller.clear();
+                    await state.player.setMpvPath('');
+                  },
+                  child: const Text(
+                    '自动',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              ControlSlot(
                 child: OutlinedButton(
                   onPressed: () async {
                     final String? picked = await pickMpvExecutable(context);
@@ -131,7 +142,7 @@ class _PlayerSectionState extends State<PlayerSection> {
                     await state.player.setMpvPath(picked);
                   },
                   child: const Text(
-                    '浏览. . .',
+                    '浏览',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -139,7 +150,6 @@ class _PlayerSectionState extends State<PlayerSection> {
               ),
               const SizedBox(width: 10),
               ControlSlot(
-                width: _kPathActionWidth,
                 child: FilledButton(
                   onPressed: () => state.player.setMpvPath(_controller.text),
                   child: const Text(
@@ -147,16 +157,6 @@ class _PlayerSectionState extends State<PlayerSection> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              ControlSlot(
-                child: TextButton(
-                  onPressed: () async {
-                    _controller.clear();
-                    await state.player.setMpvPath('');
-                  },
-                  child: const Text('自动探测'),
                 ),
               ),
             ],
