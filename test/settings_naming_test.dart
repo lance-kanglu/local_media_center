@@ -144,6 +144,7 @@ void main() {
     );
 
     // 展开后的菜单项走的是同一份样式 (下拉路由把这个 style 一起带过去了)。
+    final Rect control = tester.getRect(dropdown);
     await tester.tap(dropdown);
     await tester.pumpAndSettle();
     final Finder menuItem = find.descendant(
@@ -155,6 +156,17 @@ void main() {
       renderedStyle(menuItem).fontFamilyFallback,
       AppTheme.fontFamilyFallback,
     );
+
+    // 菜单与控件等宽、左右边界对齐：框架默认按 `_kUnalignedMenuMargin` (start 16 /
+    // end 24) 把菜单撑得比控件宽 40 像素、还往左探出去 16，靠
+    // `ButtonTheme(alignedDropdown: true)` 才让菜单取按钮自己的宽度。
+    // 面板里唯一的 ListView 就是菜单自己 (6 个输入框用的是 EditableText 内部的
+    // Scrollable，不是 ListView)。
+    final Rect menu = tester.getRect(find.byType(ListView));
+    expect(menu.width, control.width, reason: '菜单不该比控件宽');
+    expect(menu.left, control.left);
+    expect(menu.right, control.right);
+
     // 收尾：菜单压在路由上，选回原来那一项并等它收干净。
     await tester.tap(menuItem);
     await tester.pumpAndSettle();
