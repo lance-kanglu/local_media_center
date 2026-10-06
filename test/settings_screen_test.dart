@@ -251,6 +251,45 @@ void main() {
     );
   });
 
+  testWidgets('字幕文件夹名那行：说明在标题下面，输入框拉长到「应用」之前，右缘与上面齐平', (
+    WidgetTester tester,
+  ) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync();
+    final AppState state = await makeState(
+      tester,
+      libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 说明与上面两行开关同一个排法：标题下面紧跟一行 11.5 的说明，左缘对齐。
+    final Rect label = tester.getRect(find.text('字幕文件夹名'));
+    final Rect hint = tester.getRect(find.text('相对视频目录，默认 Subs。'));
+    expect(
+      hint.top,
+      greaterThanOrEqualTo(label.bottom - 1),
+      reason: '说明写在标题下面',
+    );
+    expect(hint.left, closeTo(label.left, 0.5), reason: '与标题左对齐');
+
+    // 输入框吃掉剩下的宽度，右缘留给「应用」；这一行的「应用」右缘与上面那行的
+    // 「应用」右缘齐平 (两行都铺满面板内容区)。
+    final Rect field = tester.getRect(
+      find.byKey(const ValueKey<String>('subtitle-folder-input')),
+    );
+    final Rect subtitleApply = tester.getRect(
+      find.widgetWithText(OutlinedButton, '应用'),
+    );
+    expect(field.width, greaterThan(400), reason: '输入框要明显宽于原来的 180');
+    expect(field.right, lessThanOrEqualTo(subtitleApply.left));
+    expect(
+      subtitleApply.right,
+      tester.getRect(_playerApplyButton()).right,
+      reason: '这一行的「应用」右缘要与上面那行的对齐',
+    );
+  });
+
   testWidgets('停用的媒体库前面的文件夹图标变灰，重新启用后恢复强调色', (WidgetTester tester) async {
     final Directory library = Directory(
       '${sandbox.path}${Platform.pathSeparator}动画',

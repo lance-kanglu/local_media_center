@@ -185,21 +185,39 @@ class _PlayerSectionState extends State<PlayerSection> {
           const SizedBox(height: 8),
           Row(
             children: <Widget>[
+              // 标题 + 说明写在左侧一列，与上面两行开关同一个排法。
               SizedBox(
                 width: 220,
-                child: Text(
-                  '字幕文件夹名',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: settings.autoLoadSubtitles
-                        ? AppTheme.textPrimary
-                        : AppTheme.textSecondary,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      '字幕文件夹名',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: settings.autoLoadSubtitles
+                            ? AppTheme.textPrimary
+                            : AppTheme.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      '相对视频目录，默认 '
+                      '${AppSettings.defaultSubtitleFolderName}。',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        height: 1.5,
+                        color: AppTheme.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              SizedBox(
-                width: 180,
+              // 输入框吃掉剩下的宽度 (右边留给「应用」)，于是这一行的「应用」右缘与
+              // 上面那一行最后的「应用」右缘齐平。
+              Expanded(
                 child: TextField(
                   key: const ValueKey<String>('subtitle-folder-input'),
                   controller: _subtitleFolderController,
@@ -219,16 +237,6 @@ class _PlayerSectionState extends State<PlayerSection> {
                       ? () => _applySubtitleFolder(state)
                       : null,
                   child: const Text('应用'),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  '相对视频目录，默认 ${AppSettings.defaultSubtitleFolderName}。',
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    color: AppTheme.textSecondary,
-                  ),
                 ),
               ),
             ],
