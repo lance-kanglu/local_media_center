@@ -2,6 +2,24 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.27
+
+**设置页顶栏右上角加「关于」，弹出软件名称与版本信息 (用户要求)**：
+
+- **入口**：`SettingsScreen` 顶栏 (「设置」标题与「重新扫描」那一行) 最右端加一个 `TextButton.icon`「关于」—— 样式跟着同一行的「重新扫描」与各面板标题行的「添加媒体库」/「验证」/「恢复默认」走：裸文字 + 前置图标、不带描边 (设置页里带底色 / 带框的只有主按钮「应用」「移除」那类)，图标 16 也是这一行的既有档位；
+- **对话框**：版式照播放器面板「验证」弹出的 mpv 检测结果 —— 17 号标题「关于」+ 13 号正文 + 右下角一个「关闭」，正文用 `SelectableText` (报问题时能直接选中复制)。正文两行是软件名与「版本 1.27.0 (构建 28)」；
+- **版本号从哪来 (本批唯一有取舍的一处)**：`pubspec.yaml` 的 `version` 仍是唯一来源 —— `flutter build windows` 从它往 `windows/runner/Runner.rc` 注入 `FLUTTER_VERSION*` (exe 属性页里看到的就是这份)，但 Dart 侧读不到它：运行时零第三方依赖 (`package_info_plus` 是插件)、标准库里没有取应用版本的渠道，分发包里也没有 `pubspec.yaml`。于是 `lib/app_info.dart` 里的 `AppInfo` (应用名 + `version` + `buildNumber`) 是一份**手写镜像**，由新增的 `test/app_info_test.dart` 拿 `pubspec.yaml` 的 version 逐字段对账 —— bump 版本号时漏改 `AppInfo` 就会报 `Expected: <1.27.0> / Actual: <1.26.0>` 这类断言差异。这条约定同时写进 `AppInfo` 的文档注释与 `AGENTS.md` 的「界面约定」，免得后来者以为这是第二份版本号而删掉它；
+- **测试**：`settings_screen_test.dart` 新增「顶栏右上角的「关于」弹出软件名称与版本信息」 (点之前没有对话框；按钮位置在「重新扫描」右边；点开后对话框标题是「关于」，正文含软件名、版本号与构建号；点「关闭」后消失)。正文的断言**不写死版本号字面量**，值由 `app_info_test.dart` 与 `pubspec.yaml` 的对账守，这条只守「对话框确实把它显示出来了」—— 否则每版 bump 都要改两处测试。同一文件里「「重新扫描」与面板标题行的动作按钮同属一档样式」那条把「关于」也纳入清单；
+- **反向验证**：把 `AppInfo.version` 改成上一版的 `1.26.0`，`app_info_test.dart` 报的正是 `Expected: '1.27.0' / Actual: '1.26.0'`；把「关于」换成 `OutlinedButton.icon`，`settings_screen_test.dart` 报 `关于 不该带描边` (`Expected: no matching candidates / Actual: Found 1 widget with type "OutlinedButton"`) —— 两条用例各自咬得住它要守的东西；
+- 没动的：`lib/screens/settings/settings_about.dart` (类名 `AboutSection`、面板标题却是「扫描规则」) 与这个「关于」不是一回事，本批不碰它的历史错位，只把新对话框单独放进 `settings_about_dialog.dart` 并命名为 `showAppAboutDialog` (Flutter 自带同名 API `showAboutDialog`，照抄名字会让调用点歧义)。
+
+实测：`utils\test.ps1` 全量 33 个套件**全绿** (新增 `app_info_test` 1 条；`settings_screen_test` 由 17 条增至 18 条)。本机 `flutter_tester.exe` 的运行器抖动 (上游 flutter/flutter#92428) 这一轮碰得比较密，判别均符合既有依据 (失败一律 `did not complete`、日志无 `Expected:` / `Actual:`、挂点每轮漂移、从挂点起后续用例连坐)：
+
+- 全量那一轮里只有 `app_theme_test` 需要重跑 (第 1、2 次崩，第 3 次过)，其余 32 个套件一次通过；
+- 定点跑 `utils\test.ps1 test/app_info_test.dart test/settings_screen_test.dart` 前两轮 `did not complete`、第三轮全绿 (18 条)；
+- `settings_screen_test` 单跑三轮是 1 绿 2 崩，两轮的挂点都在第 8 条「字幕文件夹名那行」；
+- **对照 (排除「本批改了设置页顶栏才更容易崩」)**：在 HEAD 的独立 worktree 里用同一条命令跑三轮，结果是 1 绿 2 崩 (崩的那两轮挂在最后一条「标签知识：三栏标签区固定等高」) —— 失败率与形态一致，挂点不同，与本批无关。
+
 ### v1.26
 
 **设置页的「应用」按钮高度统一 (用户报的)**：
