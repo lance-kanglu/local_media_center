@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/app_info.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_libraries.dart';
@@ -116,7 +117,7 @@ void main() {
     // 设置页里带底色 / 带框的只有主按钮 (「应用」「移除」那类)；标题行的动作按钮统一
     // 是「裸文字 + 前置图标」的 TextButton —— 顶栏的「重新扫描」原本是 OutlinedButton，
     // 是这几行里唯一一个带框的。
-    for (final String label in <String>['重新扫描', '添加媒体库', '验证', '恢复默认']) {
+    for (final String label in <String>['重新扫描', '关于', '添加媒体库', '验证', '恢复默认']) {
       expect(
         find.widgetWithText(TextButton, label),
         findsOneWidget,
@@ -128,6 +129,48 @@ void main() {
         reason: '$label 不该带描边',
       );
     }
+  });
+
+  testWidgets('顶栏右上角的「关于」弹出软件名称与版本信息', (WidgetTester tester) async {
+    final AppState state = await makeState(tester);
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 按钮在顶栏最右 (「重新扫描」的右边)，点之前不该有对话框。
+    final Finder about = find.widgetWithText(TextButton, '关于');
+    expect(about, findsOneWidget);
+    expect(
+      tester.getCenter(about).dx,
+      greaterThan(tester.getCenter(find.widgetWithText(TextButton, '重新扫描')).dx),
+      reason: '「关于」收在整行最右，也就是页面的右上角',
+    );
+    expect(find.byType(AlertDialog), findsNothing);
+
+    await tester.tap(about);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(
+      find.descendant(of: find.byType(AlertDialog), matching: find.text('关于')),
+      findsOneWidget,
+      reason: '对话框标题就是按钮名',
+    );
+    // 正文里要有软件名与完整的版本信息 (版本号 + 构建号)。这里不写死版本号的字面量：
+    // 值由 AppInfo 与 pubspec.yaml 的对账用例 (app_info_test.dart) 守，这里只守
+    // 「对话框确实把它显示出来了」。
+    final SelectableText content = tester.widget<SelectableText>(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SelectableText),
+      ),
+    );
+    final String text = content.data!;
+    expect(text, contains(AppInfo.name));
+    expect(text, contains(AppInfo.version));
+    expect(text, contains('${AppInfo.buildNumber}'));
+
+    await tester.tap(find.widgetWithText(TextButton, '关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
   });
 
   testWidgets('设置页在窄窗口下也不溢出', (WidgetTester tester) async {

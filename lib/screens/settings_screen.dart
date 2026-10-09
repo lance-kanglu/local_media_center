@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'page_layout.dart';
 import 'settings/settings_about.dart';
+import 'settings/settings_about_dialog.dart';
 import 'settings/settings_libraries.dart';
 import 'settings/settings_naming.dart';
 import 'settings/settings_panel.dart';
@@ -112,6 +113,14 @@ class _SettingsHeader extends StatelessWidget {
             onPressed: state.library.scanning ? null : state.library.rescan,
             icon: const Icon(Icons.refresh_rounded, size: 16),
             label: Text(state.library.scanning ? '正在扫描. . .' : '重新扫描'),
+          ),
+          const SizedBox(width: 6),
+          // 「关于」收在整行最右 (页面的右上角)，是同档里的静态信息入口：
+          // 点击弹出软件名称与版本，见 AppInfo。
+          TextButton.icon(
+            onPressed: () => showAppAboutDialog(context),
+            icon: const Icon(Icons.info_outline_rounded, size: 16),
+            label: const Text('关于'),
           ),
         ],
       ),
