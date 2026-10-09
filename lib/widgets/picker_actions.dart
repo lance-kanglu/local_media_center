@@ -1,8 +1,121 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+import '../models/tag_knowledge.dart';
 import '../services/folder_picker.dart';
+import '../services/tag_knowledge_transfer.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
+
+/// 弹出文件夹选择器，把标签知识名单导出到所选文件夹下的
+/// [tagKnowledgeExportFileName]。
+Future<void> exportTagKnowledge(BuildContext context) async {
+  final AppState state = AppScope.read(context);
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+
+  final PickerResult result = await _withPickerHint(
+    context,
+    () => FolderPicker.pickFolder(title: '选择导出到的文件夹'),
+  );
+  if (!context.mounted) {
+    return;
+  }
+  if (result.cancelled) {
+    return;
+  }
+  if (!result.ok) {
+    messenger.showSnackBar(SnackBar(content: Text('打开选择器失败：${result.error}')));
+    return;
+  }
+
+  try {
+    final String path = writeTagKnowledgeExportFile(
+      result.path!,
+      state.config.settings.tagKnowledge,
+    );
+    messenger.showSnackBar(SnackBar(content: Text('已导出：$path')));
+  } on FileSystemException catch (error) {
+    messenger.showSnackBar(SnackBar(content: Text('导出失败：${error.message}')));
+  }
+}
+
+/// 弹出文件选择器挑一份导出文件，校验后**整体替换**标签名单。
+///
+/// 替换前弹确认 (带两边的条数)：导入是覆盖而不是合并，点错了会丢掉现有归类；
+/// 解析失败只提示，不动现有名单。
+Future<void> importTagKnowledge(BuildContext context) async {
+  final AppState state = AppScope.read(context);
+  final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+
+  final PickerResult result = await _withPickerHint(
+    context,
+    () => FolderPicker.pickFile(
+      title: '选择标签知识文件',
+      filterName: '标签知识 (tag_knowledge.json)',
+      filterSpec: '*.json',
+    ),
+  );
+  if (!context.mounted) {
+    return;
+  }
+  if (result.cancelled) {
+    return;
+  }
+  if (!result.ok) {
+    messenger.showSnackBar(SnackBar(content: Text('打开选择器失败：${result.error}')));
+    return;
+  }
+
+  final TagKnowledge incoming;
+  try {
+    incoming = readTagKnowledgeExportFile(result.path!);
+  } on FormatException catch (error) {
+    messenger.showSnackBar(
+      SnackBar(content: Text('导入失败：${error.message}，名单未改动')),
+    );
+    return;
+  }
+
+  final TagKnowledge current = state.config.settings.tagKnowledge;
+  final bool? confirmed = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: const Text('导入标签知识'),
+      content: Text(
+        '将用文件里的 ${incoming.groups.length} 个压制 / 字幕组、'
+        '${incoming.studios.length} 个制作公司，替换当前的 '
+        '${current.groups.length} 个压制 / 字幕组、'
+        '${current.studios.length} 个制作公司。当前归类会被覆盖。',
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('取消'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('导入'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) {
+    return;
+  }
+  await state.library.updateTagKnowledge(incoming);
+  if (!context.mounted) {
+    return;
+  }
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(
+        '已导入 ${incoming.groups.length} 个压制 / 字幕组、'
+        '${incoming.studios.length} 个制作公司',
+      ),
+    ),
+  );
+}
 
 /// 弹出文件夹选择器并把选中的文件夹加入媒体库。
 Future<void> pickAndAddLibrary(BuildContext context) async {

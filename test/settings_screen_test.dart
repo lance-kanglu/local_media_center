@@ -117,7 +117,15 @@ void main() {
     // 设置页里带底色 / 带框的只有主按钮 (「应用」「移除」那类)；标题行的动作按钮统一
     // 是「裸文字 + 前置图标」的 TextButton —— 顶栏的「重新扫描」原本是 OutlinedButton，
     // 是这几行里唯一一个带框的。
-    for (final String label in <String>['重新扫描', '关于', '添加媒体库', '验证', '恢复默认']) {
+    for (final String label in <String>[
+      '重新扫描',
+      '关于',
+      '添加媒体库',
+      '验证',
+      '恢复默认',
+      '导出',
+      '导入',
+    ]) {
       expect(
         find.widgetWithText(TextButton, label),
         findsOneWidget,

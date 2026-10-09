@@ -6,6 +6,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/tag_search.dart';
 import '../../widgets/control_slot.dart';
+import '../../widgets/picker_actions.dart';
 import 'settings_panel.dart';
 
 /// 「标签知识」三栏里标签区的固定高度。
@@ -63,6 +64,24 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
     return SettingsPanel(
       title: '标签知识',
       icon: Icons.label_outline_rounded,
+      // 导入 / 导出进标题行右侧，与「添加媒体库」「验证」「恢复默认」同一档
+      // (裸文字 + 前置图标的 TextButton.icon)。扫描进行中不让改，导入也一样。
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          TextButton.icon(
+            onPressed: enabled ? () => exportTagKnowledge(context) : null,
+            icon: const Icon(Icons.ios_share_rounded, size: 15),
+            label: const Text('导出'),
+          ),
+          const SizedBox(width: 4),
+          TextButton.icon(
+            onPressed: enabled ? () => importTagKnowledge(context) : null,
+            icon: const Icon(Icons.drive_folder_upload_rounded, size: 15),
+            label: const Text('导入'),
+          ),
+        ],
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
