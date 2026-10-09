@@ -73,6 +73,7 @@ class AppSettings {
     this.hasCompletedFirstRun = false,
     this.tagKnowledge = const TagKnowledge(),
     this.namingRules = const NamingRules(),
+    this.favorites = const <String>[],
   });
 
   /// 用户指定的媒体库文件夹列表。
@@ -111,6 +112,12 @@ class AppSettings {
   /// 目录名与文件名的判据表，可在设置里改，见 [NamingRules]。
   final NamingRules namingRules;
 
+  /// 收藏的作品 id ([MediaSeries.id]，即 `年份|归一化标题`)，无序去重。
+  ///
+  /// 收藏的是**整部作品**而不是单个版本或单集：切换版本 / 续播点变化都与收藏无关，
+  /// 用系列 id 而不是入口目录路径当身份，重扫后目录微调不至于丢收藏。
+  final List<String> favorites;
+
   static const int maxRecent = 24;
 
   /// 字幕文件夹名的默认值。
@@ -128,6 +135,7 @@ class AppSettings {
     bool? hasCompletedFirstRun,
     TagKnowledge? tagKnowledge,
     NamingRules? namingRules,
+    List<String>? favorites,
   }) {
     return AppSettings(
       libraries: libraries ?? this.libraries,
@@ -141,6 +149,7 @@ class AppSettings {
       hasCompletedFirstRun: hasCompletedFirstRun ?? this.hasCompletedFirstRun,
       tagKnowledge: tagKnowledge ?? this.tagKnowledge,
       namingRules: namingRules ?? this.namingRules,
+      favorites: favorites ?? this.favorites,
     );
   }
 
@@ -169,7 +178,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 6,
+    'version': 7,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
@@ -185,6 +194,7 @@ class AppSettings {
     'hasCompletedFirstRun': hasCompletedFirstRun,
     'tagKnowledge': tagKnowledge.toJson(),
     'namingRules': namingRules.toJson(),
+    'favorites': favorites,
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -243,6 +253,17 @@ class AppSettings {
       namingRules = NamingRules.fromJson(Map<String, dynamic>.from(rawRules));
     }
 
+    final List<String> favorites = <String>[];
+    final Object? rawFavorites = json['favorites'];
+    if (rawFavorites is List) {
+      for (final Object? item in rawFavorites) {
+        // 空串与重复都清掉：系列 id 空串没有意义，重复会让计数与去重逻辑变味。
+        if (item is String && item.isNotEmpty && !favorites.contains(item)) {
+          favorites.add(item);
+        }
+      }
+    }
+
     return AppSettings(
       libraries: List<LibraryConfig>.unmodifiable(libraries),
       mpvPath: (json['mpvPath'] as String?) ?? '',
@@ -259,6 +280,7 @@ class AppSettings {
       hasCompletedFirstRun: (json['hasCompletedFirstRun'] as bool?) ?? false,
       tagKnowledge: knowledge,
       namingRules: namingRules,
+      favorites: List<String>.unmodifiable(favorites),
     );
   }
 
@@ -268,6 +290,7 @@ class AppSettings {
   /// 上改过的结果) 整份丢掉，改由用户在设置页里现归；留着它等于这次改动没落地。
   /// 版本 5 起多记一个「上次选中的媒体库」 ([activeLibraryPath])，旧配置读到空串。
   /// 版本 6 起多记「命名判据表」 ([namingRules])，旧配置读到默认规则。
+  /// 版本 7 起多记「收藏的作品」 ([favorites])，旧配置读到空表。
   static int _configVersion(Map<String, dynamic> json) =>
       (json['version'] as num?)?.toInt() ?? 1;
 

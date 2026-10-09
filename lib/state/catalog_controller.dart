@@ -23,12 +23,13 @@ class CatalogController extends ChangeNotifier {
   String _query = '';
   String? _activeLibraryPath;
   String? _pendingOpenSeriesId;
+  bool _onlyFavorites = false;
 
   bool _seriesComputed = false;
   ScanReport? _seriesReport;
   List<MediaSeries>? _allSeriesCache;
   Map<String, MediaSeries>? _seriesIndex;
-  (Object?, SortMode, String, String?)? _visibleKey;
+  (Object?, SortMode, String, String?, List<String>, bool)? _visibleKey;
   List<MediaSeries>? _visibleCache;
 
   String get query => _query;
@@ -39,24 +40,37 @@ class CatalogController extends ChangeNotifier {
   /// 当前选中的媒体库路径，null 表示全部媒体库。
   String? get activeLibraryPath => _activeLibraryPath;
 
+  /// 「只看收藏」开关：只影响当前会话的浏览视图，不落盘。
+  bool get onlyFavorites => _onlyFavorites;
+
   /// 首页需要直接打开的作品 id，未消费时非空。
   String? get pendingOpenSeriesId => _pendingOpenSeriesId;
 
   /// 当前筛选与排序下要展示的系列列表。
   List<MediaSeries> get visibleSeries {
     final ScanReport? report = _library.report;
-    final (Object?, SortMode, String, String?) key = (
+    final List<String> favorites = _settings.settings.favorites;
+    final (Object?, SortMode, String, String?, List<String>, bool) key = (
       report,
       _settings.settings.sortMode,
       _query,
       _activeLibraryPath,
+      // 收藏名单换了 (实例由 copyWith 换出)，可见结果也要跟着重算。
+      favorites,
+      _onlyFavorites,
     );
     final List<MediaSeries>? cached = _visibleCache;
     if (cached != null && _visibleKey == key) {
       return cached;
     }
+    final List<MediaSeries> grouped = groupIntoSeries(_visibleEntries(report));
     final List<MediaSeries> result = _sorted(
-      groupIntoSeries(_visibleEntries(report)),
+      _onlyFavorites
+          ? <MediaSeries>[
+              for (final MediaSeries series in grouped)
+                if (favorites.contains(series.id)) series,
+            ]
+          : grouped,
     );
     _visibleKey = key;
     _visibleCache = result;
@@ -119,6 +133,34 @@ class CatalogController extends ChangeNotifier {
     return _settings.update(
       (AppSettings current) => current.copyWith(sortMode: mode),
     );
+  }
+
+  /// 切「只看收藏」。只影响当前会话的浏览视图，刻意不落盘：
+  /// 开关是「这次只想看收藏」的临时意图，不像排序那样属于浏览习惯。
+  void setOnlyFavorites(bool value) {
+    if (_onlyFavorites == value) {
+      return;
+    }
+    _onlyFavorites = value;
+    notifyListeners();
+  }
+
+  /// 这部作品收没收藏。
+  bool isFavorite(String seriesId) =>
+      _settings.settings.favorites.contains(seriesId);
+
+  /// 收藏 / 取消收藏一部作品 (整个系列，不区分版本)，立即落盘。
+  Future<void> toggleFavorite(String seriesId) {
+    return _settings.update((AppSettings config) {
+      final bool nowFavorite = !config.favorites.contains(seriesId);
+      return config.copyWith(
+        favorites: List<String>.unmodifiable(<String>[
+          for (final String id in config.favorites)
+            if (id != seriesId) id,
+          if (nowFavorite) seriesId,
+        ]),
+      );
+    });
   }
 
   /// 按系列 id 取回系列，用于从播放记录跳转。

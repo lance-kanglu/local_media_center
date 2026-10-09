@@ -65,6 +65,7 @@ void main() {
         groups: <String>['Mabors-Raws'],
         studios: <String>['8bit'],
       ),
+      favorites: <String>['2018|片名', '2019|别的片'],
     );
     await store.save(saved);
 
@@ -85,6 +86,7 @@ void main() {
     expect(loaded.recent.single.playedAt.millisecondsSinceEpoch, 1700000000000);
     expect(loaded.tagKnowledge.groups, <String>['Mabors-Raws']);
     expect(loaded.tagKnowledge.studios, <String>['8bit']);
+    expect(loaded.favorites, <String>['2018|片名', '2019|别的片']);
   });
 
   test('字幕文件夹名剔除路径与列表分隔符，清空后退回默认名', () {
@@ -116,6 +118,22 @@ void main() {
     expect(loaded.subtitleFolderName, 'Subs');
     // 旧版配置里没有「上次选中的媒体库」这个键，按「全部媒体库」处理。
     expect(loaded.activeLibraryPath, isEmpty);
+  });
+
+  test('收藏名单清洗空串与重复项，旧版配置读到空表', () async {
+    final AppSettings cleaned = AppSettings.fromJson(<String, dynamic>{
+      'version': 7,
+      'favorites': <Object?>['2018|片名', '', '2018|片名', 42, '2019|别的片'],
+    });
+    expect(cleaned.favorites, <String>['2018|片名', '2019|别的片']);
+
+    final Map<String, dynamic> legacy = <String, dynamic>{
+      'version': 6,
+      'libraries': <Object?>[],
+      'recent': <Object?>[],
+    };
+    await store.resolveFile().writeAsString(jsonEncode(legacy));
+    expect((await store.load()).settings.favorites, isEmpty);
   });
 
   test('配置里没有 tagKnowledge 键 (旧版配置) 时名单为空', () async {

@@ -142,6 +142,9 @@ class _DetailScreenState extends State<DetailScreen> {
                       onResume: resumeHere == null
                           ? null
                           : () => _resume(context, state, series, resumeHere),
+                      isFavorite: state.catalog.isFavorite(series.id),
+                      onToggleFavorite: () =>
+                          state.catalog.toggleFavorite(series.id),
                     ),
                   ),
                 ),

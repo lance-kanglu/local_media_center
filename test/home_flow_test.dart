@@ -286,7 +286,7 @@ void main() {
     return tester.getSize(material).height;
   }
 
-  testWidgets('详情页三个操作按钮等高，不随各自的图标尺寸变化', (WidgetTester tester) async {
+  testWidgets('详情页操作按钮等高，不随各自的图标尺寸变化', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     // 桌面端主题的 VisualDensity 是 compact，测试环境默认按 android 解析成 standard，
     // 这里显式还原桌面端的密度，别让用例在测试环境里假通过。
@@ -298,19 +298,23 @@ void main() {
     await tester.tap(find.byType(PosterCard));
     await tester.pumpAndSettle();
 
-    // 按类型与顺序定位，不依赖按钮文案：详情页顶部就是一个填充按钮加两个描边按钮。
+    // 按类型与顺序定位，不依赖按钮文案：详情页顶部就是一个填充按钮加三个描边按钮
+    // (打开目录 / 复制路径 / 收藏)。
     final Finder play = find.byType(FilledButton);
     final Finder outlined = find.byType(OutlinedButton);
     expect(play, findsOneWidget);
-    expect(outlined, findsNWidgets(2));
+    expect(outlined, findsNWidgets(3));
 
-    // 高度 = 「图标与文字里更高的那个」+ 同一份上下内边距，三个按钮的图标原本是
+    // 高度 = 「图标与文字里更高的那个」+ 同一份上下内边距，按钮的图标原本是
     // 20 / 17 / 15、文字行高 18，于是画出来是 36 / 34 / 34。
     final double playHeight = paintedButtonHeight(tester, play);
-    final double firstOutline = paintedButtonHeight(tester, outlined.at(0));
-    final double secondOutline = paintedButtonHeight(tester, outlined.at(1));
-    expect(firstOutline, playHeight, reason: '第一个描边按钮必须与「播放全部」等高');
-    expect(secondOutline, playHeight, reason: '第二个描边按钮必须与「播放全部」等高');
+    for (int i = 0; i < 3; i++) {
+      expect(
+        paintedButtonHeight(tester, outlined.at(i)),
+        playHeight,
+        reason: '第 $i 个描边按钮必须与「播放全部」等高',
+      );
+    }
   });
 
   testWidgets('引导页的两个按钮等高，不随各自的图标尺寸变化', (WidgetTester tester) async {

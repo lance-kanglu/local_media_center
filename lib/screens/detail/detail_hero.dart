@@ -13,7 +13,7 @@ import '../../widgets/edge_crop.dart';
 import '../../widgets/media_image.dart';
 import '../../widgets/tag_chip.dart';
 
-/// 详情页三个操作按钮 (播放全部 / 打开目录 / 复制路径) 共用的图标尺寸。
+/// 详情页操作按钮 (续播 / 从头播放 / 打开目录 / 复制路径 / 收藏) 共用的图标尺寸。
 ///
 /// 按钮高度 = 「图标与文字里更高的那个」+ 同一份上下内边距，而 14 像素中文的行高
 /// 只有 18；原先三个按钮的图标分别是 20 / 17 / 15，量出来就是 36 / 34 / 34 个逻辑
@@ -31,6 +31,8 @@ class DetailHero extends StatelessWidget {
     this.cover,
     this.resume,
     this.onResume,
+    this.isFavorite = false,
+    this.onToggleFavorite,
   });
 
   final MediaSeries series;
@@ -49,6 +51,12 @@ class DetailHero extends StatelessWidget {
 
   /// 「续播 第 N 集」，[resume] 为空时为 null (主按钮退回「播放全部」)。
   final VoidCallback? onResume;
+
+  /// 这部作品当前收没收藏。
+  final bool isFavorite;
+
+  /// 收藏 / 取消收藏整部作品；为空时不显示收藏按钮。
+  final VoidCallback? onToggleFavorite;
 
   @override
   Widget build(BuildContext context) {
@@ -105,16 +113,16 @@ class DetailHero extends StatelessWidget {
                 ),
               ],
               const SizedBox(height: 22),
-              // 用 Wrap 而不是 Row：看过这一版时有四个按钮 (续播 / 从头播放 / 打开目录 /
-              // 复制路径)，窗口一窄 (或「播放全部」刚被换成「续播 第 N 集」) 这一行就
-              // 放不下 —— Row 会直接溢出，Wrap 换行，宽窗口下仍是一行。
+              // 用 Wrap 而不是 Row：看过这一版时有五个按钮 (续播 / 从头播放 / 打开目录 /
+              // 复制路径 / 收藏)，窗口一窄 (或「播放全部」刚被换成「续播 第 N 集」) 这一行
+              // 就放不下 —— Row 会直接溢出，Wrap 换行，宽窗口下仍是一行。
               Wrap(
                 spacing: 12,
                 runSpacing: 12,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: <Widget>[
                   // 看过这一版时主按钮是「续播 第 N 集」：进来最想干的事是接着看，
-                  // 不是从第一集重来。四个按钮里只有它是填充色，主次一眼分得开。
+                  // 不是从第一集重来。这一排按钮里只有它是填充色，主次一眼分得开。
                   if (resume != null && onResume != null) ...<Widget>[
                     FilledButton.icon(
                       onPressed: onResume,
@@ -166,6 +174,18 @@ class DetailHero extends StatelessWidget {
                     ),
                     label: const Text('复制路径'),
                   ),
+                  if (onToggleFavorite != null)
+                    OutlinedButton.icon(
+                      onPressed: onToggleFavorite,
+                      icon: Icon(
+                        isFavorite
+                            ? Icons.star_rounded
+                            : Icons.star_border_rounded,
+                        size: _kHeroActionIconSize,
+                        color: isFavorite ? AppTheme.accent : null,
+                      ),
+                      label: Text(isFavorite ? '已收藏' : '收藏'),
+                    ),
                 ],
               ),
               if (technical.isNotEmpty) ...<Widget>[

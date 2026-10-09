@@ -12,7 +12,7 @@ import '../settings_screen.dart';
 /// 按钮本体的圆角与它内部 InkWell 的圆角必须一致，见 [_SortButton]。
 const double _kTopBarControlRadius = 8;
 
-/// 顶部工具条：应用名、统计、搜索、排序、刷新、设置。
+/// 顶部工具条：应用名、统计、搜索、收藏筛选、排序、刷新、设置。
 class HomeTopBar extends StatefulWidget {
   const HomeTopBar({super.key});
 
@@ -91,6 +91,8 @@ class _HomeTopBarState extends State<HomeTopBar> {
           const SizedBox(width: 16),
           _SearchField(controller: _controller, state: state),
           const SizedBox(width: 10),
+          const _FavoritesToggle(),
+          const SizedBox(width: 6),
           const _SortButton(),
           const SizedBox(width: 6),
           IconButton(
@@ -269,6 +271,28 @@ class _SortButtonState extends State<_SortButton> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// 「只看收藏」开关：点亮后海报墙只留收藏的作品。
+///
+/// 用 [IconButton] 与旁边「重新扫描」「设置」同一档，不带底色框 —— 它是过滤开关
+/// 而不是主按钮；状态由星形图标自己表达 (空心 = 全部，琥珀金实心 = 只看收藏)。
+class _FavoritesToggle extends StatelessWidget {
+  const _FavoritesToggle();
+
+  @override
+  Widget build(BuildContext context) {
+    final AppState state = AppScope.of(context);
+    final bool active = state.catalog.onlyFavorites;
+    return IconButton(
+      tooltip: active ? '显示全部作品' : '只看收藏',
+      onPressed: () => state.catalog.setOnlyFavorites(!active),
+      icon: Icon(
+        active ? Icons.star_rounded : Icons.star_border_rounded,
+        color: active ? AppTheme.accent : null,
       ),
     );
   }

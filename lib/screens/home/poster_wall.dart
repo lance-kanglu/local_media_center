@@ -34,7 +34,10 @@ class PosterWall extends StatelessWidget {
     final List<RecentPlay> recent = state.player.recentPlays;
 
     if (series.isEmpty) {
-      return _NoResultPane(query: state.catalog.query);
+      return _NoResultPane(
+        query: state.catalog.query,
+        onlyFavorites: state.catalog.onlyFavorites,
+      );
     }
 
     return LayoutBuilder(
@@ -81,6 +84,7 @@ class PosterWall extends StatelessWidget {
                   (BuildContext context, int index) => PosterCard(
                     key: ValueKey<String>('poster-${series[index].id}'),
                     series: series[index],
+                    favorited: state.catalog.isFavorite(series[index].id),
                     // 一个入口目录的封面常常一集一张：墙上这张跟着续播点走，
                     // 与详情页进来时默认显示的那张是同一张 (Hero 起飞与落点一致)。
                     cover: series[index].coverForResume(
@@ -146,19 +150,25 @@ Future<void> _playPreferred(
 }
 
 class _NoResultPane extends StatelessWidget {
-  const _NoResultPane({required this.query});
+  const _NoResultPane({required this.query, this.onlyFavorites = false});
 
   final String query;
+
+  /// 「只看收藏」开着却没有收藏时的空态，文案与「搜不到」不同。
+  final bool onlyFavorites;
 
   @override
   Widget build(BuildContext context) {
     final bool searching = query.trim().isNotEmpty;
+    final bool emptyFavorites = onlyFavorites && !searching;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(
-            searching
+            emptyFavorites
+                ? Icons.star_border_rounded
+                : searching
                 ? Icons.search_off_rounded
                 : Icons.image_not_supported_outlined,
             size: 40,
@@ -166,16 +176,22 @@ class _NoResultPane extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            searching ? '没有匹配「$query」的作品' : '没有找到任何海报入口',
+            emptyFavorites
+                ? '还没有收藏的作品'
+                : searching
+                ? '没有匹配「$query」的作品'
+                : '没有找到任何海报入口',
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 8),
-          const SizedBox(
+          SizedBox(
             width: 420,
             child: Text(
-              '请确认媒体库目录下的子文件夹里直接含有 Thumbs 文件夹，且 Thumbs 下有 Cover 图片。',
+              emptyFavorites
+                  ? '进详情页点「收藏」，收藏的作品会出现在这里。'
+                  : '请确认媒体库目录下的子文件夹里直接含有 Thumbs 文件夹，且 Thumbs 下有 Cover 图片。',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 13,
                 height: 1.6,
                 color: AppTheme.textSecondary,

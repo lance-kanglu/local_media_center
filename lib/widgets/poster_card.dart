@@ -26,6 +26,7 @@ class PosterCard extends StatefulWidget {
     this.onPlay,
     this.cacheWidth,
     this.cover,
+    this.favorited = false,
   });
 
   final MediaSeries series;
@@ -44,6 +45,9 @@ class PosterCard extends StatefulWidget {
   /// 海报墙传的是「续播那一集」的封面 (见 [MediaSeries.coverForResume])：一个入口
   /// 目录的封面常常一集一张，详情页进来也停在续播那一集，于是 Hero 起飞与落点是同一张。
   final MediaCover? cover;
+
+  /// 这部作品收没收藏：收藏的海报右上角画一枚琥珀金星标。
+  final bool favorited;
 
   @override
   State<PosterCard> createState() => _PosterCardState();
@@ -121,6 +125,7 @@ class _PosterCardState extends State<PosterCard> {
                     cacheWidth:
                         widget.cacheWidth ?? AppTheme.coverCacheWidth(context),
                     onPlay: widget.onPlay,
+                    favorited: widget.favorited,
                   ),
                 ),
               ),
@@ -169,6 +174,7 @@ class _PosterFrame extends StatelessWidget {
     required this.hovered,
     required this.focused,
     required this.cacheWidth,
+    required this.favorited,
     this.onPlay,
   });
 
@@ -177,6 +183,7 @@ class _PosterFrame extends StatelessWidget {
   final bool hovered;
   final bool focused;
   final int cacheWidth;
+  final bool favorited;
   final VoidCallback? onPlay;
 
   @override
@@ -226,6 +233,22 @@ class _PosterFrame extends StatelessWidget {
                   top: 8,
                   left: 8,
                   child: _Badge(text: '${series.year}'),
+                ),
+              if (favorited)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Icon(
+                    Icons.star_rounded,
+                    size: 20,
+                    color: AppTheme.accent,
+                    shadows: <Shadow>[
+                      Shadow(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
                 ),
               Positioned(
                 bottom: 8,
