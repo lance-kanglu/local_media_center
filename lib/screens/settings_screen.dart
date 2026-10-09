@@ -5,7 +5,7 @@ import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'page_layout.dart';
-import 'settings/settings_about.dart';
+import 'settings/settings_scan_rules.dart';
 import 'settings/settings_about_dialog.dart';
 import 'settings/settings_libraries.dart';
 import 'settings/settings_naming.dart';
@@ -52,7 +52,7 @@ class SettingsScreen extends StatelessWidget {
                       const SizedBox(height: 22),
                       const NamingRulesSection(),
                       const SizedBox(height: 22),
-                      const AboutSection(),
+                      const ScanRulesSection(),
                     ],
                   ),
                 ),
