@@ -2,7 +2,7 @@
 
 以海报墙浏览本地媒体库的 Windows 桌面应用：**扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集**，所有视频播放一律启动本机已安装的 mpv，元数据全部由目录名与文件名推断，**不做任何刮削**。
 
-> 当前版本：**v1.27** (版本号以 `pubspec.yaml` 为准)
+> 当前版本：**v1.28** (版本号以 `pubspec.yaml` 为准)
 
 ## 部署流程
 
@@ -13,6 +13,7 @@
 | Flutter SDK | ≥3.47 | 编译桌面端，需已启用 Windows 桌面支持 |
 | Visual Studio | 2022 | Flutter Windows 桌面端的编译工具链，需勾选「使用 C++ 的桌面开发」 |
 | mpv | ≥0.41 | 实际播放视频的外部程序，程序启动时自动探测 |
+| Python | ≥3.8 | 跑测试用的包装脚本 `utils\test.py`，只用标准库 (只跑应用不需要它) |
 
 本应用**零第三方运行时依赖**，只用 Flutter SDK 与 `dart:io` / `dart:ffi` 标准库。
 
@@ -30,7 +31,7 @@ flutter pub get
 flutter build windows --release
 
 # 4. 跑单元测试与界面流程测试 (可选)
-pwsh -File utils\test.ps1
+python utils\test.py
 
 # 5. 提交前格式化并做静态检查 (可选)
 dart format lib test
@@ -41,7 +42,7 @@ flutter analyze
 
 开发调试直接跑 `flutter run -d windows`。
 
-> **注意：** 跑测试请优先用 `pwsh -File utils\test.ps1` 而不是裸 `flutter test`：Flutter 测试运行器在本机会偶发抖动 (失败一律 `did not complete` 且日志没有断言差异，属上游已知问题，与项目代码无关)，脚本会自动判别并重跑。判别依据与细节见 [AGENTS.md](AGENTS.md)。
+> **注意：** 跑测试请优先用 `python utils\test.py` 而不是裸 `flutter test`：Flutter 测试运行器在本机会偶发抖动 (失败一律 `did not complete` 且日志没有断言差异，属上游已知问题，与项目代码无关)，脚本会自动判别并重跑。判别依据与细节见 [AGENTS.md](AGENTS.md)。
 
 **部署验证**：双击 `local_media_center.exe`，程序以**全屏**启动 (无标题栏，铺满整块屏幕)，窗口标题为「本地媒体中心」，首次启动显示「添加你的第一个媒体库」引导页，点「选择文件夹」指定媒体库根目录后海报墙即刻出现。
 
@@ -192,6 +193,10 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 ## 更新说明
 
 各版本的完整改动 (root cause、实测数据与踩坑细节) 见 [CHANGELOG.md](CHANGELOG.md)，这里只留结论。
+
+### v1.28
+
+- 测试包装脚本从 PowerShell 换成 Python (`utils\test.py`，用法与 `utils\test.ps1` 完全一致，改成 `python utils\test.py`)：旧脚本在 Windows 上按控制台代码页 (GBK) 写重定向输出，日志与读它的 AI coding 工具看到的都是乱码，Python 版输出固定 UTF-8 (只跑应用不需要 Python)。
 
 ### v1.27
 

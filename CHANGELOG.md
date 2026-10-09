@@ -2,6 +2,38 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.28
+
+**测试包装脚本从 PowerShell 换成 Python (`utils\test.ps1` → `utils\test.py`，用户要求)**：
+
+- **做的事**：`utils/test.py` 与旧脚本逐条对齐 —— 跑前 `taskkill` 清残留 `flutter_tester`、失败按抖动特征判别并最多重跑三轮、有 `Expected:` / `Actual:` 立即判真回归、不带参数时逐个套件串行跑、显式补 `--concurrency=1` (调用方自己传了就以调用方为准)、其余参数原样透传给 `flutter test`、退出码 0/1 (找不到 `flutter` 时 2)。旧脚本删除，文档里的调用方式统一改成 `python utils\test.py`；
+- **为什么换 (这是本批的 root cause，不是口味问题)**：pwsh 7 在 Windows 上按**控制台代码页** (本机 936/GBK) 写重定向与管道输出。同一个 `flutter test`，两种包装脚本落盘的日志逐字节实测：
+  - `pwsh -File utils/test.ps1 … > log.txt`：`== flutter test (\xb5\xda 1/3 \xb4\xce) …` —— GBK 字节，按 UTF-8 读的父进程 (AI coding 工具、CI) 看到的是 `== flutter test (�� 1/3 ��)`；
+  - `python utils/test.py … > log.txt`：`== flutter test (\xe7\xac\xac 1/3 \xe6\xac\xa1) …` —— UTF-8 无 BOM，同一双眼睛读出来就是「第 1/3 次」。
+  - 迁移前逐项验证过 PowerShell 侧的修法 (见下面「顺带验证」)，结论是**能在 PowerShell 里修，但要在每个入口先设 `[Console]::OutputEncoding`，而 Python 只需 `sys.stdout.reconfigure(encoding='utf-8')` 一次**；子进程输出也按 UTF-8 解 (flutter test 自己写的就是 UTF-8，旧脚本是用 PowerShell 接管管道时被重新编码的)。
+- **转换时踩到的两个真问题 (都靠跑一遍才暴露)**：
+  1. `subprocess.Popen` 读完 stdout 不等于子进程已被回收 —— 此刻 `process.returncode` 还是 `None`，`None != 0` 会把**全绿的轮次判成失败**，还会顺着「有断言差异或无抖动特征串」的分支打出「真实回归特征」这种误导人的结论。必须 `process.wait()` 之后再取退出码。第一次冒烟就撞上了：`flutter test` 明确打印 `All tests passed!`，脚本却报失败；
+  2. 开发这个脚本的验证脚本本身也踩了同一个编码坑：Python 在 Windows 上的**管道 stdout 默认走系统 ANSI 代码页** (本机 cp936)，第一版探针脚本自己就是乱码，甚至在打印替换字符 (U+FFFD) 时抛 `UnicodeEncodeError` 把验证打断。`sys.stdout.reconfigure(encoding='utf-8', errors='backslashreplace')` 之后才拿到可靠证据 —— 所以 `test.py` 里的 `force_utf8_stdio()` 是必需项，不是装饰。
+- **顺带验证用户给的博客** ([修改 Powershell 7 默认编码为 UTF-8](https://blog.kaish.cn/posts/2026/fix-powershell-7-utf8-encoding-issue/)，只做验证，没动本机 profile —— 本机 `$PROFILE` 至今不存在)：博客的说法成立，且实测把它拆得更细 (pwsh 7.6.6 / 未加载 profile / 控制台 CP 936，判定一律看字节)：
+
+  | 修正方式 | pwsh 自己写出的字节 | 原生命令输出 (UTF-8) 的解码 |
+  | --- | --- | --- |
+  | 不修正 | GBK (`\xd6\xd0\xce\xc4`) | 错误 (解成 `涓…`) |
+  | 只 `[Console]::OutputEncoding` = UTF8 无 BOM | **UTF-8** | **正确** |
+  | 只 `[Console]::InputEncoding` | GBK | 错误 |
+  | 只 `$OutputEncoding` | GBK | 错误 |
+  | 只 `$PSDefaultParameterValues['*:Encoding']='utf8'` | GBK | 错误 |
+  | 只 `chcp 65001` | GBK | 错误 |
+  | 博客四行全上 | UTF-8 | 正确 |
+
+  - **起作用的是 `[Console]::OutputEncoding`** (PS 7 用它编码自己写出的文本、也用它解码原生命令的输出)，`[Console]::InputEncoding` 与 `$OutputEncoding` 单独设无效；
+  - **`chcp 65001` 单独不够**：同一进程内实测 `chcp` 后 `cp=65001` 而 `[Console]::OutputEncoding` 仍是 `gb2312` (该值在进程内不随 chcp 变)。它的作用是把**控制台**的代码页改掉，且该属性属于控制台对象 —— 实测在子进程里 `chcp 65001` 会泄漏给同一控制台里的其它进程、并在调用方退出后继续有效 (本批的验证探针第一版就被自己泄漏的 65001 污染了后续实验，靠"每个子进程跑完由父进程还原"才拿到干净数据)；
+  - **`$PSDefaultParameterValues['*:Encoding']='utf8'` 在 PS 7 上是冗余的**：实测 PS 7.6 的 `Out-File` / `Set-Content` 默认就写 UTF-8 无 BOM；而在 Windows PowerShell 5.1 (5.1.26100.8115) 上这行是**必需的** —— 那里 `Out-File` 默认写 UTF-16LE (`ff fe`)、`$OutputEncoding` 是 `us-ascii`、`[Console]::OutputEncoding` 是 `gb2312`；
+  - 博客的场景被端到端复现：父进程按 UTF-8 读 `pwsh -Command "Get-Content <含中文的 UTF-8 文件>"` 的输出，不修正时是 `'��һ������ / ����ABC'`，加上那四行后是 `'第一行中文 / 中文ABC'` —— `Get-Content` 本身读得没错，坏在**往管道写回时按 GBK 重新编码**；
+  - 这条链路的实测矩阵与结论已沉淀进 `powershell-windows-pitfalls` 技能 (含"不靠用户 profile、在脚本内部自救"的写法)，Flutter 侧的 Python 包装脚本配方沉淀进 `flutter-windows-desktop-pitfalls` 技能。
+
+实测：Python 版包装脚本本身跑通了三件事 —— 单套件、`--name=关于` 中文参数透传 (过滤到那一条)、以及日志字节检查 (落盘 UTF-8 无 BOM、中文完好)；`app_info_test` 与 `settings_screen_test` 的定点跑在迁移前后各验证过一次。全量那一轮 33 个套件 **32 个绿**：`home_flow_test` 连续三轮被运行器抖动咬掉 (第 1 轮崩在第 6 条「详情页三个操作按钮等高」、其后 18 条连坐 `did not complete`；整轮日志里 `did not complete` 74 处、`Expected:` / `Actual:` **各 0 处**)，按既有判据不是回归 —— 该套件随后**单跑 3 次全绿** (每次 24 条)，且本批根本没碰 `lib/` 与 `test/` —— 单跑就是结论，不必再拉全量碰运气 (另两轮全量的首次失败点、`did not complete` 条数与 0 条断言差异完全一致，属同一形态；第三轮全量 33/33 全绿，只为留一份「全量曾经全绿」的档)。顺带印证了脚本的判别逻辑：它没有把这次抖动当成回归去报，而是按「环境抖动异常偏高」退出。
+
 ### v1.27
 
 **设置页顶栏右上角加「关于」，弹出软件名称与版本信息 (用户要求)**：

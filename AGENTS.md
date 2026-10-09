@@ -14,7 +14,7 @@ Flutter Windows 桌面应用：扫描用户指定的文件夹 → 把「直接�
 flutter pub get                # 拉取依赖
 flutter analyze                # 静态检查，提交前必须零告警
 dart format lib test           # 提交前格式化
-pwsh -File utils/test.ps1      # 跑测试 (见下文「测试」)
+python utils/test.py           # 跑测试 (见下文「测试」)
 flutter test test/xxx_test.dart          # 单跑某个套件 (也可能碰上抖动)
 flutter test test_integration/mpv_launch_test.dart   # 真实拉起 mpv 的端到端用例
 flutter build windows --release          # 构建产物在 build\windows\x64\runner\Release\
@@ -22,7 +22,7 @@ pwsh -File utils/smoke_shell.ps1         # C++ 壳冒烟 (原生单测 + 真进�
 flutter run -d windows                   # 开发调试
 ```
 
-> **注意：** 跑测试一律优先用 `utils\test.ps1` 而不是裸 `flutter test`，原因见「测试稳定性」。
+> **注意：** 跑测试一律优先用 `python utils/test.py` 而不是裸 `flutter test`，原因见「测试稳定性」；它同时保证日志是 UTF-8 (别改回 PowerShell，理由见「测试稳定性」末尾)。
 
 ## 项目结构
 
@@ -70,8 +70,9 @@ tool/
   transition_profile.dart    # 转场性能测量台 (profile 模式跑)
   scroll_profile.dart        # 滚动性能测量台 (profile 模式跑)
   generate_icon.py           # icon_windows.png → windows 多尺寸 .ico
-utils/                       # PowerShell：build / drop / install / test /
-                             #   smoke_shell (C++ 壳冒烟)
+utils/                       # build / drop / install / smoke_shell 是 PowerShell
+                             #   (编译打包与 C++ 壳冒烟)；test.py 是 Python ——
+                             #   测试包装脚本，理由见「测试稳定性」
 windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_picker 插件
 windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式无框架测试
                              #   (shim/ 里替换了 flutter_windows.h，见「工具脚本」)
@@ -102,7 +103,9 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - 事后残留 `flutter_tester.exe` 进程；
 - 真回归则一定有 `Expected:` / `Actual:` 断言差异。
 
-处理方式已自动化：`pwsh -File utils\test.ps1` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency`，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
+处理方式已自动化：`python utils/test.py` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency`，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
+
+**这个包装脚本是 Python 而不是 PowerShell (v1.28 换的)，别再改回去**：pwsh 7 在 Windows 上按**控制台代码页** (本机 GBK) 写重定向 / 管道输出，实测同一个 `flutter test` 输出，`pwsh -File utils/test.ps1 > log.txt` 落盘的是 GBK 字节 (`== flutter test (\xb5\xda 1/3 \xb4\xce) ...`)，按 UTF-8 读它的父进程 (AI coding 工具、CI) 看到的是乱码；Python 侧 `sys.stdout.reconfigure(encoding='utf-8')` 一次就够 (落盘 `\xe7\xac\xac 1/3 \xe6\xac\xa1`)，子进程输出也按 UTF-8 解。PowerShell 的坑与实测矩阵见 `powershell-windows-pitfalls` 技能；脚本行为与旧版逐条对齐 (判据、三轮重试、逐套件策略、`--concurrency=1`、taskkill 清残留)，唯一的额外要求是本机有 `python` (≥3.8，只用标准库)。
 
 ## 打包分发 (utils 三脚本)
 
