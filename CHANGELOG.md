@@ -2,6 +2,24 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.30
+
+**实心填充按钮的色块每边内缩 1 像素 (用户要求：它与描边按钮并排时「实心那个看着更大」)**：
+
+- **用户原本的方案 —— 给实心按钮加一条 1 像素的全透明描边 —— 实测无效**。这条渲染路径上「填充」与「描边」是两回事：`FilledButton` 的底色由 `Material` 的 `PhysicalShape` 按 `shape.getOuterPath()` 裁剪，而 `RoundedRectangleBorder.getOuterPath` **与 `side` 无关** (只有 `getInnerPath` 才按 `strokeInset` 内缩)，于是加透明描边既不动色块边界、也画不出像素。逐像素实测 (测试环境 DPR 1，`RenderRepaintBoundary.toImage` 后扫琥珀金像素的外框；同一颗按钮，只换形状)：
+
+  | 画法 | 布局尺寸 (`Material`) | 可见外沿 | 主题色填充区 | 色块每边比外框小 |
+  | --- | --- | --- | --- | --- |
+  | 实心 (原样) | 92 × 45 | 92 × 44 | 92 × 44 | 左 0.0 / 上 0.5 / 右 0.0 / 下 0.5 |
+  | 实心 + 1 像素**全透明**描边 | 92 × 45 | 92 × 44 | **92 × 44** (与上一行逐像素相同) | 同上 |
+  | 实心 + 1 像素底色描边 | 92 × 45 | 92 × 44 | 90 × 42 | 左 1.0 / 上 1.0 / 右 1.0 / 下 1.0 |
+  | 实心 + 填充路径内缩 1 像素 (本次) | 92 × 45 | 90 × 42 | 90 × 42 | 左 1.0 / 上 1.5 / 右 1.0 / 下 1.5 |
+
+  最后一列的 0.5 / 1.5 来自半像素布局 (按钮的 top 落在 x.5 上时，最外那一行只有一半被盖住，被混色过滤掉)。底色描边那一行也真的能收 1 像素，但它把最外一圈交给**固定底色** —— 按钮落在弹窗、海报背景或详情页那层 Mica 上就会露出一圈错的颜色，所以没采用。Bootstrap 那套 `border: 1px solid transparent` 之所以有效，是因为 CSS 的背景会被 padding-box 裁掉；Flutter 这条路径不是。
+- **错觉的来路 (用户「实际测过像素是一样高」的前提是对的，本次复核也一致)**：描边按钮的 1 像素线由 `RoundedRectangleBorder.paint` 用 `drawDRRect` 画在外框**内侧最外一圈** (`inner = borderRect.deflate(side.strokeInset)`)，所以描边按钮的可见边界比它的内部区域大 1 像素；实心按钮的色块却铺满整个外框，并排看就「胖」这一圈。
+- **做法**：`app_theme.dart` 末尾新增私有的 `_InsetRoundedRectangleBorder` (继承 `OutlinedBorder`)，`getOuterPath` / `getInnerPath` 一起按 `inset = 1` 内收，`filledButtonTheme` 用它替掉 `RoundedRectangleBorder`。**刻意不继承 `RoundedRectangleBorder`**：`Material` 每帧重建都会拿形状走一遍 `ShapeBorder.lerp` (收尾帧 t = 1)，而 `RoundedRectangleBorder.lerpFrom` 会把同类插值成**普通**圆角矩形，内缩会在收尾那一帧丢掉；不参与插值的形状让 `ShapeBorder.lerp` 退回 `t < 0.5 ? a : b`，收尾帧拿到的仍是内缩后的形状。继承来的 `dimensions` 仍是零，布局尺寸、与描边按钮的等高关系、`ControlSlot` 那套约束全不受影响，悬停 / 按下高亮跟着 `InkWell.customBorder` 一起内收。
+- **守住的用例** (`test/app_theme_test.dart`)：形状级 —— `getOuterPath` 的外框必须正好是 `Rect.fromLTWH(1, 1, 98, 38)`、`dimensions` 必须是零；绘制级 —— 真画出来的琥珀金像素外框比 `Material` 每边小 1 像素 (区间断言，半像素布局下量出来是 1.5)，且实心与描边按钮的 `Material` 等高。对照组 (普通圆角矩形、普通圆角矩形 + 透明 1 像素描边) 量出来是 0 / 0.5，会被这条断言拦住。
+
 ### v1.29
 
 **打包三脚本对齐最新技能规范 (用户要求；参考实现是姊妹项目 `intelligent_typer\utils\*.ps1`)**：
