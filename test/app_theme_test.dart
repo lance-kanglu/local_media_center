@@ -48,6 +48,51 @@ int channelSum(Color color) {
   return (argb >> 16 & 0xff) + (argb >> 8 & 0xff) + (argb & 0xff);
 }
 
+/// 在一张截图里扫出某个颜色的像素外框 (坐标就是图片坐标)。
+///
+/// [tolerance] 是逐通道容差，用来吸收圆角与边缘的混色；只认不透明像素，因此
+/// `RepaintBoundary` 里没画东西的地方 (透明) 不会被算进来。
+Rect colorBounds(
+  ByteData data,
+  int width,
+  int height,
+  Color color, {
+  int tolerance = 24,
+}) {
+  final int r0 = color.toARGB32() >> 16 & 0xff;
+  final int g0 = color.toARGB32() >> 8 & 0xff;
+  final int b0 = color.toARGB32() & 0xff;
+  int minX = width;
+  int minY = height;
+  int maxX = -1;
+  int maxY = -1;
+  for (int y = 0; y < height; y++) {
+    for (int x = 0; x < width; x++) {
+      final int offset = (y * width + x) * 4;
+      if (data.getUint8(offset + 3) < 200) {
+        continue;
+      }
+      if ((data.getUint8(offset) - r0).abs() > tolerance ||
+          (data.getUint8(offset + 1) - g0).abs() > tolerance ||
+          (data.getUint8(offset + 2) - b0).abs() > tolerance) {
+        continue;
+      }
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  return maxX < 0
+      ? Rect.zero
+      : Rect.fromLTRB(
+          minX.toDouble(),
+          minY.toDouble(),
+          (maxX + 1).toDouble(),
+          (maxY + 1).toDouble(),
+        );
+}
+
 void main() {
   test('汉字回退链按「简体 → 繁体 → 日文 → 韩文」排列', () {
     const List<String> chain = AppTheme.fontFamilyFallback;
@@ -431,5 +476,97 @@ void main() {
       AppTheme.switchTrackOnHighlight.toARGB32() & 0xFFFFFF,
       reason: '开关打开时悬停的轨道必须与黄色按钮悬停同一个颜色',
     );
+  });
+
+  test('实心填充按钮的填充区每边内缩 1 像素，且不参与布局', () {
+    // v1.30 的这条约定：实心按钮和描边按钮并排时「实心那个看着更大」，两者外框其实
+    // 完全等高，差的是可见边界 —— 描边按钮的线画在外框内侧最外一圈，实心色块却铺满
+    // 外框。**加一条全透明的 1 像素描边做不到这件事** (色块由 shape.getOuterPath 裁剪，
+    // 与 side 无关，实测加前加后逐像素相同)，必须让填充路径本身内缩。
+    final ShapeBorder shape = AppTheme.dark().filledButtonTheme.style!.shape!
+        .resolve(<WidgetState>{})!;
+    const Rect box = Rect.fromLTWH(0, 0, 100, 40);
+    expect(
+      shape.getOuterPath(box).getBounds(),
+      const Rect.fromLTWH(1, 1, 98, 38),
+      reason: '色块外沿要比按钮外框每边小 1 像素',
+    );
+    expect(shape.dimensions, EdgeInsets.zero, reason: '内缩只动填充路径，不许把按钮撑高');
+  });
+
+  testWidgets('实心填充按钮画出来的色块每边比外框小 1 像素，且与描边按钮等高', (WidgetTester tester) async {
+    // 上一条钉形状，这条钉**真实绘制**：形状内缩了、但要是哪天有人把底色画到形状之外
+    // (或换成 RoundedRectangleBorder + 透明描边)，只有真正数像素才看得出来。
+    final GlobalKey key = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          backgroundColor: AppTheme.background,
+          body: RepaintBoundary(
+            key: key,
+            child: SizedBox(
+              width: 200,
+              height: 200,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: <Widget>[
+                  FilledButton(onPressed: () {}, child: const Text('按钮')),
+                  const SizedBox(height: 12),
+                  OutlinedButton(onPressed: () {}, child: const Text('按钮')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    Finder buttonMaterial(Type type) =>
+        find.descendant(of: find.byType(type), matching: find.byType(Material));
+    final Rect body = tester.getRect(buttonMaterial(FilledButton));
+    expect(
+      tester.getSize(buttonMaterial(FilledButton)).height,
+      tester.getSize(buttonMaterial(OutlinedButton)).height,
+      reason: '两个按钮的外框必须等高 (内缩只动色块，不动布局)',
+    );
+
+    final RenderRepaintBoundary boundary =
+        key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final Offset origin = tester.getTopLeft(find.byKey(key));
+    late Rect ink;
+    await tester.runAsync(() async {
+      final ui.Image image = await boundary.toImage();
+      final ByteData data = (await image.toByteData(
+        format: ui.ImageByteFormat.rawRgba,
+      ))!;
+      ink = colorBounds(
+        data,
+        image.width,
+        image.height,
+        AppTheme.accent,
+      ).shift(origin);
+      image.dispose();
+    });
+
+    // 每边都必须看得出来收了 1 像素。判据写成区间而不是等值：布局落在半像素上时
+    // (按钮的 top / left 是 x.5)，最外那一行只有一半被盖住、被下面的混色过滤掉，
+    // 量出来就是 1.5 —— 而对照组 (普通 RoundedRectangleBorder，或它加一条全透明的
+    // 1 像素描边) 量出来是 0 / 0.5，照样被这条断言拦住。
+    final Map<String, double> insets = <String, double>{
+      '左': ink.left - body.left,
+      '上': ink.top - body.top,
+      '右': body.right - ink.right,
+      '下': body.bottom - ink.bottom,
+    };
+    insets.forEach((String side, double value) {
+      expect(
+        value,
+        greaterThanOrEqualTo(1),
+        reason: '$side 边要看得出来内缩 (加一条透明描边的话这里是 0)',
+      );
+      expect(value, lessThan(2.5), reason: '$side 边只许内缩 1 像素，别缩过头');
+    });
   });
 }

@@ -312,12 +312,17 @@ class AppTheme {
               : Colors.white.withValues(alpha: 0.16),
         ),
       ),
+      // 实心填充按钮的色块每边内缩 1 像素 (形状见文件末尾的 _InsetRoundedRectangleBorder)：
+      // 描边按钮的 1 像素线画在外框内侧最外一圈，实心色块若铺满外框，并排看就比它
+      // 「胖」一圈。加一条透明描边没用 (实测加前加后逐像素相同)，得让填充路径本身内收。
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           backgroundColor: accent,
           foregroundColor: const Color(0xFF1A1206),
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          shape: const _InsetRoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(8)),
+          ),
           textStyle: fontBase.copyWith(
             fontSize: 13,
             fontWeight: FontWeight.w600,
@@ -440,4 +445,97 @@ class AppTheme {
       ),
     );
   }
+}
+
+/// 实心填充按钮专用的圆角矩形：外框与 [RoundedRectangleBorder] 完全一致，但**填充区
+/// 每边内缩 [inset] 个逻辑像素**。
+///
+/// **为什么需要它** (v1.30)：实心色块与 1 像素描边按钮并排时，色块看着总比描边按钮
+/// 「胖」一圈。实测两者的**外框完全等高同宽** (画出来的像素行数逐行一致)，差的是可见
+/// 边界 —— 描边按钮的线由 [RoundedRectangleBorder.paint] 用 `drawDRRect` 画在外框内侧
+/// 最外一圈 (`inner = borderRect.deflate(side.strokeInset)`，1 像素描边就是最外那一圈)，
+/// 而 `Material` 的底色由 `PhysicalShape` 按 `shape.getOuterPath()` 裁剪：
+/// [RoundedRectangleBorder.getOuterPath] 与 `side` 无关，色块铺满整个外框。
+///
+/// **所以「给实心按钮加一条全透明的 1 像素描边」是无效的**：实测加前加后逐像素相同
+/// (色块由上面的路径裁剪，不因 `side` 收缩；透明描边本身也画不出像素)。有效做法是让
+/// 填充路径自己内缩，也就是这里覆写的 [getOuterPath] —— 色块每边收 1 像素后与描边按钮
+/// 的**内部区域**齐平，而布局尺寸一点没变 (继承来的 [dimensions] 仍是零)，两个按钮
+/// 照旧等高。悬停 / 按下的高亮也跟着走同一条路径 (`InkWell.customBorder`)。
+///
+/// 继承 [OutlinedBorder] 而不是 [RoundedRectangleBorder] 是有意的：后者会被
+/// `RoundedRectangleBorder.lerpFrom` 当成同类插值成一个**普通**圆角矩形，而 `Material`
+/// 每帧重建都要拿形状走一遍 `ShapeBorder.lerp` (收尾帧是 t = 1)，内缩会在那一刻丢掉。
+/// 这里不参与插值，`ShapeBorder.lerp` 退回 `t < 0.5 ? a : b`，收尾帧拿到的仍是内缩后的
+/// 形状。
+class _InsetRoundedRectangleBorder extends OutlinedBorder {
+  const _InsetRoundedRectangleBorder({
+    super.side,
+    this.borderRadius = BorderRadius.zero,
+    this.inset = 1,
+  });
+
+  /// 圆角半径，与描边按钮用同一份 (8)。
+  final BorderRadiusGeometry borderRadius;
+
+  /// 填充区每边内缩的逻辑像素数，取描边的 1 像素。
+  final double inset;
+
+  /// 内缩之后的圆角矩形：底色裁剪、焦点 / 悬停高亮与描边都按它画。
+  RRect _innerRRect(Rect rect, TextDirection? textDirection) =>
+      borderRadius.resolve(textDirection).toRRect(rect.deflate(inset));
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      Path()..addRRect(_innerRRect(rect, textDirection));
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      Path()
+        ..addRRect(_innerRRect(rect, textDirection).deflate(side.strokeInset));
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    if (rect.isEmpty || side.style == BorderStyle.none) {
+      return;
+    }
+    final RRect borderRect = _innerRRect(rect, textDirection);
+    if (side.width == 0.0) {
+      canvas.drawRRect(borderRect, side.toPaint());
+    } else {
+      canvas.drawDRRect(
+        borderRect.inflate(side.strokeOutset),
+        borderRect.deflate(side.strokeInset),
+        Paint()..color = side.color,
+      );
+    }
+  }
+
+  @override
+  OutlinedBorder copyWith({BorderSide? side}) => _InsetRoundedRectangleBorder(
+    side: side ?? this.side,
+    borderRadius: borderRadius,
+    inset: inset,
+  );
+
+  @override
+  ShapeBorder scale(double t) => _InsetRoundedRectangleBorder(
+    side: side.scale(t),
+    borderRadius: borderRadius * t,
+    inset: inset,
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is _InsetRoundedRectangleBorder &&
+      other.side == side &&
+      other.borderRadius == borderRadius &&
+      other.inset == inset;
+
+  @override
+  int get hashCode => Object.hash(side, borderRadius, inset);
+
+  @override
+  String toString() =>
+      '_InsetRoundedRectangleBorder($side, $borderRadius, inset: $inset)';
 }
