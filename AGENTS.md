@@ -100,10 +100,11 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - 失败一律是 `did not complete`、`Connection closed before test suite loaded` 或 exit 79 `No tests were found`；
 - 日志里**没有** `Expected:` / `Actual:`；
 - 挂点每轮漂移 (同一套件这轮第 3 条挂、下轮第 11 条挂)，且从挂点起整个 isolate 的后续用例全部连坐；
+- **全量串行跑时连挂、但该套件单独跑能过**的，是同一抖动的另一形态 (实测 `test/keyboard_navigation_test.dart`：全量跑三轮连挂，单独跑第 2 轮全绿)，按抖动论；
 - 事后残留 `flutter_tester.exe` 进程；
 - 真回归则一定有 `Expected:` / `Actual:` 断言差异。
 
-处理方式已自动化：`python utils/test.py` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency`，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
+处理方式已自动化：`python utils/test.py` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。人工判断也认上面这套判据：**个别失败项后来单跑能过即可放过，不要据此回滚或改代码**。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency`，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
 
 **这个包装脚本是 Python 而不是 PowerShell (v1.28 换的)，别再改回去**：pwsh 7 在 Windows 上按**控制台代码页** (本机 GBK) 写重定向 / 管道输出，实测同一个 `flutter test` 输出，`pwsh -File utils/test.ps1 > log.txt` 落盘的是 GBK 字节 (`== flutter test (\xb5\xda 1/3 \xb4\xce) ...`)，按 UTF-8 读它的父进程 (AI coding 工具、CI) 看到的是乱码；Python 侧 `sys.stdout.reconfigure(encoding='utf-8')` 一次就够 (落盘 `\xe7\xac\xac 1/3 \xe6\xac\xa1`)，子进程输出也按 UTF-8 解。PowerShell 的坑与实测矩阵见 `powershell-windows-pitfalls` 技能；脚本行为与旧版逐条对齐 (判据、三轮重试、逐套件策略、`--concurrency=1`、taskkill 清残留)，唯一的额外要求是本机有 `python` (≥3.8，只用标准库)。
 
