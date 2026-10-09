@@ -132,11 +132,13 @@ Future<ScanReport> scanWithoutIsolate(
   void Function(int index, LibraryScanResult result)? onProgress,
   TagKnowledge? knowledge,
   NamingRules? rules,
+  ScanReport? previous,
 }) async {
   return LibraryScanner.scanSync(
     libraries,
     onProgress: onProgress,
     knowledge: knowledge,
     rules: rules,
+    previous: previous,
   );
 }

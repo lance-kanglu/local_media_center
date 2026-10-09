@@ -136,6 +136,11 @@ class _StatsText extends StatelessWidget {
     if (elapsed != null) {
       parts.add('扫描用时 ${elapsed!.inMilliseconds} ms');
     }
+    // 增量扫描的诊断：指纹命中、跳过解析的入口数。全量扫描时是 0，不占地方。
+    final int reused = state.library.report?.reusedEntryCount ?? 0;
+    if (reused > 0) {
+      parts.add('复用 $reused 个入口');
+    }
     return Text(
       parts.join('  ·  '),
       maxLines: 1,

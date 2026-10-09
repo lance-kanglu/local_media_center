@@ -37,6 +37,7 @@ void main() {
             void Function(int index, LibraryScanResult result)? onProgress,
             TagKnowledge? knowledge,
             NamingRules? rules,
+            ScanReport? previous,
           }) async {
             scanLog?.add(rules?.titleSplit.name ?? '');
             return ScanReport(

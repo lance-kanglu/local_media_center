@@ -13,12 +13,16 @@ import '../services/settings_store.dart';
 import '../utils/text_collator.dart';
 import 'settings_controller.dart';
 
-/// 全量扫描的函数签名，便于测试替换成不做 isolate 隔离的同步版本。
+/// 扫描的函数签名，便于测试替换成不做 isolate 隔离的同步版本。
+///
+/// [previous] 是上次的扫描结果，供增量复用 (指纹没变的入口跳过解析)；
+/// 解析上下文变了时由 `LibraryScanner` 内部判定并整份弃用，调用方尽管传。
 typedef LibraryScanHandler = Future<ScanReport> Function(
   List<LibraryConfig> libraries, {
   void Function(int index, LibraryScanResult result)? onProgress,
   TagKnowledge? knowledge,
   NamingRules? rules,
+  ScanReport? previous,
 });
 
 /// 媒体库清单与扫描结果：添加 / 移除 / 启停媒体库、全量重扫、
@@ -183,6 +187,9 @@ class LibraryController extends ChangeNotifier {
         },
         knowledge: _settings.settings.tagKnowledge,
         rules: _settings.settings.namingRules,
+        // 增量复用的基准：上次的报告 (缓存载入的也算)。解析上下文变了
+        // (改过标签名单 / 命名判据) 时由扫描器自己判定并整份弃用。
+        previous: _report,
       );
       _report = report;
       // 整份结果落缓存，供下次启动先出墙；写失败不影响本次结果 (FileScanCacheStore

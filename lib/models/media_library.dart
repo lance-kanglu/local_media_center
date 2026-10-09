@@ -98,6 +98,8 @@ class LibraryScanResult {
     this.scannedDirectories = 0,
     this.skippedVideoDirCount = 0,
     this.skippedVideoDirs = const <String>[],
+    this.entryFingerprints = const <String, String>{},
+    this.reusedEntryCount = 0,
   });
 
   final LibraryConfig library;
@@ -117,6 +119,13 @@ class LibraryScanResult {
   /// 超出时只保证 [skippedVideoDirCount] 准确。
   final List<String> skippedVideoDirs;
 
+  /// 每个入口的指纹 (入口目录路径 → 指纹)，随结果落缓存：下次扫描指纹没变的
+  /// 入口直接复用旧解析结果，见 `LibraryScanner.fingerprintOf`。
+  final Map<String, String> entryFingerprints;
+
+  /// 这次扫描里指纹命中、直接复用旧解析结果的入口数 (诊断用)。
+  final int reusedEntryCount;
+
   bool get ok => error == null;
 
   Map<String, dynamic> toJson() => <String, dynamic>{
@@ -128,6 +137,7 @@ class LibraryScanResult {
     'scannedDirectories': scannedDirectories,
     'skippedVideoDirCount': skippedVideoDirCount,
     'skippedVideoDirs': List<String>.from(skippedVideoDirs),
+    'entryFingerprints': Map<String, String>.from(entryFingerprints),
   };
 
   static LibraryScanResult? fromJson(Map<String, dynamic> json) {
@@ -148,6 +158,15 @@ class LibraryScanResult {
         entries.add(entry);
       }
     }
+    final Map<String, String> fingerprints = <String, String>{};
+    final Object? rawFingerprints = json['entryFingerprints'];
+    if (rawFingerprints is Map) {
+      for (final MapEntry<Object?, Object?> item in rawFingerprints.entries) {
+        if (item.key is String && item.value is String) {
+          fingerprints[item.key! as String] = item.value! as String;
+        }
+      }
+    }
     return LibraryScanResult(
       library: LibraryConfig.fromJson(Map<String, dynamic>.from(rawLibrary)),
       entries: entries,
@@ -160,6 +179,7 @@ class LibraryScanResult {
             in (json['skippedVideoDirs'] as List?) ?? const <Object?>[])
           if (item is String) item,
       ],
+      entryFingerprints: fingerprints,
     );
   }
 
@@ -172,11 +192,28 @@ class LibraryScanResult {
 /// 一次全量扫描的汇总结果。
 @immutable
 class ScanReport {
-  const ScanReport({required this.libraries, required this.elapsed});
+  const ScanReport({
+    required this.libraries,
+    required this.elapsed,
+    this.parseContext = '',
+  });
 
   final List<LibraryScanResult> libraries;
 
   final Duration elapsed;
+
+  /// 解析上下文指纹 (标签名单 + 命名判据的规范序列化)。
+  ///
+  /// 目录名 / 文件名解析成什么全由这两份数据决定：下次扫描上下文一致、且某个
+  /// 入口的指纹没变时，该入口直接复用旧结果 (见 `LibraryScanner.scan` 的
+  /// [previous])。旧缓存没有这个字段时为空串，等于「不可复用」。
+  final String parseContext;
+
+  /// 这次扫描里指纹命中、直接复用旧解析结果的入口总数 (诊断用)。
+  int get reusedEntryCount => libraries.fold(
+    0,
+    (int sum, LibraryScanResult r) => sum + r.reusedEntryCount,
+  );
 
   /// 除封面外，判断媒体库路径是否可用。目录检查走异步 I/O，不阻塞 UI 线程。
   static Future<String?> validateLibraryPath(String path) async {
@@ -204,6 +241,7 @@ class ScanReport {
       for (final LibraryScanResult result in libraries) result.toJson(),
     ],
     'elapsedMs': elapsed.inMilliseconds,
+    'parseContext': parseContext,
   };
 
   static ScanReport? fromJson(Map<String, dynamic> json) {
@@ -225,6 +263,7 @@ class ScanReport {
       elapsed: Duration(
         milliseconds: (json['elapsedMs'] as num?)?.toInt() ?? 0,
       ),
+      parseContext: (json['parseContext'] as String?) ?? '',
     );
   }
 

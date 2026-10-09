@@ -168,6 +168,7 @@ void main() {
               void Function(int index, LibraryScanResult result)? onProgress,
               TagKnowledge? knowledge,
               NamingRules? rules,
+              ScanReport? previous,
             }) async {
               scanned = true;
               return ScanReport(
@@ -193,6 +194,7 @@ void main() {
           void Function(int index, LibraryScanResult result)? onProgress,
           TagKnowledge? knowledge,
           NamingRules? rules,
+          ScanReport? previous,
         }) async => sampleReport(),
       );
 
@@ -215,6 +217,7 @@ void main() {
               void Function(int index, LibraryScanResult result)? onProgress,
               TagKnowledge? knowledge,
               NamingRules? rules,
+              ScanReport? previous,
             }) async => ScanReport(
               libraries: const <LibraryScanResult>[],
               elapsed: Duration.zero,
@@ -251,6 +254,7 @@ void main() {
               void Function(int index, LibraryScanResult result)? onProgress,
               TagKnowledge? knowledge,
               NamingRules? rules,
+              ScanReport? previous,
             }) async {
               order.add('scan');
               return sampleReport();
