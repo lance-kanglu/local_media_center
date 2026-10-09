@@ -194,6 +194,10 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 
 各版本的完整改动 (root cause、实测数据与踩坑细节) 见 [CHANGELOG.md](CHANGELOG.md)，这里只留结论。
 
+### v1.29
+
+- 打包分发的三个 PowerShell 脚本 (`utils\build.ps1` / `drop.ps1` / `install.ps1`) 对齐最新的技能规范：一律跑完即退、不再停下来等按键 (被 `install.ps1` 串联或无人值守时不会被挡住)，失败一律打原因并以退出码 1 收尾；`drop.ps1` 另外补了三道「宁可停下也不删错」的守卫 (dist 里必须恰好一个 exe、三件产物缺一不可、待删的桌面文件夹必须在桌面之内)。用法与产物不变。
+
 ### v1.28
 
 - 测试包装脚本从 PowerShell 换成 Python (`utils\test.py`，用法与 `utils\test.ps1` 完全一致，改成 `python utils\test.py`)：旧脚本在 Windows 上按控制台代码页 (GBK) 写重定向输出，日志与读它的 AI coding 工具看到的都是乱码，Python 版输出固定 UTF-8 (只跑应用不需要 Python)。

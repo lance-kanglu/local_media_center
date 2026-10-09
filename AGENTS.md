@@ -125,7 +125,8 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 打包还需要两个只在分发时用到的外部程序：`7za.exe` (7-Zip ≥26) 与 `Gen-InstallScript3.exe` (≥3.3，需在 `Path`)。
 
 > **注意：** 三个脚本是 `.ps1` 而不是 `.cmd` —— 桌面快捷方式名是中文，`.cmd` 的参数要过系统 ANSI 代码页，中文会被写坏。含中文的 `.ps1` 必须存成 UTF-8 带 BOM，否则 Windows PowerShell 5.1 按 ANSI 解码会乱码。
-> **注意：** `drop.ps1` 会**先删掉**桌面上同名的 `local_media_center\` 文件夹再重建，别往那个文件夹里放别的东西。
+> **注意：** 三个脚本**跑完即退、不停下来等按键** (`.ps1` 不可能被双击、总是从终端调用，等按键只会在被 `install.ps1` 串联或无人值守时干等)：成功 `exit 0`，失败打中文原因后 `exit 1`。`drop.ps1` 成功时仍会自动打开桌面的产物文件夹。这条是通用规范 `windows-build-drop-install` 对 .ps1 母版的要求 (`.cmd` 母版才 `PAUSE`)。
+> **注意：** `drop.ps1` 会**先删掉**桌面上同名的 `local_media_center\` 文件夹再重建，别往那个文件夹里放别的东西。删之前有三道守卫，宁可停下也不删错：`dist\` 里必须恰好一个 exe (多个则项目名无法确定)、三件产物 (`Setup.7z` / `Setup.ps1` / `Setup.cmd`) 缺一不可、待删路径必须在桌面之内。
 > **注意：** 引入 Flutter 插件 (如 `file_selector`) 需要 symlink 权限 (开发者模式)，零依赖壳方案可绕开这一步。
 
 ## 工具脚本

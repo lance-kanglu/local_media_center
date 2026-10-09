@@ -2,6 +2,26 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；root cause、实测数据与踩坑细节都在这里。
 
+### v1.29
+
+**打包三脚本对齐最新技能规范 (用户要求；参考实现是姊妹项目 `intelligent_typer\utils\*.ps1`)**：
+
+- **交互改成「跑完即退」** (本次的 root cause)：三个脚本原先结尾都调 `Wait-AnyKey` (读一个按键才退出)，`drop.ps1` 还会自动打开产物文件夹。技能的交互约定把两套分开 —— **批处理版** (`.cmd`) 才在 build / drop 结尾 `PAUSE` (可能被双击，窗口一闪而过)，**PowerShell 版** (`.ps1`) 三脚本一律不等待：`.ps1` 受执行策略限制不可能被双击、总是从终端调用 (窗口不会自己消失)，结尾等按键只会在被 `install.ps1` 串联或无人值守时干等 (`Wait-AnyKey` 里那句 `[Console]::IsInputRedirected` 只挡住了「输入被重定向」这一种形态，挡不住「被人忘在后台的新窗口」)。于是 `Wait-AnyKey` 整个删除，成功 `exit 0`、失败打原因后 `exit 1`，`drop.ps1` 保留成功时打开产物文件夹 (技能把这条列为批处理版的可选项，本项目从 v1.1 起就有，去掉反而丢功能)；
+- **`drop.ps1` 补三道「宁可停下也不删错」的守卫**，都按参考实现与技能里的「删除铁律」来：
+  1. **dist 里必须恰好一个 exe** —— 原先取 `$ExeFiles[0]`，多个 exe 时静默取第一个，项目名 (也就是安装目录名、快捷方式目标、桌面文件夹名、即将被删除重建的目录名) 会跟着错。`build.ps1` 每次都重建 dist，正常不会出现多个，出现就报错让人清干净；
+  2. **三件产物缺一不可** —— 生成器要同时产出 `Setup.7z` / `Setup.ps1` / `Setup.cmd`，原先搬完才发现少了哪件 (去桌面上才看得出是半套)；现在搬之前逐件 `Test-Path`；
+  3. **待删的桌面文件夹必须落在桌面之内** —— 下一步是 `Remove-Item -Recurse -Force` 整个删掉重建，删之前先断言路径以桌面目录开头；
+- **错误处理改成 `$ErrorActionPreference = 'Stop'` + `try / catch / finally`**：原先压 `Continue`，靠每步比对 `$LASTEXITCODE`，`try { } finally { Pop-Location }` 的失败路径直接漏掉 (出错时 `Pop-Location` 与随后的 `Move-Item` 还会在错误的目录里继续跑)。现在压缩与生成放在同一个 `try` 里、`throw` 出去统一收尾；子脚本的 `exit 1` 也进了退出码约定 —— `build.ps1` 原先在 `Copy-Item` 之后用 `$LASTEXITCODE` 判成败，这个值可能还停在上一条原生命令 (flutter) 上；
+- **UTF-8 控制台编码保持不动**：三个脚本开头的 `[Console]::OutputEncoding` / `$OutputEncoding` 是给子进程 (flutter / 7za / Gen-InstallScript3) 的中文输出用的，与本批删掉的「等按键」无关，删了中文日志就乱码。文件仍存成 **UTF-8 带 BOM** (含中文的 `.ps1` 用 Windows PowerShell 5.1 跑必须靠 BOM 才不被按 ANSI 解)；
+- **没动的**：脚本名 (`build` / `drop` / `install`)、`utils\` 位置、`-uzp "*"` (gen3 的写法，不能换成 gen2 的 `#`)、三件产物一起移动、`install.ps1` 用独立进程跑子脚本 (它们以 `exit` 收尾，同进程调用会把本脚本一起结束)。
+
+实测 (本机 pwsh 7.6.6 与 Windows PowerShell 5.1.26100.8115 各跑一遍，两版结果一致)：
+
+- `build.ps1` 守卫失败路径 (临时把 `pubspec.yaml` 挪走) 打中文原因、不写盘、**退出码 1**；正常路径编译 release 并把产物归拢到 `dist\`、退出码 0；
+- `drop.ps1` 全链路跑通：`dist\` 打包成 `Setup.7z` (29 942 963 字节 → 8 527 346 字节)、`Gen-InstallScript3 v3.3` 生成 `Setup.ps1` + `Setup.cmd`、三件一起落到桌面 `local_media_center\`；生成的 `Setup.ps1` 头部记录的完整命令与脚本发出的参数逐字一致 (`programs-notop -zf ".\Setup.7z" -uzp "*" -pf "local_media_center" -st "local_media_center\local_media_center.exe" -sn "本地媒体中心"`)，压缩包内 14 文件 / 7 目录、`local_media_center.exe` 与 `build\windows\x64\runner\Release\` 的那份同为 195 072 字节 (PE Subsystem=2，确非 Debug 的 1 423 360 字节)；
+- `install.ps1` 端到端跑通：build → drop → 新窗口启动桌面 `Setup.cmd`，退出码 0；安装落地后 `%LocalAppData%\Programs\local_media_center\` 的 exe 从 16:19 的旧产物换成 17:00 那一份，桌面快捷方式「本地媒体中心.lnk」正常创建；
+- 语法与兼容性：三个脚本过 `Parser::ParseFile` 无错误；`[System.IO.Path]::GetFileNameWithoutExtension` 与 `Get-Item` 的 `.BaseName` 在 5.1 上实测可用 (刻意不依赖 `Get-ChildItem` 的 `.BaseName`)。
+
 ### v1.28
 
 **测试包装脚本从 PowerShell 换成 Python (`utils\test.ps1` → `utils\test.py`，用户要求)**：
