@@ -55,15 +55,24 @@ std::string ArgumentString(const EncodableMap& arguments, const char* key) {
   return value != nullptr ? *value : std::string();
 }
 
-// Hands |target| to the shell with the "open" verb. Runs on the platform
+// Hands |target| to the shell with the "open" verb: a file path goes to
+// whatever program the file association names, a URI protocol (the dandanplay
+// "ddplay:" link) to the handler registered for it. This runs on the platform
 // thread, which is where method channel handlers are invoked and which already
 // ran CoInitializeEx(COINIT_APARTMENTTHREADED) in wWinMain.
 //
-// SEE_MASK_FLAG_NO_UI keeps the shell from popping its own error dialog: a
-// background app suddenly showing a system dialog is harder to understand than
-// a one-line message in the app, and the Dart side maps GetLastError() to
-// Chinese text (see ShellOpen._errorMessages). Error codes stay ASCII so this
-// file needs no encoding pragmas, mirroring folder_picker.cpp.
+// Deliberately no association pre-check: an existing file whose extension has
+// no default program does NOT block this call (measured on this machine,
+// Windows 11: ShellExecuteExW returned true in 0.11 s), it launches the same
+// OpenWith.exe prompt a double click would raise -- and that prompt is the
+// system's own answer to "which program?", which is exactly what the
+// system-default player is supposed to defer to.
+//
+// SEE_MASK_FLAG_NO_UI covers the other direction: when the shell itself would
+// pop an *error* dialog, the Dart side shows a Chinese one-liner instead (see
+// ShellOpen._errorMessages), which is easier to place than a system dialog
+// coming out of a background app. Error codes stay ASCII so this file needs no
+// encoding pragmas, mirroring folder_picker.cpp.
 void HandleOpen(const MethodCall<EncodableValue>& call,
                 std::unique_ptr<MethodResult<EncodableValue>> result) {
   const EncodableMap* arguments = std::get_if<EncodableMap>(call.arguments());
