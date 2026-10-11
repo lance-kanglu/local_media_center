@@ -4,7 +4,7 @@
 
 ## 项目速览
 
-Flutter Windows 桌面应用：扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集。播放一律启动本机 mpv，元数据全部由目录名与文件名推断，**不做任何刮削**。
+Flutter Windows 桌面应用：扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集。播放交给用户在「设置 → 播放器」里选的那一档 (mpv / 弹弹play / 系统默认)，元数据全部由目录名与文件名推断，**不做任何刮削**。
 
 **运行时零第三方依赖**是项目的明确取舍：只用 Flutter SDK 与 `dart:io` / `dart:ffi` 标准库，平台能力自建 (选择器在 `windows/runner` 里用 C++ 调 `IFileOpenDialog`，中文排序 FFI 调 `CompareStringEx`，PE 头解析手写)。引入任何 pub 依赖前先想清楚是否值得打破这条。
 
@@ -33,7 +33,7 @@ lib/
                              #   与 pubspec.yaml 的对账见「界面约定」
   models/                    # 纯数据：MediaEntry / MediaEpisode / MediaSeries /
                              #   MediaCover / MediaMeta / TagKnowledge / NamingRules /
-                             #   LibraryConfig / ResumePoint
+                             #   LibraryConfig / ResumePoint / PlayerKind
   services/
     library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)；
                              #   顺带数出「有视频但缺 Thumbs」的未收录目录
@@ -42,6 +42,12 @@ lib/
     mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查；
                              #   读 mpv 的输出按 UTF-8、读 where.exe 的输出按系统
                              #   ANSI —— 两者相反，别「顺手统一」 (实测见文件注释)
+    player_launcher.dart     # 播放的唯一入口：按 PlayerKind 分发 (mpv / 弹弹play /
+                             #   系统默认)，只做「拦空集 / 滤掉已不在的文件 / 转发」
+    dandanplay_launcher.dart # 弹弹play 两条路：命令行或 ddplay: 专用链；
+                             #   探测读 HKCR\ddplay\shell\open\command
+    system_player_launcher.dart # 「系统默认」：把文件交给系统 (只带起播那一集)
+    shell_open.dart          # 交给系统打开的 Dart 侧，壳实现在 runner/shell_open.cpp
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
     settings_store.dart      # config.json 原子写入 + 备份恢复
     scan_cache.dart          # 扫描结果缓存 (scan_cache.json)：启动先出墙，
@@ -73,7 +79,8 @@ tool/
 utils/                       # build / drop / install / smoke_shell 是 PowerShell
                              #   (编译打包与 C++ 壳冒烟)；test.py 是 Python ——
                              #   测试包装脚本，理由见「测试稳定性」
-windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_picker 插件
+windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_picker 与
+                             #   shell_open (交给系统打开) 两条方法通道
 windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式无框架测试
                              #   (shim/ 里替换了 flutter_windows.h，见「工具脚本」)
 ```
@@ -87,7 +94,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - 配置读写走内存替身 `InMemorySettingsStore`；
 - 扫描走同步通道 `LibraryScanner.scanWithoutIsolate` (即 `scanSync`)；
 - 图片解码由 `debugSkipMediaImageLoading` 关闭；
-- mpv 探测 / 控制台检查 / 播放动作全部经 `AppState` 构造参数注入替身；
+- mpv 探测 / 控制台检查 / 播放动作 / 弹弹play 探测 (真实现跑 `reg.exe`) 全部经 `AppState` 构造参数注入替身；
 - 扫描缓存注入 `NullScanCacheStore` / `InMemoryScanCacheStore`（`FileScanCacheStore` 是真实异步文件 I/O）；
 - **悬停 / 聚焦类的用例要在 `setUp` 里钉住高亮模式**：`FocusableActionDetector` 的悬停回调被 `FocusManager.highlightMode` 门控 —— 桌面端 (Windows) 初始是 `traditional`，鼠标一停上去就亮；测试环境按 android 解析、初始是 `touch`，而且一旦有过指针按下就更回不去，**悬停回调根本不会触发**。写 `FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional` 才测的是真机那一档 (`test/detail_episodes_test.dart` / `test/detail_cover_flow_test.dart` 都这么做)；不钉住的话，悬停相关的断言测的是一个真机上不存在的状态 (v1.17 踩过：悬停换封面的用例一直是「没换」)。
 
@@ -208,10 +215,10 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 - **解析判据集中在 `NamingRules`，默认值不许改语义**：目录名 / 文件名认哪些形态 (前导日期、方括号集数、方括号噪音、无括号集数写法、标签规格 / 语言、单集名称拆分策略) 全是 `NamingRules` 里的一条数据，解析器只按表比对；用户可在「设置 → 命名规则」改，写坏了 (非法正则 / 捕获组不够) 要拦住或回落默认，不许拖崩扫描。`NamingRules.defaults` 必须与 v1.19 及以前的解析结果**完全一致** —— 改它等于静默改所有人的墙；认新形态优先加判据数据，别回解析器里开分支 (`test/naming_rules_test.dart` 与两个解析器套件共同钉着)；
 - **字号只有五档**：30 作品标题 / 17 页面与应用标题 / 15 区块标题 / 13 正文与控件标签 / 11.5 说明与角标，档位表在各档用途写在 `AppTheme` 里。新增界面照表取档，别再引入 12 / 12.5 这类中间档 —— `test/app_theme_test.dart` 会扫 `lib/` 下每一处字号声明，出现表外的值就红；
 - **焦点只有一种表达**：谁拿到键盘焦点，谁就被一圈 2 像素琥珀金 `FocusRing` 圈住。它**只在键盘操作之后出现** (`FocusableCard` 判断 `FocusManager.highlightMode`，鼠标一按下就收走)，卡片自己的底色 / 描边 / 字重只跟着悬停走；「标签知识」的标签胶囊刻意不进焦点系统 (只能用鼠标拖拽归类)，同一栏的输入框与按钮照常可聚焦；
-- **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据。watch_later 条目**读不出来**不算错误：解析结局分三类 (视频条目 / mpv 给目录写的 redirect entry / 读不出来)，读不出来的条目数进 `WatchLaterSnapshot.unreadableCount`，经 `PlayerController.watchLaterNotice` 在首页提示降级 —— 别把它改回静默跳过，也别改成抛异常 (`test/watch_later_store_test.dart` 守着)；
+- **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据；用弹弹play或系统默认播放时它**就是**唯一依据。watch_later 条目**读不出来**不算错误：解析结局分三类 (视频条目 / mpv 给目录写的 redirect entry / 读不出来)，读不出来的条目数进 `WatchLaterSnapshot.unreadableCount`，经 `PlayerController.watchLaterNotice` 在首页提示降级 —— 别把它改回静默跳过，也别改成抛异常 (`test/watch_later_store_test.dart` 守着)；
 - **选集按钮的主行是单集名称**：文件名去掉所有方括号后，与入口目录标题 (也就是海报名) 同名的那一段是作品名，**剩下的一段**才是单集名称 —— 作品名由 `LibraryScanner` 解析目录名后经 `EpisodeNameParser.parse(seriesTitle:)` 传入，新增调用点必须带上它，否则解析器认不出作品名、面板上只剩「第 N 集」。`MediaEpisode.label` 的优先级是 单集名称 → `第 $number 集` → 文件名；方括号里的首播日期 (`[2016.11]`) 既不算集数也不算标记，四位数的方括号 (`[1080]`) 算年份 / 分辨率而不是集数。没有集数时徽章画 `Icons.movie_creation_rounded` (场记板)，别再画三角播放键 —— 行尾那颗播放图标已经表达了这个意思 (`test/detail_episodes_test.dart` 守着)；
 - **封面是一组，不是一张**：`MediaEntry.covers` 是 `Thumbs` 里按序号排好的整组封面 (真实媒体库一集一张)，第 i 集用哪张由 `coverIndexForEpisode` (`floor(集序号 × 封面数 / 集数)`) 决定，反函数 `firstEpisodeOfCover` 是 `ceil`，两者互逆有单测 (`test/media_cover_test.dart`)。默认显示哪张 = 本版续播点所在的那一集 (`MediaSeries.coverForResume`) —— **海报墙 / 「继续观看」/ 详情页进来时必须是同一张**，否则 `Hero` 起飞与落点会中途换图；详情页的「当前封面」= 点封面条缩略图或键盘焦点**最后指向**的那一张，**悬停不参与切换** (v1.21 起：扫过选集区想找一集点开，不该连带换整页背景)，**离开不回落**，没人点过也没聚焦过时才是默认那张。点击路径要在 `onTap` 里**立即**换预览：点按不产生键盘焦点上报 (`FocusableActionDetector.onShowFocusHighlight` 被 `FocusManager.highlightMode` 门控，鼠标点过之后是 touch)，只靠「焦点落到那一集再上报」的话，鼠标操作下预览根本不会换。副作用是聚焦过别的集再按返回时，`Hero` 的穿梭 widget 取的是墙上那张 (见 `widgets/poster_card.dart` 的 `flightShuttleBuilder`) 而不是详情页当前那张，飞行开始那一瞬会有一次硬切换。新增显示封面的位置都走这套，别再把 `coverPath` 当成「这部作品的那张图」；扫描端要往 `Thumbs` 里加封面规则时看 `LibraryScanner._findCovers` (编号组优先，没编号才按常见封面名挑一张)；
-- **「整份替换」默认文本样式的地方要从 `AppTheme.fontBase` 取字体**：普通 `Text` 的 `style` 是**合并**到继承来的 `DefaultTextStyle` 上，字体族与汉字回退链由 `MaterialApp` 那层带下来 —— 写个 `TextStyle(fontSize: 13)` 就够了；但组件主题 (`*ButtonTheme` 的 `textStyle`、`hintStyle`) 与**自己搭 `DefaultTextStyle` 的控件**是**整份替换**，只写字号与颜色就会把字体族和回退链丢掉，汉字掉回引擎自己挑的字体 (本机实测会挑中日文字体)。最常踩的是 `DropdownButton`：它把 `style` 整个塞进 `DefaultTextStyle` (框架 `dropdown.dart` 的 `_textStyle => widget.style ?? textTheme.titleMedium`)，展开后的菜单项用的还是同一份 —— v1.24 的「单集名称拆分」下拉就是这么与旁边几行变成两套字形的 (`RenderParagraph` 里读出来 `family=null`，旁边是 `family=Segoe UI` + 17 条回退链)。**设置页的下拉一律用 `DropdownButtonFormField`**：它内部是 `DropdownButtonHideUnderline` + 带 `inputDecoration` 的 `DropdownButton`，直接吃主题的 `inputDecorationTheme`，与同栏输入框同为 `AppTheme.controlHeight` (36) 且没有自带的那条 `#BDBDBD` 浅灰下划线；配 `isDense: false` + `itemHeight: null` + `selectedItemBuilder` 才绕得开 `DropdownMenuItem` 的 48 最小高度 (`isDense` 那条路有 `_kDenseButtonHeight` 24 的下限，量出来是 40)，`style` 里的 `height` 要与输入框的 `bodyLarge` 对齐 (1.5)，否则整行矮 7 像素；**展开后的菜单还要外面套一层 `ButtonTheme(alignedDropdown: true)`** 才与控件等宽对齐 —— 框架默认按 `_kUnalignedMenuMargin` (start 16 / end 24) 把菜单撑宽 40 像素并往左探出去，而 `menuMargin` 没有公开参数，只有这条开关能让菜单取按钮自己的宽度 (`DropdownButton` 的 `menuWidth` 参数是另一条路，但要自己量宽度)。`test/settings_naming_test.dart` 按桌面端密度量「画出来的高度」、读 `RenderParagraph` 的字体链、并断言菜单与控件的宽度与左右边界一致；
+- **「整份替换」默认文本样式的地方要从 `AppTheme.fontBase` 取字体**：普通 `Text` 的 `style` 是**合并**到继承来的 `DefaultTextStyle` 上，字体族与汉字回退链由 `MaterialApp` 那层带下来 —— 写个 `TextStyle(fontSize: 13)` 就够了；但组件主题 (`*ButtonTheme` 的 `textStyle`、`hintStyle`) 与**自己搭 `DefaultTextStyle` 的控件**是**整份替换**，只写字号与颜色就会把字体族和回退链丢掉，汉字掉回引擎自己挑的字体 (本机实测会挑中日文字体)。最常踩的是 `DropdownButton`：它把 `style` 整个塞进 `DefaultTextStyle` (框架 `dropdown.dart` 的 `_textStyle => widget.style ?? textTheme.titleMedium`)，展开后的菜单项用的还是同一份 —— v1.24 的「单集名称拆分」下拉就是这么与旁边几行变成两套字形的 (`RenderParagraph` 里读出来 `family=null`，旁边是 `family=Segoe UI` + 17 条回退链)。**设置页的下拉一律用 `SettingsDropdown`** (`screens/settings/settings_dropdown.dart`，那个文件的类注释里写着整套配方与理由：`DropdownButtonFormField` + `ButtonTheme(alignedDropdown: true)` + `isDense: false` + `itemHeight: null` + `selectedItemBuilder`，少一条就会与同栏输入框不同高、不同宽或不同字形)。`test/settings_naming_test.dart` 量「画出来的高度」、读 `RenderParagraph` 的字体链、并断言菜单与控件的宽度与左右边界一致；
 - **会换行或被收窄的按钮组用 `Wrap`，不要用 `Row`**：详情页四个操作按钮 (续播 / 从头播放 / 打开目录 / 复制路径) 在 760 逻辑像素宽的窗口下用 `Row` 溢出过 123 像素；
 - **标题行的动作按钮统一是 `TextButton.icon`**：设置页各面板标题行 (「添加媒体库」「验证」「恢复默认」) 与顶栏的「重新扫描」「关于」都是「裸文字 + 前置图标」，带底色 / 带框的留给主按钮 (「应用」「移除」)。顶栏那个原本是 `OutlinedButton.icon`，成了整个设置页唯一带框的标题行动作；`test/settings_screen_test.dart` 逐个断言这一档的按钮是 `TextButton` 且不存在同名的 `OutlinedButton`；
 - **版本号只有 `pubspec.yaml` 一个来源，Dart 侧留一份受测的镜像**：`flutter build windows` 从 `pubspec.yaml` 的 `version` 往 `windows/runner/Runner.rc` 注入 `FLUTTER_VERSION*` (只落在 exe 的资源段，Dart 读不到)，而运行时零第三方依赖 (`package_info_plus` 是插件)、标准库没有取应用版本的渠道、分发包里也没有 `pubspec.yaml` —— 于是 `lib/app_info.dart` 的 `AppInfo` (应用名 + `version` + `buildNumber`) 是一份**手写镜像**，`test/app_info_test.dart` 拿 `pubspec.yaml` 的 version 逐字段对账，bump 版本号时漏改它就会红 (报 `Expected: '1.27.0' / Actual: '1.26.0'`)。别把它当「第二份版本号」删掉。设置页顶栏右上角的「关于」 (`showAppAboutDialog`，注意别与 Flutter 自带的 `showAboutDialog` 重名) 显示的就是它，对话框版式照播放器面板「验证」那个来 (17 号标题 + 13 号正文 + 「关闭」，正文 `SelectableText`)；
