@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../models/media_library.dart';
 import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
+import '../models/watched_mark.dart';
 
 /// 一条播放记录，用于首页的「继续观看」。
 @immutable
@@ -74,6 +75,7 @@ class AppSettings {
     this.tagKnowledge = const TagKnowledge(),
     this.namingRules = const NamingRules(),
     this.favorites = const <String>[],
+    this.watched = const <WatchedMark>[],
   });
 
   /// 用户指定的媒体库文件夹列表。
@@ -118,6 +120,10 @@ class AppSettings {
   /// 用系列 id 而不是入口目录路径当身份，重扫后目录微调不至于丢收藏。
   final List<String> favorites;
 
+  /// 用户手动标记为「已看完」的分集，身份是视频文件的取样指纹 (见
+  /// [WatchedMark])，与续播逻辑完全无关 —— 标记不推进续播点，续播也不改标记。
+  final List<WatchedMark> watched;
+
   static const int maxRecent = 24;
 
   /// 字幕文件夹名的默认值。
@@ -136,6 +142,7 @@ class AppSettings {
     TagKnowledge? tagKnowledge,
     NamingRules? namingRules,
     List<String>? favorites,
+    List<WatchedMark>? watched,
   }) {
     return AppSettings(
       libraries: libraries ?? this.libraries,
@@ -150,6 +157,7 @@ class AppSettings {
       tagKnowledge: tagKnowledge ?? this.tagKnowledge,
       namingRules: namingRules ?? this.namingRules,
       favorites: favorites ?? this.favorites,
+      watched: watched ?? this.watched,
     );
   }
 
@@ -178,7 +186,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 7,
+    'version': 8,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
@@ -195,6 +203,9 @@ class AppSettings {
     'tagKnowledge': tagKnowledge.toJson(),
     'namingRules': namingRules.toJson(),
     'favorites': favorites,
+    'watched': <Map<String, dynamic>>[
+      for (final WatchedMark mark in watched) mark.toJson(),
+    ],
   };
 
   static AppSettings fromJson(Map<String, dynamic> json) {
@@ -264,6 +275,24 @@ class AppSettings {
       }
     }
 
+    final List<WatchedMark> watched = <WatchedMark>[];
+    final Object? rawWatched = json['watched'];
+    if (rawWatched is List) {
+      for (final Object? item in rawWatched) {
+        if (item is! Map) {
+          continue;
+        }
+        final WatchedMark? mark = WatchedMark.fromJson(
+          Map<String, dynamic>.from(item),
+        );
+        // 指纹是身份，空指纹与重复指纹都清掉 (重复会让取消标记时留下同名残影)。
+        if (mark != null &&
+            !watched.any((WatchedMark other) => other.hash == mark.hash)) {
+          watched.add(mark);
+        }
+      }
+    }
+
     return AppSettings(
       libraries: List<LibraryConfig>.unmodifiable(libraries),
       mpvPath: (json['mpvPath'] as String?) ?? '',
@@ -281,6 +310,7 @@ class AppSettings {
       tagKnowledge: knowledge,
       namingRules: namingRules,
       favorites: List<String>.unmodifiable(favorites),
+      watched: List<WatchedMark>.unmodifiable(watched),
     );
   }
 
@@ -291,6 +321,7 @@ class AppSettings {
   /// 版本 5 起多记一个「上次选中的媒体库」 ([activeLibraryPath])，旧配置读到空串。
   /// 版本 6 起多记「命名判据表」 ([namingRules])，旧配置读到默认规则。
   /// 版本 7 起多记「收藏的作品」 ([favorites])，旧配置读到空表。
+  /// 版本 8 起多记「已看完的分集」 ([watched])，旧配置读到空表。
   static int _configVersion(Map<String, dynamic> json) =>
       (json['version'] as num?)?.toInt() ?? 1;
 

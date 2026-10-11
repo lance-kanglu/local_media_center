@@ -3,18 +3,20 @@ import 'package:flutter/foundation.dart';
 import '../services/mpv_launcher.dart';
 import '../services/scan_cache.dart';
 import '../services/settings_store.dart';
+import '../services/video_fingerprint.dart';
 import '../services/watch_later_store.dart';
 import 'catalog_controller.dart';
 import 'library_controller.dart';
 import 'player_controller.dart';
 import 'settings_controller.dart';
+import 'watched_controller.dart';
 
 export 'library_controller.dart' show LibraryScanHandler;
 
-/// 组合根：按注入的通道组装四个领域控制器，负责启动编排与跨领域规则。
+/// 组合根：按注入的通道组装五个领域控制器，负责启动编排与跨领域规则。
 ///
-/// 领域的查询与命令都在 [config] / [library] / [catalog] / [player] 上，界面直接
-/// 找对应的控制器，这里不再转发它们的 API —— 转发只是把耦合换个地方集中。
+/// 领域的查询与命令都在 [config] / [library] / [catalog] / [player] / [watched] 上，
+/// 界面直接找对应的控制器，这里不再转发它们的 API —— 转发只是把耦合换个地方集中。
 /// 留在这里的只有三件跨领域的事：[bootstrap] 的启动编排、[removeLibrary] 的
 /// 「先撤选中再删库」守卫、以及 [dispose] 的统一收摊。
 class AppState extends ChangeNotifier {
@@ -26,6 +28,7 @@ class AppState extends ChangeNotifier {
     LibraryScanHandler? scanHandler,
     WatchLaterStore? watchLaterStore,
     ScanCacheStore? cacheStore,
+    VideoFingerprintHandler? fingerprintHandler,
   }) {
     final SettingsController config = SettingsController(store: store);
     final LibraryController library = LibraryController(
@@ -44,15 +47,23 @@ class AppState extends ChangeNotifier {
         consoleCheckHandler: consoleCheckHandler,
         watchLater: watchLaterStore,
       ),
+      WatchedController(config, fingerprint: fingerprintHandler),
     );
   }
 
-  AppState._(this.config, this.library, this.catalog, this.player) {
+  AppState._(
+    this.config,
+    this.library,
+    this.catalog,
+    this.player,
+    this.watched,
+  ) {
     for (final ChangeNotifier controller in <ChangeNotifier>[
       config,
       library,
       catalog,
       player,
+      watched,
     ]) {
       controller.addListener(notifyListeners);
     }
@@ -69,6 +80,9 @@ class AppState extends ChangeNotifier {
 
   /// 播放域：mpv 探测、拉起、续播。
   final PlayerController player;
+
+  /// 标记域：分集的「已看完」标记 (纯用户行为，与续播无关)。
+  final WatchedController watched;
 
   bool _booting = true;
 
@@ -121,6 +135,7 @@ class AppState extends ChangeNotifier {
       library,
       catalog,
       player,
+      watched,
     ]) {
       controller.removeListener(notifyListeners);
       controller.dispose();

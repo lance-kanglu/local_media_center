@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
+import 'package:local_media_center/models/watched_mark.dart';
 import 'package:local_media_center/services/settings_store.dart';
 
 void main() {
@@ -66,6 +67,13 @@ void main() {
         studios: <String>['8bit'],
       ),
       favorites: <String>['2018|片名', '2019|别的片'],
+      watched: <WatchedMark>[
+        WatchedMark(
+          hash: 'af63fc4c860222ec',
+          markedAt: DateTime.fromMillisecondsSinceEpoch(1712345678000),
+          label: '片名 · 第 01 集',
+        ),
+      ],
     );
     await store.save(saved);
 
@@ -87,6 +95,14 @@ void main() {
     expect(loaded.tagKnowledge.groups, <String>['Mabors-Raws']);
     expect(loaded.tagKnowledge.studios, <String>['8bit']);
     expect(loaded.favorites, <String>['2018|片名', '2019|别的片']);
+    // 已看完标记的身份是视频文件的取样指纹，落在配置里。
+    expect(loaded.watched, hasLength(1));
+    expect(loaded.watched.single.hash, 'af63fc4c860222ec');
+    expect(
+      loaded.watched.single.markedAt.millisecondsSinceEpoch,
+      1712345678000,
+    );
+    expect(loaded.watched.single.label, '片名 · 第 01 集');
   });
 
   test('字幕文件夹名剔除路径与列表分隔符，清空后退回默认名', () {
@@ -134,6 +150,36 @@ void main() {
     };
     await store.resolveFile().writeAsString(jsonEncode(legacy));
     expect((await store.load()).settings.favorites, isEmpty);
+  });
+
+  test('已看完标记清洗空指纹与重复指纹，旧版配置读到空表', () async {
+    final AppSettings cleaned = AppSettings.fromJson(<String, dynamic>{
+      'version': 8,
+      'watched': <Object?>[
+        <String, Object?>{
+          'hash': 'aaaa',
+          'markedAt': 1,
+          'label': '片名 · 第 01 集',
+        },
+        <String, Object?>{'hash': '', 'markedAt': 2},
+        <String, Object?>{'hash': 'aaaa', 'markedAt': 3},
+        <String, Object?>{'hash': 'bbbb', 'markedAt': 4},
+        'not a map',
+      ],
+    });
+    // 指纹是身份：空指纹丢掉，重复指纹只留第一条。
+    expect(cleaned.watched, hasLength(2));
+    expect(cleaned.watched.first.hash, 'aaaa');
+    expect(cleaned.watched.first.label, '片名 · 第 01 集');
+    expect(cleaned.watched[1].hash, 'bbbb');
+
+    final Map<String, dynamic> legacy = <String, dynamic>{
+      'version': 7,
+      'libraries': <Object?>[],
+      'recent': <Object?>[],
+    };
+    await store.resolveFile().writeAsString(jsonEncode(legacy));
+    expect((await store.load()).settings.watched, isEmpty);
   });
 
   test('配置里没有 tagKnowledge 键 (旧版配置) 时名单为空', () async {
