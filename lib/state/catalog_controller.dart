@@ -290,17 +290,24 @@ class CatalogController extends ChangeNotifier {
 
   List<MediaSeries> _sorted(List<MediaSeries> input) {
     final List<MediaSeries> result = List<MediaSeries>.of(input);
-    final SortMode mode = _settings.settings.sortMode;
-    if (mode == SortMode.titleAsc) {
-      result.sort(_byTitle);
-    } else if (mode == SortMode.yearAsc) {
-      result.sort(_byYearAsc);
-    } else if (mode == SortMode.yearDesc) {
-      result.sort(_byYearDesc);
-    } else {
-      result.sort(_byRecentlyModified);
-    }
+    result.sort(comparatorFor(_settings.settings.sortMode));
     return result;
+  }
+
+  /// [SortMode] 归哪条比较器。抽出来是为了让单测能断言「每档排完是什么顺序」——
+  /// 比较器本身写错、或哪档接错了比较器，界面都不报错，只是顺序不对。
+  @visibleForTesting
+  static Comparator<MediaSeries> comparatorFor(SortMode mode) {
+    if (mode == SortMode.titleAsc) {
+      return _byTitle;
+    }
+    if (mode == SortMode.yearAsc) {
+      return _byYearAsc;
+    }
+    if (mode == SortMode.yearDesc) {
+      return _byYearDesc;
+    }
+    return _byRecentlyModified;
   }
 
   static int _byTitle(MediaSeries a, MediaSeries b) =>

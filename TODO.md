@@ -71,7 +71,7 @@
 17. **【已完成】`test.py` 抖动判据会把真悬挂误诊为环境问题，且无超时看门狗** (test.py:120-130,172-177) —— 硬约束违规的症状与 flutter_tester 崩溃完全相同；三连挂输出里补一句「挂点固定在同一用例时优先怀疑真实悬挂」，并给套件加超时兜底。已补：重试耗尽时自动比对各轮挂点 (固定改口提示真实悬挂、漂移才按抖动报)，单轮 300 秒看门狗超时杀进程树重来 (1 秒超时实测能杀、无残留进程)。
 18. **【未开始】`test_helpers` 只集中 9 个注入点里的 3 个** (test/test_helpers.dart) —— `playHandler` / `detectHandler` 等 6 个靠 13 个套件各自手写样板，漏配会真跑 `where.exe` / `reg.exe` 或真拉起播放器 (transition_performance_test 已处于漏配 `playHandler` 的状态)。收敛出 `fakeMpvDetect` / `fakePlay` / `fakeFingerprint` / `fakeDandanplayProbe` 与组装器。
 19. **【未开始】12 个 widget 套件不注入 `watchLaterStore`** —— 同步枚举开发者真 `%APPDATA%\local_media_center\watch_later`，靠路径不匹配保证确定性，属巧合稳健。测试默认注入空替身。
-20. **【未开始】系列级排序次序无断言** —— `SortMode` 四档只测了落盘恢复，比较器的「排完是什么顺序」没有用例。
+20. **【已完成】系列级排序次序无断言** —— `SortMode` 四档只测了落盘恢复，比较器的「排完是什么顺序」没有用例。已补 `test/catalog_sort_test.dart`：抽出 `CatalogController.comparatorFor` 测试缝，四档各钉一条完整顺序 (样例的标题序与年份序、年份序与修改时间序互相交叉，接错比较器就会红)。
 21. **【已完成】`windows/runner_tests/CMakeLists.txt:23-25` 注释与现实相反** —— 注释说 shim 用 `FLUTTER_DESKTOP_LIBRARY` 宏转发，实际是只声明两个入口、普通链接 (宏转发实测 LNK2019)。订正注释，免得后人改回去踩同一个坑。已订正：写明 shim 只声明两个入口、普通链接，并记下 `FLUTTER_DESKTOP_LIBRARY` 转发会 LNK2019。
 
 ## 低危
