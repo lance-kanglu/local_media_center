@@ -47,7 +47,7 @@ void main() {
     List<LibraryConfig> libraries = const <LibraryConfig>[],
     AppSettings settings = const AppSettings(),
     DandanplayProbe probe = const DandanplayProbe(),
-    List<String>? probeLog,
+    List<DandanplayProbe>? probeLog,
     String? mpvExecutable,
     InMemorySettingsStore? store,
   }) async {
@@ -62,9 +62,9 @@ void main() {
           ),
       detectHandler: (String preferred) async => mpvExecutable,
       consoleCheckHandler: (String path) async => false,
-      // 弹弹play 的探测替身：真实实现跑 reg.exe，FakeAsync 区里等不到它。
-      dandanplayProbeHandler: (String preferred) async {
-        probeLog?.add(preferred);
+      // 弹弹 play 的探测替身：真实实现跑 reg.exe，FakeAsync 区里等不到它。
+      dandanplayProbeHandler: () async {
+        probeLog?.add(probe);
         return probe;
       },
       scanHandler: scanWithoutIsolate,
@@ -329,46 +329,50 @@ void main() {
         hasCompletedFirstRun: true,
       ),
     );
-    final List<String> probed = <String>[];
+    final List<DandanplayProbe> probed = <DandanplayProbe>[];
     final AppState state = await makeState(
       tester,
       store: store,
       mpvExecutable: r'C:\fake\mpv.exe',
       probe: const DandanplayProbe(
+        executable: r'C:\dandanplay-x64\dandanplay.exe',
         protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
       ),
       probeLog: probed,
     );
     await pumpAt(tester, state, const SettingsScreen());
 
-    // 起步是 mpv：只有 mpv 那一块，弹弹play 的路径行不该在树上。
+    // 起步是 mpv：只有 mpv 那一块，弹弹 play 的状态行不该在树上。
     expect(
       find.byKey(const ValueKey<String>('mpv-path-input')),
       findsOneWidget,
     );
-    expect(
-      find.byKey(const ValueKey<String>('dandanplay-path-input')),
-      findsNothing,
-    );
-    expect(find.textContaining('已识别'), findsOneWidget);
+    expect(find.text('续播位置由 mpv 的续播记录给出。'), findsOneWidget);
     expect(_playerVerifyButton(), findsOneWidget);
 
-    await _choosePlayer(tester, '弹弹play');
+    await _choosePlayer(tester, '弹弹 play');
 
-    // 换成弹弹play：mpv 那一块整个撤走 (含全屏 / 字幕开关)，换成它自己的路径行。
+    // 换成弹弹 play：mpv 那一块整个撤走 (含全屏 / 字幕开关)，也没有任何要填的路径。
     expect(state.config.settings.playerKind, PlayerKind.dandanplay);
     expect(store.settings.playerKind, PlayerKind.dandanplay);
-    expect(
-      find.byKey(const ValueKey<String>('dandanplay-path-input')),
-      findsOneWidget,
-    );
     expect(find.byKey(const ValueKey<String>('mpv-path-input')), findsNothing);
     expect(
       find.byKey(const ValueKey<String>('mpv-fullscreen-switch')),
       findsNothing,
     );
-    expect(find.textContaining('专用链已关联'), findsOneWidget);
-    // 换播放器要重新探测，且探测的是弹弹play 自己那条路 (mpv 的探测结果不再挂着)。
+    expect(
+      find.descendant(
+        of: find.byType(PlayerSection),
+        matching: find.byType(TextField),
+      ),
+      findsNothing,
+      reason: '弹弹 play 的路径由专用链注册项推出来，不该让用户填',
+    );
+    expect(
+      find.textContaining(r'C:\dandanplay-x64\dandanplay.exe'),
+      findsOneWidget,
+    );
+    // 换播放器要重新探测 (mpv 的探测结果不再挂着)。
     expect(probed, isNotEmpty);
 
     await _choosePlayer(tester, '系统默认');
@@ -377,11 +381,8 @@ void main() {
     expect(state.config.settings.playerKind, PlayerKind.system);
     expect(store.settings.playerKind, PlayerKind.system);
     expect(find.byKey(const ValueKey<String>('mpv-path-input')), findsNothing);
-    expect(
-      find.byKey(const ValueKey<String>('dandanplay-path-input')),
-      findsNothing,
-    );
     expect(find.textContaining('交给系统'), findsOneWidget);
+    expect(find.textContaining('本程序的播放记录'), findsOneWidget);
     expect(_playerVerifyButton(), findsNothing);
     expect(
       find.descendant(
@@ -393,42 +394,7 @@ void main() {
     );
   });
 
-  testWidgets('弹弹play 路径行：「应用」落盘，「自动」清空并改回专用链', (WidgetTester tester) async {
-    final InMemorySettingsStore store = InMemorySettingsStore(
-      const AppSettings(playerKind: PlayerKind.dandanplay),
-    );
-    final AppState state = await makeState(tester, store: store);
-    await pumpAt(tester, state, const SettingsScreen());
-
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('dandanplay-path-input')),
-      r'C:\dandanplay-x64\dandanplay.exe',
-    );
-    await tester.tap(_playerApplyButton());
-    await tester.pumpAndSettle();
-    expect(
-      state.config.settings.dandanplayPath,
-      r'C:\dandanplay-x64\dandanplay.exe',
-    );
-    expect(store.settings.dandanplayPath, r'C:\dandanplay-x64\dandanplay.exe');
-
-    // 「自动」= 留空走 ddplay: 专用链，输入框跟着清掉。
-    await tester.tap(find.widgetWithText(OutlinedButton, '自动'));
-    await tester.pumpAndSettle();
-    expect(state.config.settings.dandanplayPath, isEmpty);
-    expect(store.settings.dandanplayPath, isEmpty);
-    expect(
-      tester
-          .widget<TextField>(
-            find.byKey(const ValueKey<String>('dandanplay-path-input')),
-          )
-          .controller!
-          .text,
-      isEmpty,
-    );
-  });
-
-  testWidgets('弹弹play 的「验证」把命令行与专用链两条路的现状都说出来', (WidgetTester tester) async {
+  testWidgets('只注册了专用链、解析不出程序时，照样算可用并说明会按专用链拉起', (WidgetTester tester) async {
     final InMemorySettingsStore store = InMemorySettingsStore(
       const AppSettings(playerKind: PlayerKind.dandanplay),
     );
@@ -436,6 +402,25 @@ void main() {
       tester,
       store: store,
       probe: const DandanplayProbe(
+        protocolCommand: r'rundll32.exe some.dll,DdPlay "%1"',
+      ),
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    expect(state.player.ready, isTrue, reason: '专用链在，播放就能用');
+    expect(find.textContaining('解析不出程序路径'), findsOneWidget);
+    expect(find.textContaining('本程序的播放记录'), findsOneWidget);
+  });
+
+  testWidgets('弹弹 play 的「验证」把专用链注册项与解析出来的程序都说出来', (WidgetTester tester) async {
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(playerKind: PlayerKind.dandanplay),
+    );
+    final AppState state = await makeState(
+      tester,
+      store: store,
+      probe: const DandanplayProbe(
+        executable: r'C:\dandanplay-x64\dandanplay.exe',
         protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
       ),
     );
@@ -444,16 +429,16 @@ void main() {
     await tester.tap(_playerVerifyButton());
     await tester.pumpAndSettle();
 
-    expect(find.text('弹弹play 检测结果'), findsOneWidget);
+    expect(find.text('弹弹 play 检测结果'), findsOneWidget);
     final SelectableText content = tester.widget<SelectableText>(
       find.descendant(
         of: find.byType(AlertDialog),
         matching: find.byType(SelectableText),
       ),
     );
-    // 真实现里这一步会重新跑一次探测 (测试里是替身)，两条路都要有说法。
-    expect(content.data, contains('未指定 dandanplay.exe'));
-    expect(content.data, contains('ddplay:'));
+    // 真实现里这一步会重新跑一次探测 (测试里是替身)，两样都要有说法。
+    expect(content.data, contains('专用链 (ddplay:)：'));
+    expect(content.data, contains('程序路径：'));
     expect(content.data, contains(r'C:\dandanplay-x64\dandanplay.exe'));
 
     await tester.tap(find.widgetWithText(TextButton, '关闭'));
@@ -985,7 +970,7 @@ Finder _playerVerifyButton() => find.descendant(
 /// 在播放器下拉里选一档。
 ///
 /// 展开后的菜单项也是一个 `Text`，与页面上别处的同名文字 (例如描述文字里的
-/// 「弹弹play」) 分不开，所以按「菜单那个 ListView 里 + 文案」定位 —— 设置页
+/// 「弹弹 play」) 分不开，所以按「菜单那个 ListView 里 + 文案」定位 —— 设置页
 /// 整页用的是 SingleChildScrollView，树上的 ListView 只有菜单自己。
 Future<void> _choosePlayer(WidgetTester tester, String label) async {
   await tester.tap(find.byType(DropdownButton<PlayerKind>));

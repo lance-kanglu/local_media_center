@@ -70,7 +70,6 @@ class AppSettings {
     this.mpvFullscreen = false,
     this.autoLoadSubtitles = true,
     this.subtitleFolderName = defaultSubtitleFolderName,
-    this.dandanplayPath = '',
     this.recent = const <RecentPlay>[],
     this.sortMode = SortMode.titleAsc,
     this.activeLibraryPath = '',
@@ -99,12 +98,6 @@ class AppSettings {
 
   /// 存放外挂字幕的子目录名，相对视频目录，默认 `Subs`。
   final String subtitleFolderName;
-
-  /// 用户手动指定的弹弹play 可执行文件路径，留空时走 `ddplay:` 专用链。
-  ///
-  /// 填了它就用命令行拉起 (可以把整批集数一次交给它)，留空则用专用链 ——
-  /// 专用链一次只带得动一个文件。见 `DandanplayLauncher`。
-  final String dandanplayPath;
 
   /// 最近的播放记录，最新的在最前。
   final List<RecentPlay> recent;
@@ -148,7 +141,6 @@ class AppSettings {
     bool? mpvFullscreen,
     bool? autoLoadSubtitles,
     String? subtitleFolderName,
-    String? dandanplayPath,
     List<RecentPlay>? recent,
     SortMode? sortMode,
     String? activeLibraryPath,
@@ -165,7 +157,6 @@ class AppSettings {
       mpvFullscreen: mpvFullscreen ?? this.mpvFullscreen,
       autoLoadSubtitles: autoLoadSubtitles ?? this.autoLoadSubtitles,
       subtitleFolderName: subtitleFolderName ?? this.subtitleFolderName,
-      dandanplayPath: dandanplayPath ?? this.dandanplayPath,
       recent: recent ?? this.recent,
       sortMode: sortMode ?? this.sortMode,
       activeLibraryPath: activeLibraryPath ?? this.activeLibraryPath,
@@ -211,7 +202,6 @@ class AppSettings {
     'mpvFullscreen': mpvFullscreen,
     'autoLoadSubtitles': autoLoadSubtitles,
     'subtitleFolderName': subtitleFolderName,
-    'dandanplayPath': dandanplayPath,
     'recent': <Map<String, dynamic>>[
       for (final RecentPlay item in recent) item.toJson(),
     ],
@@ -320,9 +310,8 @@ class AppSettings {
       subtitleFolderName: normalizeSubtitleFolderName(
         (json['subtitleFolderName'] as String?) ?? defaultSubtitleFolderName,
       ),
-      // 旧版配置里没有这两个键：播放器退回 mpv (升级前的行为)，路径留空走专用链。
+      // 旧版配置里没有这个键：播放器退回 mpv，也就是升级前的行为。
       playerKind: PlayerKind.fromName(json['playerKind'] as String?),
-      dandanplayPath: (json['dandanplayPath'] as String?) ?? '',
       recent: List<RecentPlay>.unmodifiable(recent),
       sortMode: sortMode,
       // 旧版配置里没有这个键：默认「全部媒体库」。
@@ -343,8 +332,9 @@ class AppSettings {
   /// 版本 6 起多记「命名判据表」 ([namingRules])，旧配置读到默认规则。
   /// 版本 7 起多记「收藏的作品」 ([favorites])，旧配置读到空表。
   /// 版本 8 起多记「已看完的分集」 ([watched])，旧配置读到空表。
-  /// 版本 9 起多记「用哪个播放器」 ([playerKind]) 与弹弹play 的路径
-  /// ([dandanplayPath])，旧配置读到 mpv + 空路径 (等于升级前的行为)。
+  /// 版本 9 起多记「用哪个播放器」 ([playerKind])，旧配置读到 mpv (等于升级前的行为)。
+  /// 弹弹 play 的可执行文件不落配置：它由系统里注册的 `ddplay:` 专用链推出来，
+  /// 见 `DandanplayLauncher.probe`。
   static int _configVersion(Map<String, dynamic> json) =>
       (json['version'] as num?)?.toInt() ?? 1;
 

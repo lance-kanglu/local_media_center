@@ -1,6 +1,6 @@
 /// 一次播放动作的结果。
 ///
-/// 三个播放器 (mpv / 弹弹play / 系统默认) 共用这一份结果：界面只关心「成没成、
+/// 三个播放器 (mpv / 弹弹 play / 系统默认) 共用这一份结果：界面只关心「成没成、
 /// 失败时说什么」，具体是谁拉起的只写进 [executable] 供诊断。
 class PlayResult {
   const PlayResult.success(this.executable, this.playedCount)

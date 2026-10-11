@@ -15,7 +15,7 @@ import 'settings_panel.dart';
 /// 设置页的播放器面板：先选播放器，下面按选中的那一档显示它自己的设置。
 ///
 /// 三档的设置互不相干，藏在各自的块里：mpv 是完整的路径 + 全屏 + 字幕，
-/// 弹弹play 是可执行文件 (留空走专用链)，系统默认没有任何旋钮 (由系统的文件关联
+/// 弹弹 play 是由专用链注册项推出来的程序路径 (留空走专用链)，系统默认没有任何旋钮 (由系统的文件关联
 /// 决定用什么程序打开)。
 class PlayerSection extends StatefulWidget {
   const PlayerSection({super.key});
@@ -30,14 +30,12 @@ class _PlayerSectionState extends State<PlayerSection> {
   final TextEditingController _mpvController = TextEditingController();
   final TextEditingController _subtitleFolderController =
       TextEditingController();
-  final TextEditingController _dandanplayController = TextEditingController();
   bool _initialized = false;
 
   @override
   void dispose() {
     _mpvController.dispose();
     _subtitleFolderController.dispose();
-    _dandanplayController.dispose();
     super.dispose();
   }
 
@@ -49,7 +47,6 @@ class _PlayerSectionState extends State<PlayerSection> {
     if (!_initialized) {
       _mpvController.text = settings.mpvPath;
       _subtitleFolderController.text = settings.subtitleFolderName;
-      _dandanplayController.text = settings.dandanplayPath;
       _initialized = true;
     }
 
@@ -87,11 +84,7 @@ class _PlayerSectionState extends State<PlayerSection> {
           // 现在生效」变得要靠猜。
           switch (settings.playerKind) {
             PlayerKind.mpv => _mpvSettings(context, state, settings),
-            PlayerKind.dandanplay => _dandanplaySettings(
-              context,
-              state,
-              settings,
-            ),
+            PlayerKind.dandanplay => _dandanplaySettings(state),
             PlayerKind.system => _systemSettings(),
           },
         ],
@@ -296,30 +289,28 @@ class _PlayerSectionState extends State<PlayerSection> {
             ),
           ],
         ),
+        const SizedBox(height: 14),
+        const _ResumeNotice(mpv: true),
       ],
     );
   }
 
-  /// 弹弹play 那一档：路径行 (留空走专用链) + 续播说明。
-  Widget _dandanplaySettings(
-    BuildContext context,
-    AppState state,
-    AppSettings settings,
-  ) {
+  /// 弹弹 play 那一档：没有旋钮，只把「装在哪、怎么拉起」说清楚 + 续播说明。
+  ///
+  /// 程序路径不让用户填：系统里注册了 `ddplay:` 就说明装过它，那条注册命令里带着
+  /// 完整路径 (见 `DandanplayProbe.executable`)。解析不出来时退回专用链本身。
+  Widget _dandanplaySettings(AppState state) {
     final DandanplayProbe? probe = state.player.dandanplayProbe;
-    final bool ready = probe?.ready ?? false;
     final String? executable = probe?.executable;
     final String? command = probe?.protocolCommand;
-    final bool pathGiven = settings.dandanplayPath.trim().isNotEmpty;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const Text(
-          '播放交给本机的弹弹play。指定了 dandanplay.exe 就走命令行 '
-          '(一次能把整批集数交给它)；留空则用 ddplay: 专用链，由系统按注册好的'
-          '协议拉起弹弹play —— 专用链一次只带得动一个文件，'
-          '「播放全部」只会打开起播的那一集。',
+          '播放交给本机的弹弹 play。程序路径由系统里注册的 ddplay: 专用链推出来，'
+          '用命令行拉起它时整批集数一次交给它；注册项解析不出程序时退回专用链本身，'
+          '而专用链一次只带得动一个文件 —— 「播放全部」就只会打开起播的那一集。',
           style: TextStyle(
             fontSize: 13,
             height: 1.7,
@@ -328,81 +319,15 @@ class _PlayerSectionState extends State<PlayerSection> {
         ),
         const SizedBox(height: 14),
         _StatusRow(
-          ready: ready,
-          text: ready
-              ? (executable != null
-                    ? '已识别：$executable (命令行拉起)'
-                    : '专用链已关联：$command')
-              : (pathGiven
-                    ? '指定的路径不存在，也没找到 ddplay: 专用链'
-                    : '没找到弹弹play，请手动指定 dandanplay.exe 的路径'),
+          ready: probe?.ready ?? false,
+          text: executable != null
+              ? '已识别：$executable'
+              : (command != null
+                    ? '专用链已注册，但解析不出程序路径：$command'
+                    : '没找到弹弹 play，请先安装它 (装完它会注册 ddplay: 专用链)'),
         ),
         const SizedBox(height: 14),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: TextField(
-                key: const ValueKey<String>('dandanplay-path-input'),
-                controller: _dandanplayController,
-                style: const TextStyle(fontSize: 13),
-                decoration: const InputDecoration(
-                  hintText:
-                      r'留空走 ddplay: 专用链，例如 C:\dandanplay-x64\dandanplay.exe',
-                ),
-                onSubmitted: state.player.setDandanplayPath,
-              ),
-            ),
-            const SizedBox(width: 10),
-            // 与 mpv 那一行同款三按钮：留空即「自动」走专用链。
-            ControlSlot(
-              child: OutlinedButton(
-                onPressed: () async {
-                  _dandanplayController.clear();
-                  await state.player.setDandanplayPath('');
-                },
-                child: const Text(
-                  '自动',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            ControlSlot(
-              child: OutlinedButton(
-                onPressed: () async {
-                  final String? picked = await pickDandanplayExecutable(
-                    context,
-                  );
-                  if (picked == null || !context.mounted) {
-                    return;
-                  }
-                  _dandanplayController.text = picked;
-                  await state.player.setDandanplayPath(picked);
-                },
-                child: const Text(
-                  '浏览',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            ControlSlot(
-              child: FilledButton(
-                onPressed: () =>
-                    state.player.setDandanplayPath(_dandanplayController.text),
-                child: const Text(
-                  '应用',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 14),
-        const _ResumeNotice(),
+        const _ResumeNotice(mpv: false),
       ],
     );
   }
@@ -425,7 +350,7 @@ class _PlayerSectionState extends State<PlayerSection> {
         SizedBox(height: 14),
         _StatusRow(ready: true, text: '由系统的默认关联程序打开'),
         SizedBox(height: 14),
-        _ResumeNotice(),
+        _ResumeNotice(mpv: false),
       ],
     );
   }
@@ -460,26 +385,22 @@ class _PlayerSectionState extends State<PlayerSection> {
     );
   }
 
-  /// 弹弹play 的「验证」：重新探一次，把两条路的现状一次说清。
+  /// 弹弹 play 的「验证」：重新探一次，把注册项与解析出来的程序说清。
   ///
-  /// 探测结果平时只在换设置或启动时刷新，装完弹弹play 不想重启程序的话点这里 ——
+  /// 探测结果平时只在换播放器或启动时刷新，装完弹弹 play 不想重启程序的话点这里 ——
   /// 探测走控制器那条注入的通道 (与启动时同一份实现)，界面不自己去翻注册表。
   Future<void> _verifyDandanplay(BuildContext context, AppState state) async {
     await state.player.detect();
     if (!context.mounted) {
       return;
     }
-    final String path = state.config.settings.dandanplayPath.trim();
     final DandanplayProbe? probe = state.player.dandanplayProbe;
-    final String? executable = probe?.executable;
-    final String commandLine = path.isEmpty
-        ? '未指定 dandanplay.exe，播放时走专用链'
-        : (executable ?? '$path (路径不存在)');
     final String protocol = probe?.protocolCommand ?? '系统里没有注册 ddplay: 专用链';
+    final String executable = probe?.executable ?? '解析不出可执行文件，播放时按专用链拉起';
     await _showVerifyDialog(
       context,
-      title: '弹弹play 检测结果',
-      body: '命令行方式：$commandLine\n\n专用链 (ddplay:)：$protocol',
+      title: '弹弹 play 检测结果',
+      body: '专用链 (ddplay:)：$protocol\n\n程序路径：$executable',
     );
   }
 
@@ -508,15 +429,19 @@ class _PlayerSectionState extends State<PlayerSection> {
   }
 }
 
-/// 「续播位置只有 mpv 会留下」这条事实，弹弹play 与系统默认两档共用。
+/// 续播位置从哪来 —— 只有 mpv 会把自己的续播记录留给应用，另外两档用的是
+/// 本程序记下的播放记录。
 class _ResumeNotice extends StatelessWidget {
-  const _ResumeNotice();
+  const _ResumeNotice({required this.mpv});
+
+  /// 当前这一档是不是 mpv。
+  final bool mpv;
 
   @override
   Widget build(BuildContext context) {
-    return const Text(
-      '续播位置由 mpv 的续播记录给出；用这一档播放时，续播点退回本程序的播放记录。',
-      style: TextStyle(
+    return Text(
+      mpv ? '续播位置由 mpv 的续播记录给出。' : '续播位置由本程序的播放记录给出。',
+      style: const TextStyle(
         fontSize: 11.5,
         height: 1.5,
         color: AppTheme.textSecondary,

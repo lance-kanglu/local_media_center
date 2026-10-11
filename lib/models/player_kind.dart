@@ -5,7 +5,7 @@
 /// 留空可执行文件时退回 `ddplay:` 专用链，[system] 把文件直接交给系统的关联程序。
 enum PlayerKind {
   mpv('mpv'),
-  dandanplay('弹弹play'),
+  dandanplay('弹弹 play'),
   system('系统默认');
 
   const PlayerKind(this.label);

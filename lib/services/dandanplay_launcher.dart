@@ -6,35 +6,36 @@ import '../utils/detached_process.dart';
 import 'play_result.dart';
 import 'shell_open.dart';
 
-/// 弹弹play 的探测结果。
+/// 弹弹 play 的探测结果。
 @immutable
 class DandanplayProbe {
   const DandanplayProbe({this.executable, this.protocolCommand});
 
-  /// 用户指定且确实存在的 dandanplay.exe；没指定、或指定的路径不存在时为 null。
+  /// 从专用链注册命令里解析出来、且确实存在的 dandanplay.exe；解析不出时为 null。
+  ///
+  /// **不让用户手填路径**：系统里注册了 `ddplay:` 就说明装过弹弹 play，那条注册
+  /// 命令里带着它的完整路径 (见 [DandanplayLauncher.parseExecutable])。
   final String? executable;
 
   /// `ddplay:` 专用链在注册表里关联到的命令；系统里没注册时为 null。
   final String? protocolCommand;
 
-  /// 至少有一条路能拉起弹弹play。
+  /// 至少有一条路能拉起弹弹 play。
   bool get ready => executable != null || protocolCommand != null;
 }
 
-/// 探测弹弹play 的函数签名，便于测试注入替身 (真实实现会跑 reg.exe)。
-typedef DandanplayProbeHandler = Future<DandanplayProbe> Function(
-  String preferredPath,
-);
+/// 探测弹弹 play 的函数签名，便于测试注入替身 (真实实现会跑 reg.exe)。
+typedef DandanplayProbeHandler = Future<DandanplayProbe> Function();
 
-/// 弹弹play 的定位与调起。
+/// 弹弹 play 的定位与调起。
 ///
-/// 两条路，见 https://doc.dandanplay.com/open/client-protocol.html ：
-///
-/// - **命令行** ([executable] 非空)：文档里「如果是本机 app，建议通过命令行而不是
-///   专用链的方式进行调用」。命令行方式一次可以把整批集数交给它，连播不断档；
-/// - **专用链** ([executable] 为空)：`ddplay:` 前缀 + URI 编码后的文件路径，交给
-///   系统按注册好的协议拉起弹弹play。专用链一次只带得动一个文件，所以这条路上
-///   「播放全部」只会打开起播的那一集。
+/// 见 https://doc.dandanplay.com/open/client-protocol.html ：注册表里的 `ddplay:`
+/// 专用链既告诉我们「装没装」，也告诉我们它装在哪 —— 所以正常路径是**命令行**
+/// (文档里「如果是本机 app，建议通过命令行而不是专用链的方式进行调用」)，命令行
+/// 一次能把整批集数交给它，连播不断档；注册命令解析不出可执行文件时 (格式变了、
+/// 程序挪了地方) 退回**专用链**：`ddplay:` 前缀 + URI 编码后的文件路径，交给系统
+/// 按注册好的协议拉起。专用链一次只带得动一个文件，所以这条路上「播放全部」只会
+/// 打开起播的那一集。
 class DandanplayLauncher {
   const DandanplayLauncher._();
 
@@ -43,7 +44,7 @@ class DandanplayLauncher {
 
   /// 组装专用链：`ddplay:` + 整条路径的 URI 编码。
   ///
-  /// 文档说路径里可能带各种特殊字符，推荐整体编码后再拼 —— 弹弹play 两种都认，
+  /// 文档说路径里可能带各种特殊字符，推荐整体编码后再拼 —— 弹弹 play 两种都认，
   /// 编码后不必再操心空格、`|`、`#`、`%` 这些字符。
   @visibleForTesting
   static String buildUri(String mediaPath) =>
@@ -54,9 +55,10 @@ class DandanplayLauncher {
   static List<String> buildArguments(List<String> mediaPaths) =>
       List<String>.of(mediaPaths);
 
-  /// 拉起弹弹play 播放 [mediaPaths]。
+  /// 拉起弹弹 play 播放 [mediaPaths]。
   ///
-  /// [executable] 留空时走专用链，这时只会带 [mediaPaths] 的第一个文件。
+  /// [executable] 是 [DandanplayProbe.executable]；留空时走专用链，这时只会带
+  /// [mediaPaths] 的第一个文件。
   static Future<PlayResult> launch(
     String executable,
     List<String> mediaPaths, {
@@ -72,13 +74,13 @@ class DandanplayLauncher {
         buildUri(mediaPaths.first),
       );
       if (error != null) {
-        return PlayResult.failure('拉起弹弹play 失败：$error');
+        return PlayResult.failure('拉起弹弹 play 失败：$error');
       }
       return const PlayResult.success(null, 1);
     }
 
     if (!await File(target).exists()) {
-      return PlayResult.failure('找不到弹弹play：$target');
+      return PlayResult.failure('找不到弹弹 play：$target');
     }
     final String? error = await startDetached(
       target,
@@ -86,23 +88,41 @@ class DandanplayLauncher {
       workingDirectory: File(mediaPaths.first).parent.path,
     );
     if (error != null) {
-      return PlayResult.failure('启动弹弹play 失败：$error');
+      return PlayResult.failure('启动弹弹 play 失败：$error');
     }
     return PlayResult.success(target, mediaPaths.length);
   }
 
-  /// 探测弹弹play：用户指定的可执行文件是不是真的在，以及专用链有没有注册。
+  /// 探测弹弹 play：专用链有没有注册，以及能从注册命令里解析出哪个可执行文件。
   ///
-  /// 两条都查是为了让设置页的「验证」能把现状一次说清；真正播放时优先命令行
-  /// (它能带整批集数)。
-  static Future<DandanplayProbe> probe(String preferredPath) async {
-    final String path = preferredPath.trim();
+  /// 两件事是同一次查询的两个结果，但都留着有用：设置页要把现状说清 (注册到了哪个
+  /// 程序)，播放时则优先用解析出来的可执行文件走命令行 (它能带整批集数)。
+  static Future<DandanplayProbe> probe() async {
+    final String? command = await protocolCommand();
+    final String? path = command == null ? null : parseExecutable(command);
     return DandanplayProbe(
-      executable: path.isEmpty
-          ? null
-          : (await File(path).exists() ? path : null),
-      protocolCommand: await protocolCommand(),
+      executable: path != null && await File(path).exists() ? path : null,
+      protocolCommand: command,
     );
+  }
+
+  /// 从专用链的注册命令里取出可执行文件路径。
+  ///
+  /// 实测本机注册值是 `"C:\Users\...\Programs\弹弹play\dandanplay.exe" "%1"`：
+  /// 第一段带引号的程序路径，后面跟参数。没加引号的那种 (路径里也没有空格) 按第一
+  /// 个 `.exe` 截断；两种都解析不出时给 null，调用方退回专用链。
+  @visibleForTesting
+  static String? parseExecutable(String command) {
+    final String trimmed = command.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    if (trimmed.startsWith('"')) {
+      final int end = trimmed.indexOf('"', 1);
+      return end <= 1 ? null : trimmed.substring(1, end);
+    }
+    final int exe = trimmed.toLowerCase().indexOf('.exe');
+    return exe < 0 ? null : trimmed.substring(0, exe + 4);
   }
 
   /// 查 `ddplay:` 专用链在系统里注册到了哪个程序

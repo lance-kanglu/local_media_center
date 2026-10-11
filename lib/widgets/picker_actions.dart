@@ -151,41 +151,12 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
 /// 弹出文件选择器挑一个 mpv 可执行文件。
 Future<String?> pickMpvExecutable(BuildContext context) async {
   final AppState state = AppScope.read(context);
-  return _pickExecutable(
-    context,
-    title: '选择 mpv 可执行文件',
-    filterName: 'mpv (mpv.exe)',
-    initialDirectory: _directoryOf(state.player.mpvExecutable),
-  );
-}
-
-/// 弹出文件选择器挑一个弹弹play 可执行文件。
-Future<String?> pickDandanplayExecutable(BuildContext context) async {
-  final AppState state = AppScope.read(context);
-  final String? resolved = state.player.dandanplayProbe?.executable;
-  return _pickExecutable(
-    context,
-    title: '选择弹弹play 可执行文件',
-    filterName: '弹弹play (dandanplay.exe)',
-    initialDirectory: _directoryOf(
-      resolved ?? state.config.settings.dandanplayPath,
-    ),
-  );
-}
-
-/// 选一个 `.exe`：起点优先用已经识别到的那个可执行文件，其次用配置里写的路径。
-Future<String?> _pickExecutable(
-  BuildContext context, {
-  required String title,
-  required String filterName,
-  String? initialDirectory,
-}) async {
   final PickerResult result = await _withPickerHint(
     context,
     () => FolderPicker.pickFile(
-      title: title,
-      initialDirectory: initialDirectory,
-      filterName: filterName,
+      title: '选择 mpv 可执行文件',
+      initialDirectory: _directoryOf(state.player.mpvExecutable),
+      filterName: 'mpv (mpv.exe)',
       filterSpec: '*.exe',
     ),
   );

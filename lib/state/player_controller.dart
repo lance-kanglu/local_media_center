@@ -16,7 +16,7 @@ import 'settings_controller.dart';
 /// 播放调度：探测当前选中的播放器、把播放请求交给它，并把播放写进「继续观看」。
 ///
 /// 探测只做当前那一档的事 —— 选系统默认时既不找 mpv 也不查注册表，选 mpv 时也不去
-/// 碰弹弹play；换播放器时重新探一次。续播位置仍然只有 mpv 会留给应用
+/// 碰弹弹 play；换播放器时重新探一次。续播位置仍然只有 mpv 会留给应用
 /// (watch_later，见 [resumePointFor])，另外两档退回应用自己的播放记录。
 class PlayerController extends ChangeNotifier {
   PlayerController(
@@ -47,7 +47,7 @@ class PlayerController extends ChangeNotifier {
   /// 控制台子系统检查，测试里替换成同步替身 (见 [MpvConsoleCheckHandler])。
   final MpvConsoleCheckHandler _consoleCheckHandler;
 
-  /// 弹弹play 探测动作，测试里替换成替身以免执行 reg.exe。
+  /// 弹弹 play 探测动作，测试里替换成替身以免执行 reg.exe。
   final DandanplayProbeHandler _dandanplayProbeHandler;
 
   /// mpv 的续播记录，用来回答「上次看到第几集」。
@@ -70,7 +70,7 @@ class PlayerController extends ChangeNotifier {
   /// 探测到的 mpv 是否为控制台子系统程序 (启动时会闪黑窗)。
   bool get mpvIsConsoleBuild => _mpvConsoleBuild;
 
-  /// 弹弹play 的探测结果，当前用的不是弹弹play时为 null。
+  /// 弹弹 play 的探测结果，当前用的不是弹弹 play 时为 null。
   DandanplayProbe? get dandanplayProbe => _dandanplayProbe;
 
   /// 当前选中的播放器能不能用。
@@ -93,17 +93,16 @@ class PlayerController extends ChangeNotifier {
       case PlayerKind.dandanplay:
         final DandanplayProbe? probe = _dandanplayProbe;
         if (probe == null) {
-          return '还没探测弹弹play';
+          return '还没探测弹弹 play';
         }
         final String? executable = probe.executable;
         if (executable != null) {
-          return '已找到弹弹play：$executable (命令行拉起，可连播整批集数)';
+          return '已找到弹弹 play：$executable';
         }
-        final String? command = probe.protocolCommand;
-        if (command != null) {
-          return '弹弹play 专用链已关联：$command';
+        if (probe.protocolCommand != null) {
+          return '弹弹 play 的专用链已注册，但解析不出程序路径';
         }
-        return '没找到弹弹play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
+        return '没找到弹弹 play，请先安装它 (装完它会注册 ddplay: 专用链)';
       case PlayerKind.system:
         return '播放时把视频文件交给系统，由默认关联的程序打开';
     }
@@ -122,7 +121,7 @@ class PlayerController extends ChangeNotifier {
   /// 探测当前选中的播放器。
   ///
   /// 只探当前这一档：mpv 找可执行文件 (再顺手看看它是不是控制台子系统程序)，
-  /// 弹弹play 查指定的可执行文件与专用链注册表项，系统默认什么都不用探。
+  /// 弹弹 play 读专用链注册表项 (顺带把 dandanplay.exe 解析出来)，系统默认不用探。
   Future<void> detect() async {
     final AppSettings settings = _settings.settings;
     _mpvExecutable = null;
@@ -135,9 +134,8 @@ class PlayerController extends ChangeNotifier {
           _mpvConsoleBuild = await _consoleCheckHandler(_mpvExecutable!);
         }
       case PlayerKind.dandanplay:
-        _dandanplayProbe = await _dandanplayProbeHandler(
-          settings.dandanplayPath,
-        );
+        // 弹弹 play 的路径不落配置：它由系统里注册的 `ddplay:` 专用链推出来。
+        _dandanplayProbe = await _dandanplayProbeHandler();
       case PlayerKind.system:
         break;
     }
@@ -159,14 +157,6 @@ class PlayerController extends ChangeNotifier {
   Future<void> setMpvPath(String path) async {
     await _settings.update(
       (AppSettings current) => current.copyWith(mpvPath: path.trim()),
-    );
-    await detect();
-  }
-
-  /// 手动指定弹弹play 的可执行文件，传空字符串表示改回 `ddplay:` 专用链。
-  Future<void> setDandanplayPath(String path) async {
-    await _settings.update(
-      (AppSettings current) => current.copyWith(dandanplayPath: path.trim()),
     );
     await detect();
   }
@@ -255,8 +245,8 @@ class PlayerController extends ChangeNotifier {
   /// 从续播点接着看：把该集及其之后的集数一起交给播放器。
   ///
   /// 后面几集是为了连播不断档 —— mpv 从续播那一集的位置接着放，放完自动进下一集，
-  /// 与「播放全部」是同一种连播，只是起点不同；弹弹play 的专用链与交给系统打开这
-  /// 两条路只带得动起播那一集，多出来的集数由它们自己决定要不要接。
+  /// 与「播放全部」是同一种连播，只是起点不同；弹弹 play 的专用链与交给系统打开
+  /// 这两条路只带得动起播那一集，多出来的集数由它们自己决定要不要接。
   Future<PlayResult> playFrom(MediaSeries series, ResumePoint resume) {
     final MediaEntry entry = series.versions[resume.versionIndex];
     final int at = entry.episodes.indexWhere(
@@ -335,7 +325,7 @@ class PlayerController extends ChangeNotifier {
         }
       case PlayerKind.dandanplay:
         if (!(_dandanplayProbe?.ready ?? false)) {
-          return '没找到弹弹play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
+          return '没找到弹弹 play，请先安装它 (装完它会注册 ddplay: 专用链)';
         }
       case PlayerKind.system:
         break;
@@ -343,8 +333,9 @@ class PlayerController extends ChangeNotifier {
     return null;
   }
 
-  /// 交给当前播放器的可执行文件：mpv 是探测到的 mpv，弹弹play 是用户指定的
-  /// dandanplay.exe (留空表示走专用链)，交给系统打开时没有可执行文件。
+  /// 交给当前播放器的可执行文件：mpv 是探测到的 mpv，弹弹 play 是从专用链注册
+  /// 命令里解析出来的 dandanplay.exe (解析不出时留空，改走专用链)，交给系统打开
+  /// 时没有可执行文件。
   String _executableFor(AppSettings settings) => switch (settings.playerKind) {
     PlayerKind.mpv => _mpvExecutable ?? '',
     PlayerKind.dandanplay => _dandanplayProbe?.executable ?? '',

@@ -32,7 +32,7 @@ class ShellOpen {
   };
 
   /// 请系统打开 [target]：可以是一个文件路径，也可以是一条已注册的专用链
-  /// (例如 `ddplay:` 开头的弹弹play 专用链)。成功返回 null。
+  /// (例如 `ddplay:` 开头的弹弹 play 专用链)。成功返回 null。
   static Future<String?> open(String target) async {
     if (target.trim().isEmpty) {
       return '没有可打开的目标';

@@ -36,7 +36,7 @@ class PlayRequest {
   /// 要播放的集数，顺序即播放列表顺序。
   final List<MediaEpisode> episodes;
 
-  /// 选中播放器的可执行文件：mpv 是 mpv.exe，弹弹play 留空表示走 `ddplay:`
+  /// 选中播放器的可执行文件：mpv 是 mpv.exe，弹弹 play 留空表示走 `ddplay:`
   /// 专用链，交给系统打开时为空串。
   final String executable;
 
@@ -69,7 +69,7 @@ class PlayerLauncher {
 
   /// 播放 [request]。
   ///
-  /// [open] 是把文件或专用链交给系统的动作，只在「弹弹play 走专用链」与「交给系统
+  /// [open] 是把文件或专用链交给系统的动作，只在「弹弹 play 走专用链」与「交给系统
   /// 打开」两条路上用得到；留成参数是为了单测能注入替身 (真实调用会弹出播放窗口)。
   static Future<PlayResult> play(
     PlayRequest request, {

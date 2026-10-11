@@ -6,7 +6,7 @@ import 'dart:io';
 /// 少数环境不支持 detached 模式 (实测抛 `ProcessException`)，退回普通启动 ——
 /// 播放器是独立进程，父进程退出后仍然存活。
 ///
-/// 只负责启动，不解释失败：措辞由调用方决定 (「启动 mpv 失败」与「启动弹弹play
+/// 只负责启动，不解释失败：措辞由调用方决定 (「启动 mpv 失败」与「启动弹弹 play
 /// 失败」是同一件事的两种说法)。
 Future<String?> startDetached(
   String executable,

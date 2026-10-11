@@ -62,7 +62,7 @@ void main() {
     String? mpvExecutable = r'C:\fake\mpv.exe',
     DandanplayProbe? probe,
     List<PlayRequest>? playLog,
-    List<String>? probeLog,
+    List<DandanplayProbe>? probeLog,
   }) async {
     final InMemorySettingsStore store = InMemorySettingsStore(settings);
     final SettingsController config = SettingsController(store: store);
@@ -78,9 +78,10 @@ void main() {
       },
       detectHandler: (String preferred) async => mpvExecutable,
       consoleCheckHandler: (String path) async => false,
-      dandanplayProbeHandler: (String preferred) async {
-        probeLog?.add(preferred);
-        return probe ?? const DandanplayProbe();
+      dandanplayProbeHandler: () async {
+        final DandanplayProbe result = probe ?? const DandanplayProbe();
+        probeLog?.add(result);
+        return result;
       },
       watchLater: later,
     );
@@ -129,7 +130,7 @@ void main() {
     expect(played, isEmpty, reason: '没就绪就不该去调播放');
   });
 
-  test('切到弹弹play 会重新探测，并用探测到的 dandanplay.exe', () async {
+  test('切到弹弹 play 会重新探测，并用探测到的 dandanplay.exe', () async {
     final String path = videoFile('片名 [01].mp4');
     final List<PlayRequest> played = <PlayRequest>[];
     final env = await makePlayer(
@@ -160,7 +161,7 @@ void main() {
     expect(played.single.executable, r'C:\dandanplay-x64\dandanplay.exe');
   });
 
-  test('弹弹play 只查到专用链时也能播，可执行文件留空', () async {
+  test('弹弹 play 只查到专用链时也能播，可执行文件留空', () async {
     final String path = videoFile('片名 [01].mp4');
     final List<PlayRequest> played = <PlayRequest>[];
     final env = await makePlayer(
@@ -173,7 +174,7 @@ void main() {
     await env.player.setPlayerKind(PlayerKind.dandanplay);
 
     expect(env.player.ready, isTrue);
-    expect(env.player.statusText, contains('专用链已关联'));
+    expect(env.player.statusText, contains('解析不出程序路径'));
 
     await env.player.play(
       seriesOf(<MediaEpisode>[episodeOf(path)]),
@@ -182,7 +183,7 @@ void main() {
     expect(played.single.executable, isEmpty, reason: '留空即走专用链');
   });
 
-  test('弹弹play 两条路都探不到时拦住播放', () async {
+  test('弹弹 play 两条路都探不到时拦住播放', () async {
     final String path = videoFile('片名 [01].mp4');
     final List<PlayRequest> played = <PlayRequest>[];
     final env = await makePlayer(playLog: played);
@@ -195,7 +196,7 @@ void main() {
       <MediaEpisode>[episodeOf(path)],
     );
     expect(result.ok, isFalse);
-    expect(result.message, contains('没找到弹弹play'));
+    expect(result.message, contains('没找到弹弹 play'));
     expect(played, isEmpty);
   });
 
@@ -221,20 +222,21 @@ void main() {
     expect(env.player.recentPlays.single.seriesKey, '2018|片名');
   });
 
-  test('改弹弹play 路径会落盘，并拿着新路径重新探测一次', () async {
-    final List<String> probed = <String>[];
+  test('弹弹 play 的程序路径由探测结果给出，且不落配置', () async {
+    const DandanplayProbe detected = DandanplayProbe(
+      executable: r'C:\dandanplay-x64\dandanplay.exe',
+      protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
+    );
+    final List<DandanplayProbe> probed = <DandanplayProbe>[];
     final env = await makePlayer(
       settings: const AppSettings(playerKind: PlayerKind.dandanplay),
+      probe: detected,
       probeLog: probed,
     );
 
-    await env.player.setDandanplayPath(r'C:\dandanplay-x64\dandanplay.exe');
-
-    expect(
-      env.store.settings.dandanplayPath,
-      r'C:\dandanplay-x64\dandanplay.exe',
-    );
-    // 探测动作拿到的是刚写进配置的那条路径 (换播放器同理，见上面几条用例)。
-    expect(probed.last, r'C:\dandanplay-x64\dandanplay.exe');
+    expect(env.player.dandanplayProbe!.executable, detected.executable);
+    // 配置里没有「弹弹 play 路径」这一项：它是探测出来的，不是用户填的。
+    expect(env.store.settings.toJson().containsKey('dandanplayPath'), isFalse);
+    expect(probed.single.executable, detected.executable);
   });
 }

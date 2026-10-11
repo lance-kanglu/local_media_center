@@ -8,7 +8,7 @@ import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/system_player_launcher.dart';
 
-/// 播放分发与「弹弹play / 系统默认」两条路：真拉起进程的部分进不了单元测试
+/// 播放分发与「弹弹 play / 系统默认」两条路：真拉起进程的部分进不了单元测试
 /// (会真的弹出播放窗口)，这里只断言交给它们的那串参数与失败措辞 —— 参数错了行为
 /// 就错了却不会有任何报错，只能靠逐字断言守着 (与 `mpv_launcher_test` 同一条理由)。
 void main() {
@@ -45,7 +45,7 @@ void main() {
         DandanplayLauncher.buildUri(r'D:\视频\test.mp4'),
         'ddplay:D%3A%5C%E8%A7%86%E9%A2%91%5Ctest.mp4',
       );
-      // 空格、方括号与 & 都必须被编码：专用链是交给系统再转给弹弹play 的，
+      // 空格、方括号与 & 都必须被编码：专用链是交给系统再转给弹弹 play 的，
       // 原样留着这些字符在 URL 里会被截断或误解。
       expect(
         DandanplayLauncher.buildUri(r'D:\a b\[FLsnow&SumiSora] 01.mp4'),
@@ -103,7 +103,7 @@ void main() {
       );
 
       expect(result.ok, isFalse);
-      expect(result.message, contains('找不到弹弹play'));
+      expect(result.message, contains('找不到弹弹 play'));
     });
   });
 
@@ -129,6 +129,41 @@ void main() {
         DandanplayLauncher.parseRegCommand('    (默认)    REG_SZ    '),
         isNull,
       );
+    });
+
+    test('从注册命令里取出带引号的程序路径', () {
+      // 本机实测值 (装弹弹 play 后 HKCR\\ddplay\\shell\\open\\command 的默认值)。
+      expect(
+        DandanplayLauncher.parseExecutable(
+          r'"C:\Users\User\AppData\Local\Programs\弹弹play\dandanplay.exe" "%1"',
+        ),
+        r'C:\Users\User\AppData\Local\Programs\弹弹play\dandanplay.exe',
+      );
+      // 没加引号的那种 (路径里也没有空格) 按第一个 .exe 截断。
+      expect(
+        DandanplayLauncher.parseExecutable(r'C:\tools\dandanplay.exe %1'),
+        r'C:\tools\dandanplay.exe',
+      );
+      // 大小写不同的扩展名同样认。
+      expect(
+        DandanplayLauncher.parseExecutable(r'C:\tools\DandanPlay.EXE %1'),
+        r'C:\tools\DandanPlay.EXE',
+      );
+    });
+
+    test('解析不出程序路径时给 null (调用方退回专用链)', () {
+      expect(DandanplayLauncher.parseExecutable(''), isNull);
+      expect(DandanplayLauncher.parseExecutable('   '), isNull);
+      expect(DandanplayLauncher.parseExecutable('"" "%1"'), isNull);
+      expect(
+        DandanplayLauncher.parseExecutable(
+              'rundll32.exe some.dll,DdPlay "%1"',
+            ) ==
+            'rundll32.exe',
+        isTrue,
+        reason: '这种命令不是弹弹 play 本体，但解析结果仍会被 exists 检查筛掉',
+      );
+      expect(DandanplayLauncher.parseExecutable('没有扩展名 %1'), isNull);
     });
   });
 
@@ -214,7 +249,7 @@ void main() {
       expect(result.executable, isNull, reason: '交给系统时没有「本程序拉起的可执行文件」');
     });
 
-    test('弹弹play 留空可执行文件时走专用链', () async {
+    test('弹弹 play 留空可执行文件时走专用链', () async {
       final List<String> opened = <String>[];
       final String first = videoFile('片名 [01].mp4');
 
