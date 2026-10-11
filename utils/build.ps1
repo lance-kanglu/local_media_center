@@ -23,6 +23,16 @@ if (-not (Test-Path -LiteralPath 'pubspec.yaml')) {
     exit 1
 }
 
+# 先清掉上一次的 flutter_assets：flutter 的 copy_flutter_assets 目标没把 app.dill
+# 声明成输入 (见 flutter_tools 的 IconTreeShaker.inputs)，于是「代码里换了用哪些图标」
+# 这类 Dart 改动不会让它重跑，build\flutter_assets 里那份 tree-shaken 的
+# MaterialIcons-Regular.otf 会一直是旧的 —— 新图标在 release 包里画不出来 (实测
+# v1.32 的 check_rounded：子集停在 50 个字形，删掉重建后是 51 个)。代价只有几秒。
+$FlutterAssets = Join-Path $ProjectRoot 'build\flutter_assets'
+if (Test-Path -LiteralPath $FlutterAssets) {
+    Remove-Item -LiteralPath $FlutterAssets -Recurse -Force
+}
+
 Write-Host '正在编译 (flutter build windows --release) . . .'
 & flutter build windows --release
 if ($LASTEXITCODE -ne 0) {
