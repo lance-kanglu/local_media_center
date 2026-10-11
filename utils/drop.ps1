@@ -79,6 +79,11 @@ if (-not $TargetDir.StartsWith($DesktopDir, [StringComparison]::OrdinalIgnoreCas
     exit 1
 }
 
+# 上一轮失败可能把 Setup 产物留在 dist 里：压进新包会让「三件产物」守卫拿旧产物
+# 蒙混过关，旧的 Setup.7z 还会被 7za 当成待更新的归档接着改。打包前先清掉。
+Get-ChildItem -LiteralPath $DistDir -Filter 'Setup.*' -File -ErrorAction SilentlyContinue |
+    Remove-Item -Force
+
 Push-Location -LiteralPath $DistDir
 try {
     Write-Host '正在压缩 Setup.7z . . .'
