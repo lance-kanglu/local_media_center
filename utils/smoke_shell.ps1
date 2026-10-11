@@ -11,6 +11,8 @@
 #
 # 注意：真进程冒烟会在屏幕上闪出应用窗口 (约几秒)，属预期行为。
 
+param([switch]$Build)
+
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
@@ -166,6 +168,15 @@ function Invoke-ShellSmoke {
 }
 
 # ---------- 串起来 ----------
+
+if ($Build) {
+    Write-Host '== 先跑 utils\build.ps1 重新编译 =='
+    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $ScriptRoot 'build.ps1')
+    if ($LASTEXITCODE -ne 0) {
+        Fail-And-Exit "utils\build.ps1 失败，退出码 $LASTEXITCODE"
+    }
+    Write-Host ''
+}
 
 Invoke-NativeTests
 Invoke-ShellSmoke

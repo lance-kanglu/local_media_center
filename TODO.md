@@ -66,7 +66,7 @@
 12. **【未开始】详情页封面预热推迟 400 ms 无测试** (detail_screen.dart:289-308) —— 延时被删掉或改成并发烤没有任何用例会红。
 13. **【未开始】`watchLaterNotice` 首页横幅无 widget 测试** (home_screen.dart:69-74) —— 改回静默跳过在界面侧发现不了；对照 `configNotice` 有 home_flow_test 覆盖。
 14. **【未开始】`mpv_launcher` 的 PE 头解析与 `where.exe` ANSI 解码零单测** (mpv_launcher.dart:106,298) —— AGENTS 特意点名「别顺手统一」的两处逻辑，参照 `image_header_test.dart` 用构造字节钉住。
-15. **【未开始】`utils/smoke_shell.ps1` 的 `-Build` 是死参数** (smoke_shell.ps1:9-10,159) —— 文档与报错文案都提它，但无顶层 `param()` 也无调用 `build.ps1` 的代码。补实现或删文档。
+15. **【已完成】`utils/smoke_shell.ps1` 的 `-Build` 是死参数** (smoke_shell.ps1:9-10,159) —— 文档与报错文案都提它，但无顶层 `param()` 也无调用 `build.ps1` 的代码。补实现或删文档。已补实现：顶层 `param([switch]$Build)`，传入时先跑 `utils\build.ps1` (照 install.ps1 的子进程调法)；带 / 不带 `-Build` 各跑一遍冒烟全绿。
 16. **【未开始】`drop.ps1` 失败重跑会把上一轮残留的 `Setup.*` 打进新包** (drop.ps1:82-108) —— 7z 之前先删 `dist\Setup.*`，否则「三件产物」守卫被旧产物蒙混过关。
 17. **【未开始】`test.py` 抖动判据会把真悬挂误诊为环境问题，且无超时看门狗** (test.py:120-130,172-177) —— 硬约束违规的症状与 flutter_tester 崩溃完全相同；三连挂输出里补一句「挂点固定在同一用例时优先怀疑真实悬挂」，并给套件加超时兜底。
 18. **【未开始】`test_helpers` 只集中 9 个注入点里的 3 个** (test/test_helpers.dart) —— `playHandler` / `detectHandler` 等 6 个靠 13 个套件各自手写样板，漏配会真跑 `where.exe` / `reg.exe` 或真拉起播放器 (transition_performance_test 已处于漏配 `playHandler` 的状态)。收敛出 `fakeMpvDetect` / `fakePlay` / `fakeFingerprint` / `fakeDandanplayProbe` 与组装器。
