@@ -4,8 +4,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/screens/detail/detail_backdrop.dart';
 import 'package:local_media_center/services/cover_backdrop.dart';
 import 'package:local_media_center/services/cover_palette.dart';
+
+import 'test_helpers.dart';
 
 /// 详情页背景 (Mica 管线) 的成品验收：尺寸、不透明、遮罩方向、染色、缓存。
 ///
@@ -177,6 +180,58 @@ void main() {
       raw = await first.image.toByteData(format: ui.ImageByteFormat.rawRgba);
     });
     expect(raw, isNotNull, reason: '被驱逐的图应当还能读出像素');
+  });
+
+  testWidgets('换封面时不清空旧背景图，新的没好之前还是旧的', (WidgetTester tester) async {
+    late Uint8List png;
+    await tester.runAsync(() async {
+      png = await buildCoverPng(40, 60);
+    });
+    final Directory dir = Directory.systemTemp.createTempSync('lmc_backdrop_');
+    addTearDown(() {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+    });
+    final File coverA = File('${dir.path}${Platform.pathSeparator}a.png')
+      ..writeAsBytesSync(png);
+    final File coverB = File('${dir.path}${Platform.pathSeparator}b.png')
+      ..writeAsBytesSync(png);
+
+    // 先把 A 烤好进缓存 (真实解码走 runAsync)，widget 侧就只剩命中缓存的微任务。
+    CoverBackdropLoader.clearCache();
+    final CoverBackdrop? baked = await loadBackdrop(tester, coverA.path);
+    expect(baked, isNotNull);
+
+    await tester.pumpWidget(
+      MaterialApp(home: DetailBackdrop(coverPath: coverA.path)),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<RawImage>(find.byType(RawImage)).image,
+      same(baked!.image),
+    );
+
+    // 换到 B：测试里关掉解码让 load 立刻回 null (相当于「新的还没烤好」)，
+    // 旧图不许被清掉 —— 清掉的话键盘扫过选集时每换一张就闪一下纯底色。
+    disableRealImageLoading();
+    await tester.pumpWidget(
+      MaterialApp(home: DetailBackdrop(coverPath: coverB.path)),
+    );
+    await tester.pump();
+    expect(
+      tester.widget<RawImage>(find.byType(RawImage)).image,
+      same(baked.image),
+      reason: '新背景没就绪时留住旧图',
+    );
+
+    // 显式清空 (封面路径为空) 仍然要清。
+    await tester.pumpWidget(
+      const MaterialApp(home: DetailBackdrop(coverPath: '')),
+    );
+    await tester.pump();
+    expect(find.byType(RawImage), findsNothing);
+    enableRealImageLoading();
   });
 
   test('主色调与微调参数在参考实现给的量级上', () {
