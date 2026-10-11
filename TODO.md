@@ -6,11 +6,13 @@
 
 ## 高危
 
-1. **【未开始】详情页背景缓存驱逐会 dispose 正在绘制的 `ui.Image`** (lib/services/cover_backdrop.dart:95-101)
+1. **【已完成】详情页背景缓存驱逐会 dispose 正在绘制的 `ui.Image`** (lib/services/cover_backdrop.dart:95-101)
 
    `_remember` 按插入序 FIFO 驱逐并立即 `image.dispose()`，被驱逐的图可能正被 `DetailBackdrop` 的 `RawImage` 持有。一集一张封面、集数 >16 时必踩：进来先插入当前封面，400 ms 后 `prefetchAll` 串行烤完整版，插到第 17 张时 `keys.first` 就是屏幕上那张。
 
    修复方向 (已定)：**驱逐时不 dispose**，交给 `ui.Image` 的 GC 终结器释放 (缓存上限 16 张约 4 MB，延迟回收可接受)。
+
+   已修 (f76fb29)：驱逐只摘表，释放交给 GC；`test/cover_backdrop_test.dart` 新增用例灌过缓存上限后断言被驱逐的图未 dispose 且仍能读出像素。
 
 ## 中危
 
