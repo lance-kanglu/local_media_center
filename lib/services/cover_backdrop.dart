@@ -49,6 +49,13 @@ class CoverBackdropLoader {
   /// 上限从 8 提到 16，是因为详情页要在一部作品的十来张封面之间切换 —— 悬停哪一集
   /// 就换成哪一张 (真实媒体库是一集一张封面)。条数不够时边烤边丢，鼠标扫一遍选集
   /// 就等于每张都重新解码一次。
+  ///
+  /// 驱逐只把条目从表里摘掉，**不 dispose 那张图**：被摘掉的可能正被
+  /// `DetailBackdrop` 的 `RawImage` 持有绘制 —— 进详情页先驻留当前封面，
+  /// `prefetchAll` 烤完整版时它就是最早插入、最先被驱逐的那张 (集数一过
+  /// [maxCacheEntries] 就是常态)，dispose 了下一帧就画一张已回收的图。释放交给
+  /// `ui.Image` 的 GC 终结器，代价是显存回收推迟到没人持有为止，上限摆在这里、
+  /// 堆积可控。
   static const int maxCacheEntries = 16;
 
   static final Map<String, CoverBackdrop> _cache = <String, CoverBackdrop>{};
@@ -95,8 +102,8 @@ class CoverBackdropLoader {
   static void _remember(String path, CoverBackdrop backdrop) {
     _cache[path] = backdrop;
     while (_cache.length > maxCacheEntries) {
-      final String oldest = _cache.keys.first;
-      _cache.remove(oldest)?.image.dispose();
+      // 只摘表、不 dispose，理由见 [maxCacheEntries]。
+      _cache.remove(_cache.keys.first);
     }
   }
 

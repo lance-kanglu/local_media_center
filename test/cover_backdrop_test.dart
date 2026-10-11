@@ -139,6 +139,46 @@ void main() {
     expect(await CoverBackdropLoader.load(null), isNull);
   });
 
+  testWidgets('驱逐缓存时不许 dispose 还可能被持有的图', (WidgetTester tester) async {
+    late Uint8List png;
+    await tester.runAsync(() async {
+      png = await buildCoverPng(40, 60);
+    });
+    final Directory dir = Directory.systemTemp.createTempSync('lmc_backdrop_');
+    addTearDown(() {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+    });
+    CoverBackdropLoader.clearCache();
+
+    // 进详情页先驻留的那一张：`DetailBackdrop` 的 RawImage 会跨帧持有它。
+    final File firstCover = File('${dir.path}${Platform.pathSeparator}c0.png')
+      ..writeAsBytesSync(png);
+    final CoverBackdrop? first = await loadBackdrop(tester, firstCover.path);
+    expect(first, isNotNull);
+
+    // 再灌满并越过上限：一集一张封面时 `prefetchAll` 烤完整版就是这样，
+    // 最早插入的那张最先被驱逐。
+    for (int i = 1; i <= CoverBackdropLoader.maxCacheEntries; i++) {
+      final File cover = File('${dir.path}${Platform.pathSeparator}c$i.png')
+        ..writeAsBytesSync(png);
+      expect(await loadBackdrop(tester, cover.path), isNotNull);
+    }
+
+    // 驱逐只摘表：那张图可能还在屏幕上画着，dispose 了下一帧就是绘制已回收的图。
+    expect(
+      first!.image.debugDisposed,
+      isFalse,
+      reason: '被驱逐的图可能正被 RawImage 持有绘制，只能交给 GC 释放',
+    );
+    late ByteData? raw;
+    await tester.runAsync(() async {
+      raw = await first.image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    });
+    expect(raw, isNotNull, reason: '被驱逐的图应当还能读出像素');
+  });
+
   test('主色调与微调参数在参考实现给的量级上', () {
     // 纯红：s = 1、l = 0.5 → 权重最高的那个桶应当就是它；微调后仍是红 (暗色模式
     // 红色区间会提饱和提亮)，不会掉到灰。
