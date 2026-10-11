@@ -8,7 +8,7 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/resume_point.dart';
 import 'package:local_media_center/screens/home_screen.dart';
-import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
@@ -31,7 +31,7 @@ void main() {
   late Directory sandbox;
   late Directory library;
   late Directory watchLaterDir;
-  late List<MpvPlayRequest> playLog;
+  late List<PlayRequest> playLog;
 
   /// AVC 版：三集。
   late String avcDir;
@@ -50,7 +50,7 @@ void main() {
     watchLaterDir = Directory(
       '${sandbox.path}${Platform.pathSeparator}${WatchLaterStore.directoryName}',
     )..createSync(recursive: true);
-    playLog = <MpvPlayRequest>[];
+    playLog = <PlayRequest>[];
 
     avcDir =
         '${library.path}${Platform.pathSeparator}[2018.10] 古立特 [TRIGGER]$avcSpec';
@@ -121,12 +121,9 @@ void main() {
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
       watchLaterStore: watchLater(),
-      playHandler: (MpvPlayRequest request) async {
+      playHandler: (PlayRequest request) async {
         playLog.add(request);
-        return MpvLaunchResult.success(
-          request.executable,
-          request.episodes.length,
-        );
+        return PlayResult.success(request.executable, request.episodes.length);
       },
     );
     await state.bootstrap();

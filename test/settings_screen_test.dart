@@ -4,13 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/app_info.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_libraries.dart';
 import 'package:local_media_center/screens/settings/settings_naming.dart';
 import 'package:local_media_center/screens/settings/settings_player.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
-import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/dandanplay_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -43,20 +45,32 @@ void main() {
   Future<AppState> makeState(
     WidgetTester tester, {
     List<LibraryConfig> libraries = const <LibraryConfig>[],
+    AppSettings settings = const AppSettings(),
+    DandanplayProbe probe = const DandanplayProbe(),
+    List<String>? probeLog,
+    String? mpvExecutable,
+    InMemorySettingsStore? store,
   }) async {
     final AppState state = AppState(
-      store: InMemorySettingsStore(
-        AppSettings(
-          libraries: libraries,
-          hasCompletedFirstRun: libraries.isNotEmpty,
-        ),
-      ),
-      detectHandler: (String preferred) async => null,
+      store:
+          store ??
+          InMemorySettingsStore(
+            settings.copyWith(
+              libraries: libraries,
+              hasCompletedFirstRun: libraries.isNotEmpty,
+            ),
+          ),
+      detectHandler: (String preferred) async => mpvExecutable,
       consoleCheckHandler: (String path) async => false,
+      // 弹弹play 的探测替身：真实实现跑 reg.exe，FakeAsync 区里等不到它。
+      dandanplayProbeHandler: (String preferred) async {
+        probeLog?.add(preferred);
+        return probe;
+      },
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     return state;
@@ -93,7 +107,7 @@ void main() {
     await pumpAt(tester, state, const SettingsScreen());
 
     expect(find.text('媒体库'), findsOneWidget);
-    expect(find.text('播放器 (mpv)'), findsOneWidget);
+    expect(find.text('播放器'), findsOneWidget);
     expect(find.text('标签知识'), findsOneWidget);
     expect(find.text('命名规则'), findsOneWidget);
     expect(find.text('扫描规则'), findsOneWidget);
@@ -305,6 +319,178 @@ void main() {
     );
   });
 
+  testWidgets('播放器下拉切换三档：面板换块、配置落盘、探测跟着换', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync();
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    final List<String> probed = <String>[];
+    final AppState state = await makeState(
+      tester,
+      store: store,
+      mpvExecutable: r'C:\fake\mpv.exe',
+      probe: const DandanplayProbe(
+        protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
+      ),
+      probeLog: probed,
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 起步是 mpv：只有 mpv 那一块，弹弹play 的路径行不该在树上。
+    expect(
+      find.byKey(const ValueKey<String>('mpv-path-input')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('dandanplay-path-input')),
+      findsNothing,
+    );
+    expect(find.textContaining('已识别'), findsOneWidget);
+    expect(_playerVerifyButton(), findsOneWidget);
+
+    await _choosePlayer(tester, '弹弹play');
+
+    // 换成弹弹play：mpv 那一块整个撤走 (含全屏 / 字幕开关)，换成它自己的路径行。
+    expect(state.config.settings.playerKind, PlayerKind.dandanplay);
+    expect(store.settings.playerKind, PlayerKind.dandanplay);
+    expect(
+      find.byKey(const ValueKey<String>('dandanplay-path-input')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey<String>('mpv-path-input')), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('mpv-fullscreen-switch')),
+      findsNothing,
+    );
+    expect(find.textContaining('专用链已关联'), findsOneWidget);
+    // 换播放器要重新探测，且探测的是弹弹play 自己那条路 (mpv 的探测结果不再挂着)。
+    expect(probed, isNotEmpty);
+
+    await _choosePlayer(tester, '系统默认');
+
+    // 系统默认那一档没有任何旋钮，也没有可验证的东西。
+    expect(state.config.settings.playerKind, PlayerKind.system);
+    expect(store.settings.playerKind, PlayerKind.system);
+    expect(find.byKey(const ValueKey<String>('mpv-path-input')), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('dandanplay-path-input')),
+      findsNothing,
+    );
+    expect(find.textContaining('交给系统'), findsOneWidget);
+    expect(_playerVerifyButton(), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(PlayerSection),
+        matching: find.byType(FilledButton),
+      ),
+      findsNothing,
+      reason: '这一档没有任何要「应用」的东西',
+    );
+  });
+
+  testWidgets('弹弹play 路径行：「应用」落盘，「自动」清空并改回专用链', (WidgetTester tester) async {
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(playerKind: PlayerKind.dandanplay),
+    );
+    final AppState state = await makeState(tester, store: store);
+    await pumpAt(tester, state, const SettingsScreen());
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('dandanplay-path-input')),
+      r'C:\dandanplay-x64\dandanplay.exe',
+    );
+    await tester.tap(_playerApplyButton());
+    await tester.pumpAndSettle();
+    expect(
+      state.config.settings.dandanplayPath,
+      r'C:\dandanplay-x64\dandanplay.exe',
+    );
+    expect(store.settings.dandanplayPath, r'C:\dandanplay-x64\dandanplay.exe');
+
+    // 「自动」= 留空走 ddplay: 专用链，输入框跟着清掉。
+    await tester.tap(find.widgetWithText(OutlinedButton, '自动'));
+    await tester.pumpAndSettle();
+    expect(state.config.settings.dandanplayPath, isEmpty);
+    expect(store.settings.dandanplayPath, isEmpty);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('dandanplay-path-input')),
+          )
+          .controller!
+          .text,
+      isEmpty,
+    );
+  });
+
+  testWidgets('弹弹play 的「验证」把命令行与专用链两条路的现状都说出来', (WidgetTester tester) async {
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(playerKind: PlayerKind.dandanplay),
+    );
+    final AppState state = await makeState(
+      tester,
+      store: store,
+      probe: const DandanplayProbe(
+        protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
+      ),
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    await tester.tap(_playerVerifyButton());
+    await tester.pumpAndSettle();
+
+    expect(find.text('弹弹play 检测结果'), findsOneWidget);
+    final SelectableText content = tester.widget<SelectableText>(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SelectableText),
+      ),
+    );
+    // 真实现里这一步会重新跑一次探测 (测试里是替身)，两条路都要有说法。
+    expect(content.data, contains('未指定 dandanplay.exe'));
+    expect(content.data, contains('ddplay:'));
+    expect(content.data, contains(r'C:\dandanplay-x64\dandanplay.exe'));
+
+    await tester.tap(find.widgetWithText(TextButton, '关闭'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+  });
+
+  testWidgets('播放器下拉与同一面板里的输入框同款：等高', (WidgetTester tester) async {
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(),
+    );
+    final AppState state = await makeState(tester, store: store);
+    // 桌面端主题的 VisualDensity 是 compact，测试环境默认按 android 解析成 standard，
+    // 不还原真机密度这条断言就是假通过 (见 AGENTS.md 的同名约定)。
+    await pumpAt(
+      tester,
+      state,
+      const SettingsScreen(),
+      theme: AppTheme.dark().copyWith(visualDensity: VisualDensity.compact),
+    );
+
+    final Finder dropdown = find.byType(DropdownButton<PlayerKind>);
+    expect(dropdown, findsOneWidget, reason: '设置页的播放器下拉只有这一个');
+    // 与同栏输入框一样，画底色与边框的是 InputDecorator 内部那个 CustomPaint。
+    double paintedHeight(Finder target) => tester
+        .getSize(
+          find.descendant(of: target, matching: find.byType(CustomPaint)),
+        )
+        .height;
+    expect(paintedHeight(dropdown), AppTheme.controlHeight);
+    expect(
+      paintedHeight(dropdown),
+      _paintedFieldHeight(tester, 'mpv-path-input'),
+      reason: '下拉与下面那一行的输入框画出来一样高',
+    );
+  });
+
   testWidgets('字幕文件夹名那行：说明在标题下面，输入框拉长到「应用」之前，右缘与上面齐平', (
     WidgetTester tester,
   ) async {
@@ -379,8 +565,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -408,8 +594,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -477,8 +663,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -555,8 +741,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
 
@@ -602,8 +788,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -642,8 +828,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -668,8 +854,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     expect(state.library.scannedTagTexts, isNull);
@@ -705,8 +891,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -739,8 +925,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -789,6 +975,27 @@ Finder _playerApplyButton() => find.descendant(
   of: find.byType(PlayerSection),
   matching: find.widgetWithText(FilledButton, '应用'),
 );
+
+/// 播放器面板标题行右侧的「验证」(系统默认那一档没有这个按钮)。
+Finder _playerVerifyButton() => find.descendant(
+  of: find.byType(PlayerSection),
+  matching: find.widgetWithText(TextButton, '验证'),
+);
+
+/// 在播放器下拉里选一档。
+///
+/// 展开后的菜单项也是一个 `Text`，与页面上别处的同名文字 (例如描述文字里的
+/// 「弹弹play」) 分不开，所以按「菜单那个 ListView 里 + 文案」定位 —— 设置页
+/// 整页用的是 SingleChildScrollView，树上的 ListView 只有菜单自己。
+Future<void> _choosePlayer(WidgetTester tester, String label) async {
+  await tester.tap(find.byType(DropdownButton<PlayerKind>));
+  await tester.pumpAndSettle();
+  expect(find.byType(ListView), findsOneWidget, reason: '菜单是树上唯一的 ListView');
+  await tester.tap(
+    find.descendant(of: find.byType(ListView), matching: find.text(label)),
+  );
+  await tester.pumpAndSettle();
+}
 
 /// 命名规则面板右下角的「应用」按钮。
 Finder _namingApplyButton() => find.descendant(

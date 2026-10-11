@@ -9,7 +9,7 @@ import 'package:local_media_center/screens/detail/detail_hero.dart'
     show DetailHero, explorerOpenArguments;
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
-import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -32,7 +32,7 @@ void main() {
   late Directory sandbox;
   late Directory library;
   late InMemorySettingsStore store;
-  late List<MpvPlayRequest> playLog;
+  late List<PlayRequest> playLog;
 
   const String avc =
       '[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio][XKsub][BDRip 1080p AVC-8bit AAC][zh-Hans]';
@@ -52,7 +52,7 @@ void main() {
     sandbox = Directory.systemTemp.createTempSync('lmc_flow_');
     library = Directory('${sandbox.path}${Platform.pathSeparator}动画')
       ..createSync();
-    playLog = <MpvPlayRequest>[];
+    playLog = <PlayRequest>[];
 
     final List<int> cover = base64Decode(_coverPngBase64);
     writeFile(
@@ -99,12 +99,9 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async {
+      playHandler: (PlayRequest request) async {
         playLog.add(request);
-        return MpvLaunchResult.success(
-          request.executable,
-          request.episodes.length,
-        );
+        return PlayResult.success(request.executable, request.episodes.length);
       },
     );
     // 配置走内存、扫描走同步通道，整个引导过程只有微任务，可以直接 await。
@@ -429,7 +426,7 @@ void main() {
     await tester.pump();
 
     expect(playLog.length, 1);
-    final MpvPlayRequest request = playLog.single;
+    final PlayRequest request = playLog.single;
     expect(request.episodes.length, 1);
     expect(request.episodes.single.fileName, 'SSSS.古立特 [02].mp4');
     expect(request.title, 'SSSS.古立特');
@@ -599,8 +596,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpApp(tester, state);
@@ -624,8 +621,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpApp(tester, state);
@@ -644,12 +641,9 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async {
+      playHandler: (PlayRequest request) async {
         playLog.add(request);
-        return MpvLaunchResult.success(
-          request.executable,
-          request.episodes.length,
-        );
+        return PlayResult.success(request.executable, request.episodes.length);
       },
     );
     await state.bootstrap();
@@ -702,8 +696,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpApp(tester, state);
@@ -730,8 +724,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await restarted.bootstrap();
     expect(restarted.catalog.activeLibraryPath, second.path);
@@ -763,8 +757,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpApp(tester, state);

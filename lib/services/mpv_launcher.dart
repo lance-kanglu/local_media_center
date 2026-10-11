@@ -4,15 +4,18 @@ import 'dart:isolate';
 
 import 'package:flutter/foundation.dart';
 
-import '../models/media_episode.dart';
 import '../models/media_library.dart';
+import '../utils/detached_process.dart';
+import 'play_result.dart';
 
-/// 一次播放请求的完整描述。
+/// 交给 mpv 的一次调用：可执行文件 + 那几个只属于 mpv 的旋钮。
+///
+/// 要播放哪些文件由调用方 ([MpvLauncher.launch] 的第二个参数) 给出 —— 那些文件是
+/// 不是还在，也在更外面一层 ([PlayerLauncher.play]) 确认过了。
 @immutable
 class MpvPlayRequest {
   const MpvPlayRequest({
     required this.executable,
-    required this.episodes,
     this.title,
     this.episodeTitle,
     this.subtitleDirs = const <String>[],
@@ -22,9 +25,6 @@ class MpvPlayRequest {
 
   /// mpv 可执行文件的绝对路径。
   final String executable;
-
-  /// 要播放的集数，顺序即播放列表顺序。
-  final List<MediaEpisode> episodes;
 
   /// 写进 mpv 窗口标题与 OSD 的作品名。
   final String? title;
@@ -46,11 +46,6 @@ class MpvPlayRequest {
   final String? watchLaterDir;
 }
 
-/// 实际拉起 mpv 的函数签名，便于测试注入替身。
-typedef MpvPlayHandler = Future<MpvLaunchResult> Function(
-  MpvPlayRequest request,
-);
-
 /// 探测 mpv 路径的函数签名，便于测试注入替身。
 typedef MpvDetectHandler = Future<String?> Function(String preferredPath);
 
@@ -59,24 +54,7 @@ typedef MpvDetectHandler = Future<String?> Function(String preferredPath);
 /// 到达，await 它会让测试无限等待 (见 test/test_helpers.dart 顶部说明)。
 typedef MpvConsoleCheckHandler = Future<bool> Function(String executablePath);
 
-/// 启动 mpv 的结果。
-class MpvLaunchResult {
-  const MpvLaunchResult.success(this.executable, this.playedCount)
-    : ok = true,
-      message = null;
-
-  const MpvLaunchResult.failure(this.message)
-    : ok = false,
-      executable = null,
-      playedCount = 0;
-
-  final bool ok;
-  final String? message;
-  final String? executable;
-  final int playedCount;
-}
-
-/// mpv 的定位与调起。本应用自身不具备任何播放能力，所有播放都交给 mpv。
+/// mpv 的定位与调起。本应用自身不具备任何播放能力，所有播放都交给外部播放器。
 class MpvLauncher {
   const MpvLauncher._();
 
@@ -216,34 +194,26 @@ class MpvLauncher {
     ];
   }
 
-  /// 用 mpv 播放若干集，播放列表顺序即 [MpvPlayRequest.episodes] 的顺序。
+  /// 用 mpv 播放 [mediaPaths] 这几个文件，播放列表顺序与传入顺序一致。
   ///
-  /// 作品名会写进 mpv 的窗口标题与 OSD (`--force-media-title`)；同时开启
-  /// `--save-position-on-quit`，由 mpv 自己记住播放进度并在下次续播。
-  static Future<MpvLaunchResult> play(MpvPlayRequest request) async {
+  /// 文件是否还在由调用方 ([PlayerLauncher.play]) 先确认过，这里只负责把参数拼好、
+  /// 把续播目录建出来、把进程拉起来。作品名会写进 mpv 的窗口标题与 OSD
+  /// (`--force-media-title`)；同时开启 `--save-position-on-quit`，由 mpv 自己记住
+  /// 播放进度并在下次续播。
+  static Future<PlayResult> launch(
+    MpvPlayRequest request,
+    List<String> mediaPaths,
+  ) async {
     final String executable = request.executable;
-    final List<MediaEpisode> episodes = request.episodes;
 
-    if (episodes.isEmpty) {
-      return const MpvLaunchResult.failure('没有可播放的视频文件');
+    if (mediaPaths.isEmpty) {
+      return const PlayResult.failure('没有可播放的视频文件');
     }
     if (!await File(executable).exists()) {
-      return MpvLaunchResult.failure('找不到 mpv：$executable');
+      return PlayResult.failure('找不到 mpv：$executable');
     }
 
-    // 逐集确认文件还在，几十上百次 stat 并发发出，不阻塞 UI 线程。
-    final List<bool> present = await Future.wait(<Future<bool>>[
-      for (final MediaEpisode episode in episodes) File(episode.path).exists(),
-    ]);
-    final List<String> existing = <String>[
-      for (int i = 0; i < episodes.length; i++)
-        if (present[i]) episodes[i].path,
-    ];
-    if (existing.isEmpty) {
-      return const MpvLaunchResult.failure('视频文件已不存在，请重新扫描媒体库');
-    }
-
-    final List<String> args = buildArguments(request, existing);
+    final List<String> args = buildArguments(request, mediaPaths);
 
     // mpv 不会创建还不存在的续播目录 (实测：目录不在时它只是不写记录)，先建好；
     // 建不出来也不拦播放，续播会退回应用自己的播放记录。
@@ -256,32 +226,15 @@ class MpvLauncher {
       }
     }
 
-    final String workDir = File(existing.first).parent.path;
-    try {
-      await Process.start(
-        executable,
-        args,
-        workingDirectory: workDir,
-        mode: ProcessStartMode.detached,
-        runInShell: false,
-      );
-    } on ProcessException {
-      // 少数环境不支持 detached 模式，退回普通启动；mpv 是独立进程，
-      // 父进程退出后仍会继续存活。
-      try {
-        await Process.start(
-          executable,
-          args,
-          workingDirectory: workDir,
-          runInShell: false,
-        );
-      } on Object catch (error) {
-        return MpvLaunchResult.failure('启动 mpv 失败：$error');
-      }
-    } on Object catch (error) {
-      return MpvLaunchResult.failure('启动 mpv 失败：$error');
+    final String? error = await startDetached(
+      executable,
+      args,
+      workingDirectory: File(mediaPaths.first).parent.path,
+    );
+    if (error != null) {
+      return PlayResult.failure('启动 mpv 失败：$error');
     }
-    return MpvLaunchResult.success(executable, existing.length);
+    return PlayResult.success(executable, mediaPaths.length);
   }
 
   /// 单集播放时把集数拼进标题，多集播放时只显示系列名。

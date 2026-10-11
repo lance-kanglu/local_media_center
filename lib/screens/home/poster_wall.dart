@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/media_entry.dart';
 import '../../models/media_episode.dart';
 import '../../models/resume_point.dart';
-import '../../services/mpv_launcher.dart';
+import '../../services/play_result.dart';
 import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
@@ -125,7 +125,7 @@ Future<void> _playPreferred(
 
   final ResumePoint? resume = state.player.resumePointFor(series);
   if (resume != null) {
-    final MpvLaunchResult resumed = await state.player.playFrom(series, resume);
+    final PlayResult resumed = await state.player.playFrom(series, resume);
     if (!resumed.ok && resumed.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(resumed.message!)));
     }
@@ -141,7 +141,7 @@ Future<void> _playPreferred(
     return;
   }
 
-  final MpvLaunchResult result = await state.player.play(series, <MediaEpisode>[
+  final PlayResult result = await state.player.play(series, <MediaEpisode>[
     first,
   ], episodeLabel: first.label);
   if (!result.ok && result.message != null) {

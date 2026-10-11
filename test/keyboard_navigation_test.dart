@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
-import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -33,14 +33,14 @@ void main() {
 
   late Directory sandbox;
   late Directory library;
-  late List<MpvPlayRequest> playLog;
+  late List<PlayRequest> playLog;
 
   setUp(() {
     disableRealImageLoading();
     sandbox = Directory.systemTemp.createTempSync('lmc_keyboard_');
     library = Directory('${sandbox.path}${Platform.pathSeparator}动画')
       ..createSync();
-    playLog = <MpvPlayRequest>[];
+    playLog = <PlayRequest>[];
 
     const String spec = '[VCB-Studio][BDRip 1080p AVC-8bit AAC][zh-Hans]';
     for (int i = 0; i < titles.length; i++) {
@@ -85,12 +85,9 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async {
+      playHandler: (PlayRequest request) async {
         playLog.add(request);
-        return MpvLaunchResult.success(
-          request.executable,
-          request.episodes.length,
-        );
+        return PlayResult.success(request.executable, request.episodes.length);
       },
     );
     await state.bootstrap();

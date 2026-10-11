@@ -12,7 +12,7 @@ import 'package:local_media_center/models/watched_mark.dart';
 import 'package:local_media_center/screens/detail/detail_episodes.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
-import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -107,8 +107,8 @@ void main() {
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
       fingerprintHandler: fakeFingerprint,
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     return state;
@@ -318,8 +318,8 @@ void main() {
         readPaths.add(path);
         return 'fp:$path';
       },
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpApp(tester, state);

@@ -1,5 +1,4 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
 
 /// mpv 的命令行组装：全屏开关与字幕搜索目录。
@@ -7,27 +6,15 @@ import 'package:local_media_center/services/mpv_launcher.dart';
 /// 真实拉起 mpv 的用例在 `test_integration/`，这里只断言传出去的那串参数 —— 参数错了
 /// 播放行为就错了，却不会有任何报错，只能靠逐字断言守着。
 void main() {
-  MediaEpisode episode(String name) => MediaEpisode(
-    path: 'D:\\媒体库\\作品\\$name',
-    fileName: name,
-    displayName: name,
-    number: '01',
-    numberValue: 1,
-  );
-
   MpvPlayRequest request({
     bool fullscreen = false,
     List<String> subtitleDirs = const <String>[],
     String? title = '作品名',
     String? episodeTitle,
-    int episodeCount = 1,
     String? watchLaterDir,
   }) {
     return MpvPlayRequest(
       executable: r'C:\tools\mpv.exe',
-      episodes: <MediaEpisode>[
-        for (int i = 1; i <= episodeCount; i++) episode('作品 [$i].mkv'),
-      ],
       title: title,
       episodeTitle: episodeTitle,
       subtitleDirs: subtitleDirs,
@@ -104,7 +91,7 @@ void main() {
       expect(single, '--force-media-title=作品名 · 第 01 集');
 
       final String multi = MpvLauncher.buildArguments(
-        request(episodeTitle: '第 01 集', episodeCount: 3),
+        request(episodeTitle: '第 01 集'),
         <String>[
           r'D:\媒体库\作品\作品 [01].mkv',
           r'D:\媒体库\作品\作品 [02].mkv',

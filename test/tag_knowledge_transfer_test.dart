@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
-import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/tag_knowledge_transfer.dart';
@@ -109,10 +109,8 @@ void main() {
         consoleCheckHandler: (String path) async => false,
         scanHandler: scanWithoutIsolate,
         cacheStore: const NullScanCacheStore(),
-        playHandler: (MpvPlayRequest request) async => MpvLaunchResult.success(
-          request.executable,
-          request.episodes.length,
-        ),
+        playHandler: (PlayRequest request) async =>
+            PlayResult.success(request.executable, request.episodes.length),
       );
       await state.bootstrap();
       return state;

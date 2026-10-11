@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../services/dandanplay_launcher.dart';
 import '../services/mpv_launcher.dart';
+import '../services/player_launcher.dart';
 import '../services/scan_cache.dart';
 import '../services/settings_store.dart';
 import '../services/video_fingerprint.dart';
@@ -22,9 +24,10 @@ export 'library_controller.dart' show LibraryScanHandler;
 class AppState extends ChangeNotifier {
   factory AppState({
     SettingsStore? store,
-    MpvPlayHandler? playHandler,
+    PlayHandler? playHandler,
     MpvDetectHandler? detectHandler,
     MpvConsoleCheckHandler? consoleCheckHandler,
+    DandanplayProbeHandler? dandanplayProbeHandler,
     LibraryScanHandler? scanHandler,
     WatchLaterStore? watchLaterStore,
     ScanCacheStore? cacheStore,
@@ -45,6 +48,7 @@ class AppState extends ChangeNotifier {
         playHandler: playHandler,
         detectHandler: detectHandler,
         consoleCheckHandler: consoleCheckHandler,
+        dandanplayProbeHandler: dandanplayProbeHandler,
         watchLater: watchLaterStore,
       ),
       WatchedController(config, fingerprint: fingerprintHandler),
@@ -78,7 +82,7 @@ class AppState extends ChangeNotifier {
   /// 浏览域：搜索 / 选库 / 排序后的海报墙视图。
   final CatalogController catalog;
 
-  /// 播放域：mpv 探测、拉起、续播。
+  /// 播放域：播放器探测、拉起、续播。
   final PlayerController player;
 
   /// 标记域：分集的「已看完」标记 (纯用户行为，与续播无关)。
@@ -86,10 +90,10 @@ class AppState extends ChangeNotifier {
 
   bool _booting = true;
 
-  /// 启动编排 (读配置 / 探测 mpv) 还没跑完。扫描不算在内：墙先出来，扫描随后刷新。
+  /// 启动编排 (读配置 / 探测播放器) 还没跑完。扫描不算在内：墙先出来，扫描随后刷新。
   bool get booting => _booting;
 
-  /// 读取配置、探测 mpv、按需自动扫描。
+  /// 读取配置、探测播放器、按需自动扫描。
   ///
   /// [openTarget] 来自启动参数：可以是一个海报入口目录的路径，也可以是一段标题关键字，
   /// 扫描完成后由首页取出并直接打开对应作品。

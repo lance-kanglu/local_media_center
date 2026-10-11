@@ -22,7 +22,7 @@ class WelcomePane extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    final bool mpvReady = state.player.mpvExecutable != null;
+    final bool playerReady = state.player.ready;
 
     return Center(
       child: SingleChildScrollView(
@@ -120,20 +120,18 @@ class WelcomePane extends StatelessWidget {
                 Row(
                   children: <Widget>[
                     Icon(
-                      mpvReady
+                      playerReady
                           ? Icons.check_circle_rounded
                           : Icons.warning_amber_rounded,
                       size: 15,
-                      color: mpvReady
+                      color: playerReady
                           ? const Color(0xFF6FCF97)
                           : AppTheme.accent,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        mpvReady
-                            ? '已找到 mpv：${state.player.mpvExecutable}'
-                            : '未找到 mpv，播放前请在设置里指定 mpv.exe 的路径',
+                        state.player.statusText,
                         style: const TextStyle(
                           fontSize: 11.5,
                           color: AppTheme.textSecondary,

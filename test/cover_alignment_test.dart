@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
-import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -23,7 +23,7 @@ import 'test_helpers.dart';
 void main() {
   late Directory sandbox;
   late Directory library;
-  late List<MpvPlayRequest> playLog;
+  late List<PlayRequest> playLog;
 
   /// 横向封面：800 × 538，与库里那批光盘包装一致 (1.487)。
   const double wideRatio = 800 / 538;
@@ -45,7 +45,7 @@ void main() {
     sandbox = Directory.systemTemp.createTempSync('lmc_align_');
     library = Directory('${sandbox.path}${Platform.pathSeparator}动画')
       ..createSync();
-    playLog = <MpvPlayRequest>[];
+    playLog = <PlayRequest>[];
 
     writeCover('[2026.10] 光盘包装 [Tag]', 800, 538);
     File(
@@ -78,12 +78,9 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async {
+      playHandler: (PlayRequest request) async {
         playLog.add(request);
-        return MpvLaunchResult.success(
-          request.executable,
-          request.episodes.length,
-        );
+        return PlayResult.success(request.executable, request.episodes.length);
       },
     );
     await state.bootstrap();
@@ -199,8 +196,8 @@ void main() {
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
-      playHandler: (MpvPlayRequest request) async =>
-          MpvLaunchResult.success(request.executable, request.episodes.length),
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpApp(tester, state);

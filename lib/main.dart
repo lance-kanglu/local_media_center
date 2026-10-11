@@ -6,7 +6,7 @@ import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'widgets/back_navigation.dart';
 
-/// 本地媒体中心：以海报墙浏览本地媒体库，播放一律交给 mpv。
+/// 本地媒体中心：以海报墙浏览本地媒体库，播放交给本机的播放器 (mpv / 弹弹play / 系统默认)。
 ///
 /// 可选启动参数：一个海报入口目录的路径，或一段标题关键字。
 /// 传入后启动完成即直接打开对应作品的详情页。
@@ -49,7 +49,7 @@ class _LocalMediaCenterAppState extends State<LocalMediaCenterApp> {
   @override
   void initState() {
     super.initState();
-    // 读配置 → 探测 mpv → 自动扫描已配置的媒体库。
+    // 读配置 → 探测选中的播放器 → 自动扫描已配置的媒体库。
     _state.bootstrap(openTarget: widget.openTarget);
   }
 

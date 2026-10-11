@@ -9,7 +9,7 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
-import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -259,10 +259,8 @@ void main() {
               order.add('scan');
               return sampleReport();
             },
-        playHandler: (MpvPlayRequest request) async => MpvLaunchResult.success(
-          request.executable,
-          request.episodes.length,
-        ),
+        playHandler: (PlayRequest request) async =>
+            PlayResult.success(request.executable, request.episodes.length),
       );
       inner.cached = sampleReport();
       inner.cachedContext = state.library.cacheContext();

@@ -10,7 +10,7 @@ import '../models/media_episode.dart';
 import '../models/resume_point.dart';
 import '../services/cover_backdrop.dart';
 import '../services/image_decode_switch.dart';
-import '../services/mpv_launcher.dart';
+import '../services/play_result.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import '../state/watched_controller.dart';
@@ -378,7 +378,7 @@ class _DetailScreenState extends State<DetailScreen> {
     String? label,
   ) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final MpvLaunchResult result = await state.player.play(
+    final PlayResult result = await state.player.play(
       series,
       episodes,
       episodeLabel: label,
@@ -396,7 +396,7 @@ class _DetailScreenState extends State<DetailScreen> {
     ResumePoint resume,
   ) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
-    final MpvLaunchResult result = await state.player.playFrom(series, resume);
+    final PlayResult result = await state.player.playFrom(series, resume);
     if (!result.ok && result.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(result.message!)));
     }
@@ -404,7 +404,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
   /// 切换这一集的「已看完」。
   ///
-  /// 标记与续播互不干涉：这里不碰播放记录，也不动 mpv 的续播点；成功时不弹提示
+  /// 标记与续播互不干涉：这里不碰播放记录，也不动播放器的续播点；成功时不弹提示
   /// (卡片自己会变色)，只有文件读不出来 (被删 / 被占用) 才说一句。
   Future<void> _toggleWatched(
     BuildContext context,

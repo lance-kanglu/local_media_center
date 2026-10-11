@@ -4,8 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/services/library_scanner.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 
 /// 真实环境集成测试：会调用本机的 mpv，并短暂弹出一个播放窗口。
 ///
@@ -76,8 +78,10 @@ void main() {
     final MediaEpisode episode = entry.episodes.first;
 
     final Set<int> before = await _mpvProcessIds();
-    final MpvLaunchResult result = await MpvLauncher.play(
-      MpvPlayRequest(
+    // 走真实的分发入口 (PlayerLauncher)，与界面点播放是同一条路。
+    final PlayResult result = await PlayerLauncher.play(
+      PlayRequest(
+        kind: PlayerKind.mpv,
         executable: executable,
         episodes: <MediaEpisode>[episode],
         title: entry.meta.title,
@@ -110,13 +114,17 @@ void main() {
 
 /// 列出当前正在运行的 mpv 进程 id。
 Future<Set<int>> _mpvProcessIds() async {
-  final ProcessResult result = await Process.run(
-    'tasklist',
-    <String>['/FI', 'IMAGENAME eq mpv.exe', '/FO', 'CSV', '/NH'],
-    stdoutEncoding: const SystemEncoding(),
-  );
+  final ProcessResult result = await Process.run('tasklist', <String>[
+    '/FI',
+    'IMAGENAME eq mpv.exe',
+    '/FO',
+    'CSV',
+    '/NH',
+  ], stdoutEncoding: const SystemEncoding());
   final Set<int> ids = <int>{};
-  for (final String line in ((result.stdout as String?) ?? '').split(RegExp(r'\r?\n'))) {
+  for (final String line in ((result.stdout as String?) ?? '').split(
+    RegExp(r'\r?\n'),
+  )) {
     final List<String> cells = line
         .split('","')
         .map((String cell) => cell.replaceAll('"', '').trim())

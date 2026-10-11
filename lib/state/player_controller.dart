@@ -4,38 +4,51 @@ import 'package:flutter/foundation.dart';
 
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
+import '../models/player_kind.dart';
 import '../models/resume_point.dart';
+import '../services/dandanplay_launcher.dart';
 import '../services/mpv_launcher.dart';
+import '../services/player_launcher.dart';
 import '../services/settings_store.dart';
 import '../services/watch_later_store.dart';
 import 'settings_controller.dart';
 
-/// mpv 的探测与播放调度：找到 mpv、拼好命令行拉起它，并把播放写进「继续观看」。
+/// 播放调度：探测当前选中的播放器、把播放请求交给它，并把播放写进「继续观看」。
+///
+/// 探测只做当前那一档的事 —— 选系统默认时既不找 mpv 也不查注册表，选 mpv 时也不去
+/// 碰弹弹play；换播放器时重新探一次。续播位置仍然只有 mpv 会留给应用
+/// (watch_later，见 [resumePointFor])，另外两档退回应用自己的播放记录。
 class PlayerController extends ChangeNotifier {
   PlayerController(
     this._settings, {
-    MpvPlayHandler? playHandler,
+    PlayHandler? playHandler,
     MpvDetectHandler? detectHandler,
     MpvConsoleCheckHandler? consoleCheckHandler,
+    DandanplayProbeHandler? dandanplayProbeHandler,
     WatchLaterStore? watchLater,
-  }) : _playHandler = playHandler ?? MpvLauncher.play,
+  }) : _playHandler = playHandler ?? PlayerLauncher.play,
        _detectHandler =
            detectHandler ??
            ((String preferred) => MpvLauncher.detect(preferred: preferred)),
        _consoleCheckHandler =
            consoleCheckHandler ?? MpvLauncher.isConsoleSubsystem,
+       _dandanplayProbeHandler =
+           dandanplayProbeHandler ?? DandanplayLauncher.probe,
        _watchLater = watchLater ?? const WatchLaterStore();
 
   final SettingsController _settings;
 
-  /// 真正拉起 mpv 的动作，测试里替换成替身以便断言播放请求。
-  final MpvPlayHandler _playHandler;
+  /// 真正拉起播放器的动作，测试里替换成替身以便断言播放请求。
+  final PlayHandler _playHandler;
 
   /// mpv 探测动作，测试里替换成替身以免执行 where.exe。
   final MpvDetectHandler _detectHandler;
 
   /// 控制台子系统检查，测试里替换成同步替身 (见 [MpvConsoleCheckHandler])。
   final MpvConsoleCheckHandler _consoleCheckHandler;
+
+  /// 弹弹play 探测动作，测试里替换成替身以免执行 reg.exe。
+  final DandanplayProbeHandler _dandanplayProbeHandler;
 
   /// mpv 的续播记录，用来回答「上次看到第几集」。
   final WatchLaterStore _watchLater;
@@ -46,12 +59,55 @@ class PlayerController extends ChangeNotifier {
 
   String? _mpvExecutable;
   bool _mpvConsoleBuild = false;
+  DandanplayProbe? _dandanplayProbe;
 
-  /// 探测到的 mpv 路径，null 表示没找到。
+  /// 当前选中的播放器。
+  PlayerKind get kind => _settings.settings.playerKind;
+
+  /// 探测到的 mpv 路径，null 表示没找到 (或当前用的不是 mpv)。
   String? get mpvExecutable => _mpvExecutable;
 
   /// 探测到的 mpv 是否为控制台子系统程序 (启动时会闪黑窗)。
   bool get mpvIsConsoleBuild => _mpvConsoleBuild;
+
+  /// 弹弹play 的探测结果，当前用的不是弹弹play时为 null。
+  DandanplayProbe? get dandanplayProbe => _dandanplayProbe;
+
+  /// 当前选中的播放器能不能用。
+  ///
+  /// 交给系统打开永远是「能用」：有没有关联程序是系统的事，本程序不参与决定。
+  bool get ready => switch (kind) {
+    PlayerKind.mpv => _mpvExecutable != null,
+    PlayerKind.dandanplay => _dandanplayProbe?.ready ?? false,
+    PlayerKind.system => true,
+  };
+
+  /// 当前播放器的一行现状，引导页与设置页共用同一份措辞。
+  String get statusText {
+    switch (kind) {
+      case PlayerKind.mpv:
+        final String? executable = _mpvExecutable;
+        return executable == null
+            ? '未找到 mpv，播放前请在设置里指定 mpv.exe 的路径'
+            : '已找到 mpv：$executable';
+      case PlayerKind.dandanplay:
+        final DandanplayProbe? probe = _dandanplayProbe;
+        if (probe == null) {
+          return '还没探测弹弹play';
+        }
+        final String? executable = probe.executable;
+        if (executable != null) {
+          return '已找到弹弹play：$executable (命令行拉起，可连播整批集数)';
+        }
+        final String? command = probe.protocolCommand;
+        if (command != null) {
+          return '弹弹play 专用链已关联：$command';
+        }
+        return '没找到弹弹play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
+      case PlayerKind.system:
+        return '播放时把视频文件交给系统，由默认关联的程序打开';
+    }
+  }
 
   /// mpv 的续播记录里有解读不了的条目时的一句人话，正常时为 null。
   ///
@@ -63,19 +119,54 @@ class PlayerController extends ChangeNotifier {
   /// 最近的播放记录，最新的在最前。
   List<RecentPlay> get recentPlays => _settings.settings.recent;
 
-  /// 探测 mpv：优先用户指定的路径，留空则按 PATH 找。
+  /// 探测当前选中的播放器。
+  ///
+  /// 只探当前这一档：mpv 找可执行文件 (再顺手看看它是不是控制台子系统程序)，
+  /// 弹弹play 查指定的可执行文件与专用链注册表项，系统默认什么都不用探。
   Future<void> detect() async {
-    _mpvExecutable = await _detectHandler(_settings.settings.mpvPath);
-    if (_mpvExecutable != null) {
-      _mpvConsoleBuild = await _consoleCheckHandler(_mpvExecutable!);
+    final AppSettings settings = _settings.settings;
+    _mpvExecutable = null;
+    _mpvConsoleBuild = false;
+    _dandanplayProbe = null;
+    switch (settings.playerKind) {
+      case PlayerKind.mpv:
+        _mpvExecutable = await _detectHandler(settings.mpvPath);
+        if (_mpvExecutable != null) {
+          _mpvConsoleBuild = await _consoleCheckHandler(_mpvExecutable!);
+        }
+      case PlayerKind.dandanplay:
+        _dandanplayProbe = await _dandanplayProbeHandler(
+          settings.dandanplayPath,
+        );
+      case PlayerKind.system:
+        break;
     }
     notifyListeners();
+  }
+
+  /// 换播放器；换完按新播放器重新探测一遍。
+  Future<void> setPlayerKind(PlayerKind value) async {
+    if (_settings.settings.playerKind == value) {
+      return;
+    }
+    await _settings.update(
+      (AppSettings current) => current.copyWith(playerKind: value),
+    );
+    await detect();
   }
 
   /// 手动指定 mpv 路径，传空字符串表示改回自动探测；改完重新探测。
   Future<void> setMpvPath(String path) async {
     await _settings.update(
       (AppSettings current) => current.copyWith(mpvPath: path.trim()),
+    );
+    await detect();
+  }
+
+  /// 手动指定弹弹play 的可执行文件，传空字符串表示改回 `ddplay:` 专用链。
+  Future<void> setDandanplayPath(String path) async {
+    await _settings.update(
+      (AppSettings current) => current.copyWith(dandanplayPath: path.trim()),
     );
     await detect();
   }
@@ -112,28 +203,30 @@ class PlayerController extends ChangeNotifier {
     );
   }
 
-  /// 用 mpv 播放若干集，并写入播放记录。
-  Future<MpvLaunchResult> play(
+  /// 用当前选中的播放器播放若干集，并写入播放记录。
+  Future<PlayResult> play(
     MediaSeries series,
     List<MediaEpisode> episodes, {
     String? episodeLabel,
   }) async {
-    final String? executable = _mpvExecutable;
-    if (executable == null) {
-      return const MpvLaunchResult.failure('未找到 mpv，请在设置里指定 mpv.exe 的路径');
+    final AppSettings settings = _settings.settings;
+    final String? unavailable = _unavailableReason(settings);
+    if (unavailable != null) {
+      return PlayResult.failure(unavailable);
     }
-    final AppSettings appSettings = _settings.settings;
-    final MpvLaunchResult result = await _playHandler(
-      MpvPlayRequest(
-        executable: executable,
+
+    final PlayResult result = await _playHandler(
+      PlayRequest(
+        kind: settings.playerKind,
         episodes: episodes,
+        executable: _executableFor(settings),
         title: series.title,
         episodeTitle: episodeLabel,
-        fullscreen: appSettings.mpvFullscreen,
+        fullscreen: settings.mpvFullscreen,
         watchLaterDir: _watchLater.resolveDirectory().path,
         subtitleDirs: MpvLauncher.subtitleDirsFor(
-          autoLoad: appSettings.autoLoadSubtitles,
-          folderName: appSettings.subtitleFolderName,
+          autoLoad: settings.autoLoadSubtitles,
+          folderName: settings.subtitleFolderName,
           detected:
               _ownerOf(series, episodes)?.subtitleDirs ?? const <String>[],
         ),
@@ -141,8 +234,8 @@ class PlayerController extends ChangeNotifier {
     );
     // 播放记录写下这一批的起点 (第一集)：它是「本次是从哪一集起播的」，连播时
     // 真正的进度只有 mpv 的 watch_later 知道，所以续播先问 [resumePointFor]，
-    // 这条记录只是 mpv 记录读不到时的兜底。mpv 退出时若把条目删掉 (播完一整集
-    // 就会删)，兜底也不会指着一集已经看完的。
+    // 这条记录只是 mpv 记录读不到时的兜底 (用别的播放器时它就是唯一依据)。
+    // mpv 退出时若把条目删掉 (播完一整集就会删)，兜底也不会指着一集已经看完的。
     if (result.ok) {
       await _settings.update(
         (AppSettings current) => current.withRecent(
@@ -159,11 +252,12 @@ class PlayerController extends ChangeNotifier {
     return result;
   }
 
-  /// 从续播点接着看：把该集及其之后的集数一起交给 mpv。
+  /// 从续播点接着看：把该集及其之后的集数一起交给播放器。
   ///
   /// 后面几集是为了连播不断档 —— mpv 从续播那一集的位置接着放，放完自动进下一集，
-  /// 与「播放全部」是同一种连播，只是起点不同。
-  Future<MpvLaunchResult> playFrom(MediaSeries series, ResumePoint resume) {
+  /// 与「播放全部」是同一种连播，只是起点不同；弹弹play 的专用链与交给系统打开这
+  /// 两条路只带得动起播那一集，多出来的集数由它们自己决定要不要接。
+  Future<PlayResult> playFrom(MediaSeries series, ResumePoint resume) {
     final MediaEntry entry = series.versions[resume.versionIndex];
     final int at = entry.episodes.indexWhere(
       (MediaEpisode episode) => episode.path == resume.episode.path,
@@ -187,8 +281,8 @@ class PlayerController extends ChangeNotifier {
   ///
   /// 先看 mpv 的 watch_later：它记的是「真的播过哪个文件」，连播 (「播放全部」) 时
   /// 播到了第几集只有它知道 —— 应用自己的播放记录只记下起播的那一集，用它续播会
-  /// 从第一集重来。watch_later 读不到时 (用户在 mpv 配置里关了续播、或目录被清过)
-  /// 退回应用记录，仍然比「永远从头」强。
+  /// 从第一集重来。watch_later 读不到时 (用户在 mpv 配置里关了续播、目录被清过，
+  /// 或用的根本不是 mpv) 退回应用记录，仍然比「永远从头」强。
   ResumePoint? resumePointFor(MediaSeries series) {
     final Map<String, WatchLaterEntry> watched = _watchLaterSnapshot().entries;
     ResumePoint? best;
@@ -228,6 +322,34 @@ class PlayerController extends ChangeNotifier {
     }
     return null;
   }
+
+  /// 现在这一档还不能播时的原因；可以播时返回 null。
+  ///
+  /// 拦在这里而不是让每一档各自失败：三种「找不到播放器」的措辞只有一处维护，
+  /// 界面拿到的是同一形状的结果。
+  String? _unavailableReason(AppSettings settings) {
+    switch (settings.playerKind) {
+      case PlayerKind.mpv:
+        if (_mpvExecutable == null) {
+          return '未找到 mpv，请在设置里指定 mpv.exe 的路径';
+        }
+      case PlayerKind.dandanplay:
+        if (!(_dandanplayProbe?.ready ?? false)) {
+          return '没找到弹弹play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
+        }
+      case PlayerKind.system:
+        break;
+    }
+    return null;
+  }
+
+  /// 交给当前播放器的可执行文件：mpv 是探测到的 mpv，弹弹play 是用户指定的
+  /// dandanplay.exe (留空表示走专用链)，交给系统打开时没有可执行文件。
+  String _executableFor(AppSettings settings) => switch (settings.playerKind) {
+    PlayerKind.mpv => _mpvExecutable ?? '',
+    PlayerKind.dandanplay => _dandanplayProbe?.executable ?? '',
+    PlayerKind.system => '',
+  };
 
   /// 续播快照按「目录指纹」记忆化：指纹没变时不重读文件内容，只做一次
   /// listSync + statSync。
