@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/app_info.dart';
+import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_libraries.dart';
@@ -50,6 +52,7 @@ void main() {
     List<String>? probeLog,
     String? mpvExecutable,
     InMemorySettingsStore? store,
+    LibraryScanHandler? scanHandler,
   }) async {
     final AppState state = AppState(
       store:
@@ -67,7 +70,7 @@ void main() {
         probeLog?.add(preferred);
         return probe;
       },
-      scanHandler: scanWithoutIsolate,
+      scanHandler: scanHandler ?? scanWithoutIsolate,
       cacheStore: const NullScanCacheStore(),
       playHandler: (PlayRequest request) async =>
           PlayResult.success(request.executable, request.episodes.length),
@@ -592,6 +595,64 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(_folderIconColor(tester), AppTheme.accent);
+  });
+
+  testWidgets('扫描出错的媒体库标红 + folder_off 图标，出错优先于停用', (
+    WidgetTester tester,
+  ) async {
+    final Directory good = Directory(
+      '${sandbox.path}${Platform.pathSeparator}好库',
+    )..createSync();
+    final String badPath = '${sandbox.path}${Platform.pathSeparator}坏库';
+    final AppState state = await makeState(
+      tester,
+      libraries: <LibraryConfig>[
+        LibraryConfig(path: good.path, customName: '好库'),
+        LibraryConfig(path: badPath, customName: '坏库', enabled: false),
+      ],
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async {
+            return ScanReport(
+              libraries: <LibraryScanResult>[
+                for (final LibraryConfig library in libraries)
+                  LibraryScanResult(
+                    library: library,
+                    entries: const <MediaEntry>[],
+                    error: library.path == badPath ? '目录不存在或不可访问' : null,
+                  ),
+              ],
+              elapsed: Duration.zero,
+            );
+          },
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 出错 = 红 + folder_off：这一行同时是停用状态，出错的颜色必须赢。
+    // 换个说法就是「只有扫描出错才用红色 + folder_off_rounded」。
+    final Finder offIcons = find.descendant(
+      of: find.byType(LibrariesSection),
+      matching: find.byIcon(Icons.folder_off_rounded),
+    );
+    expect(offIcons, findsOneWidget);
+    expect(
+      tester.widget<Icon>(offIcons).color,
+      const Color(0xFFE06C75),
+      reason: '出错 = 红，且优先于停用的灰',
+    );
+
+    // 好库仍然走「在用」的琥珀金 + 普通文件夹图标。
+    expect(find.byIcon(Icons.folder_rounded), findsOneWidget);
+    expect(_folderIconColor(tester), AppTheme.accent);
+
+    // 原因文字与图标同一个红，文案是扫描给的那句而不是「N 个海报入口」。
+    final Text reason = tester.widget<Text>(find.text('目录不存在或不可访问'));
+    expect(reason.style?.color, const Color(0xFFE06C75));
   });
 
   testWidgets('没有 mpv 时能在设置页手动指定路径并落盘', (WidgetTester tester) async {

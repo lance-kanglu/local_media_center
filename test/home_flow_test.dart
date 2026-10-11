@@ -8,6 +8,7 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart'
     show DetailHero, explorerOpenArguments;
 import 'package:local_media_center/screens/detail_screen.dart';
+import 'package:local_media_center/screens/home/home_bars.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
@@ -604,6 +605,29 @@ void main() {
 
     expect(find.textContaining('已从备份'), findsOneWidget);
     expect(state.config.configNotice, isNotNull);
+  });
+
+  testWidgets('扫描出错时首页挂红色警示条并写明原因', (WidgetTester tester) async {
+    // 库路径指向不存在的目录，真实扫描器会给出「目录不存在或不可访问」。
+    final AppState state = await bootState(
+      tester,
+      settings: AppSettings(
+        libraries: <LibraryConfig>[
+          LibraryConfig(path: '${sandbox.path}${Platform.pathSeparator}不存在的库'),
+        ],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    await pumpApp(tester, state);
+
+    final NoticeBar bar = tester.widget<NoticeBar>(
+      find.byWidgetPredicate(
+        (Widget widget) =>
+            widget is NoticeBar && widget.icon == Icons.error_outline_rounded,
+      ),
+    );
+    expect(bar.color, const Color(0xFFE06C75), reason: '出错 = 红');
+    expect(bar.message, contains('目录不存在或不可访问'));
   });
 
   testWidgets('旧配置里的标签名单被清空时给出提示，并把迁移结果落盘', (WidgetTester tester) async {
