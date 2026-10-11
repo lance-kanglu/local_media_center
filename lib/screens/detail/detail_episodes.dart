@@ -59,12 +59,23 @@ class EpisodeTile extends StatefulWidget {
     super.key,
     required this.episode,
     required this.onTap,
+    this.watched = false,
+    this.onToggleWatched,
     this.onFocusChanged,
     this.focusNode,
   });
 
   final MediaEpisode episode;
   final VoidCallback onTap;
+
+  /// 用户是不是把这一集标成了「已看完」。
+  ///
+  /// 它只影响这一张卡片的样子 (常态压暗、序号换对勾)，不参与「该从哪一集续播」
+  /// 的计算 —— 标记与续播是两条互不相交的路。
+  final bool watched;
+
+  /// 切换「已看完」 (右键 / E 键)；为空时两种操作都不接。
+  final VoidCallback? onToggleWatched;
 
   /// 键盘焦点变化时上报 (方向键移到这一集时主视觉也跟着换)。
   ///
@@ -90,18 +101,32 @@ class _EpisodeTileState extends State<EpisodeTile> {
     return FocusableCard(
       // 选集卡片上「确认」与「播放」是同一件事：Enter 与空格都播这一集。
       onActivate: widget.onTap,
+      // 右键与 E 键是同一件事：切换「已看完」。
+      onToggle: widget.onToggleWatched,
+      onSecondaryActivate: widget.onToggleWatched,
       focusNode: widget.focusNode,
       onFocusChanged: widget.onFocusChanged,
       builder: (BuildContext context, bool hovered, bool focused) {
         // 焦点只由最上层那圈焦点环表达，卡片自身的底色与描边只跟着悬停走。
         final bool highlighted = hovered;
+        // 已看完：**常态整体压暗**，悬停照常提亮 (压暗与提亮都画进颜色里，
+        // 不开 Opacity 图层 —— 详情页一屏十几张卡片，每个 saveLayer 都是真金白银)。
+        final bool dimmed = widget.watched && !highlighted;
+        final Color titleColor = dimmed
+            ? AppTheme.textSecondary
+            : AppTheme.textPrimary;
+        final Color detailColor = dimmed
+            ? AppTheme.textSecondary.withValues(alpha: 0.5)
+            : AppTheme.textSecondary;
         return Stack(
           children: <Widget>[
             AnimatedContainer(
               duration: const Duration(milliseconds: 120),
               padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                color: highlighted ? AppTheme.surfaceHigh : AppTheme.surface,
+                color: highlighted
+                    ? AppTheme.surfaceHigh
+                    : (dimmed ? AppTheme.background : AppTheme.surface),
                 borderRadius: BorderRadius.circular(9),
                 border: Border.all(
                   color: highlighted
@@ -118,29 +143,16 @@ class _EpisodeTileState extends State<EpisodeTile> {
                     decoration: BoxDecoration(
                       color: highlighted
                           ? AppTheme.accent.withValues(alpha: 0.2)
-                          : Colors.white.withValues(alpha: 0.05),
+                          : Colors.white.withValues(
+                              alpha: dimmed ? 0.03 : 0.05,
+                            ),
                       borderRadius: BorderRadius.circular(6),
                     ),
                     // 没有集数时用场记板顶上：这里再画一次三角播放键，会和行尾那颗
                     // 播放图标重复，看不出这个位置在说什么。
-                    child: episode.number == null
-                        ? Icon(
-                            Icons.movie_creation_rounded,
-                            size: 18,
-                            color: highlighted
-                                ? AppTheme.accent
-                                : AppTheme.textPrimary,
-                          )
-                        : Text(
-                            episode.number!,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                              color: highlighted
-                                  ? AppTheme.accent
-                                  : AppTheme.textPrimary,
-                            ),
-                          ),
+                    // 已看完的换成对勾：压暗只是「暗」，说不出暗的原因，一个明确的
+                    // 符号才让人一眼看出这是「已看完」而不是「不可用」。
+                    child: _buildBadge(episode, highlighted),
                   ),
                   const SizedBox(width: 11),
                   Expanded(
@@ -152,7 +164,11 @@ class _EpisodeTileState extends State<EpisodeTile> {
                           episode.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 13, height: 1.2),
+                          style: TextStyle(
+                            fontSize: 13,
+                            height: 1.2,
+                            color: titleColor,
+                          ),
                         ),
                         if (details.isNotEmpty) ...<Widget>[
                           const SizedBox(height: 3),
@@ -160,9 +176,9 @@ class _EpisodeTileState extends State<EpisodeTile> {
                             details.join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
-                              color: AppTheme.textSecondary,
+                              color: detailColor,
                               height: 1.2,
                             ),
                           ),
@@ -181,7 +197,9 @@ class _EpisodeTileState extends State<EpisodeTile> {
                           Icons.play_circle_fill_rounded,
                           size: 19,
                           color: Color.lerp(
-                            AppTheme.textSecondary.withValues(alpha: 0.25),
+                            AppTheme.textSecondary.withValues(
+                              alpha: widget.watched ? 0.12 : 0.25,
+                            ),
                             AppTheme.accent,
                             t,
                           ),
@@ -194,6 +212,27 @@ class _EpisodeTileState extends State<EpisodeTile> {
           ],
         );
       },
+    );
+  }
+
+  /// 左侧徽章：普通集数 / 场记板 / 已看完的对勾。
+  Widget _buildBadge(MediaEpisode episode, bool highlighted) {
+    if (widget.watched) {
+      return Icon(
+        Icons.check_rounded,
+        size: 18,
+        color: highlighted
+            ? AppTheme.accent
+            : AppTheme.textSecondary.withValues(alpha: 0.7),
+      );
+    }
+    final Color color = highlighted ? AppTheme.accent : AppTheme.textPrimary;
+    if (episode.number == null) {
+      return Icon(Icons.movie_creation_rounded, size: 18, color: color);
+    }
+    return Text(
+      episode.number!,
+      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
     );
   }
 }

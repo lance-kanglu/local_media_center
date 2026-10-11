@@ -11,6 +11,11 @@ class _SpaceIntent extends Intent {
   const _SpaceIntent();
 }
 
+/// 卡片自己的开关意图：E 键 (如「已看完」标记)。
+class _ToggleIntent extends Intent {
+  const _ToggleIntent();
+}
+
 /// 接收悬停与焦点状态后构建卡片内容的函数。
 ///
 /// [focused] 为 true 时卡片应当画一圈 [FocusRing]；它只会在键盘操作后为 true
@@ -41,6 +46,8 @@ class FocusableCard extends StatefulWidget {
     required this.builder,
     this.onActivate,
     this.onSpace,
+    this.onToggle,
+    this.onSecondaryActivate,
     this.autofocus = false,
     this.focusNode,
     this.mouseCursor = SystemMouseCursors.click,
@@ -54,6 +61,18 @@ class FocusableCard extends StatefulWidget {
 
   /// 空格的动作，为空时与 [onActivate] 相同。
   final VoidCallback? onSpace;
+
+  /// 卡片自己的开关动作 (E 键)，如选集卡片上的「已看完」标记；为空时这个键不接。
+  ///
+  /// 它与 [onActivate] / [onSpace] 是三种并列的意图：Enter 与空格都是「用这一项」，
+  /// 这里改的是这一项的状态。
+  final VoidCallback? onToggle;
+
+  /// 鼠标次要键 (右键) 的动作；为空时右键不做事。
+  ///
+  /// 桌面端的次要键点击由 Flutter 自己派发，没有原生右键菜单参与 —— 这个应用里
+  /// 右键就是「切换这一项的标记」这一个动作，不弹菜单。
+  final VoidCallback? onSecondaryActivate;
 
   final bool autofocus;
 
@@ -113,6 +132,7 @@ class _FocusableCardState extends State<FocusableCard> {
   Widget build(BuildContext context) {
     final VoidCallback? activate = widget.onActivate;
     final VoidCallback? space = widget.onSpace ?? activate;
+    final VoidCallback? toggle = widget.onToggle;
     final bool enabled = activate != null || space != null;
     // 焦点环与悬停一起交给 builder：焦点环只在键盘模式下画。
     final bool showFocus = _focused && _keyboardHighlight;
@@ -135,10 +155,15 @@ class _FocusableCardState extends State<FocusableCard> {
       },
       // 这两条改写的是应用级默认快捷键 (Enter / 空格 → ActivateIntent)：
       // 卡片是焦点所在处最近的 Shortcuts，所以按下的键先到它这里。
-      shortcuts: const <ShortcutActivator, Intent>{
-        SingleActivator(LogicalKeyboardKey.enter): _ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.numpadEnter): _ActivateIntent(),
-        SingleActivator(LogicalKeyboardKey.space): _SpaceIntent(),
+      // 这张表不是 const 的：E 键只在卡片真的有开关动作时才接。
+      shortcuts: <ShortcutActivator, Intent>{
+        const SingleActivator(LogicalKeyboardKey.enter):
+            const _ActivateIntent(),
+        const SingleActivator(LogicalKeyboardKey.numpadEnter):
+            const _ActivateIntent(),
+        const SingleActivator(LogicalKeyboardKey.space): const _SpaceIntent(),
+        if (toggle != null)
+          const SingleActivator(LogicalKeyboardKey.keyE): const _ToggleIntent(),
       },
       actions: <Type, Action<Intent>>{
         _ActivateIntent: CallbackAction<_ActivateIntent>(
@@ -153,9 +178,17 @@ class _FocusableCardState extends State<FocusableCard> {
             return null;
           },
         ),
+        if (toggle != null)
+          _ToggleIntent: CallbackAction<_ToggleIntent>(
+            onInvoke: (_ToggleIntent intent) {
+              widget.onToggle?.call();
+              return null;
+            },
+          ),
       },
       child: GestureDetector(
         onTap: activate,
+        onSecondaryTap: widget.onSecondaryActivate,
         // 卡片留白也应当响应点击与悬停；不可用时不要拦住下层控件的命中。
         behavior: enabled
             ? HitTestBehavior.opaque

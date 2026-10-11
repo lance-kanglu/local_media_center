@@ -13,6 +13,7 @@ import '../services/image_decode_switch.dart';
 import '../services/mpv_launcher.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
+import '../state/watched_controller.dart';
 import '../theme/app_theme.dart';
 import 'detail/detail_backdrop.dart';
 import 'detail/detail_covers.dart';
@@ -105,6 +106,10 @@ class _DetailScreenState extends State<DetailScreen> {
         ? null
         : entry.covers[currentCover];
     _prefetchCovers(series, index, entry);
+
+    // 「已看完」标记：把这一版还没算过指纹的集数排进后台队列，算完通知重画。
+    // 一条标记都没有时它直接返回，不读盘 —— 没用这个功能的用户零成本。
+    state.watched.prefetch(episodes);
 
     return Scaffold(
       backgroundColor: AppTheme.background,
@@ -210,6 +215,13 @@ class _DetailScreenState extends State<DetailScreen> {
                         (BuildContext context, int i) => EpisodeTile(
                           key: ValueKey<String>('episode-$i'),
                           episode: episodes[i],
+                          watched: state.watched.isWatched(episodes[i]),
+                          onToggleWatched: () => _toggleWatched(
+                            context,
+                            state,
+                            series,
+                            episodes[i],
+                          ),
                           focusNode: _focusNodeFor(i),
                           onFocusChanged: (bool focused) {
                             // 没有封面的入口给 null：保持现状就好，不换预览。
@@ -387,6 +399,28 @@ class _DetailScreenState extends State<DetailScreen> {
     final MpvLaunchResult result = await state.player.playFrom(series, resume);
     if (!result.ok && result.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(result.message!)));
+    }
+  }
+
+  /// 切换这一集的「已看完」。
+  ///
+  /// 标记与续播互不干涉：这里不碰播放记录，也不动 mpv 的续播点；成功时不弹提示
+  /// (卡片自己会变色)，只有文件读不出来 (被删 / 被占用) 才说一句。
+  Future<void> _toggleWatched(
+    BuildContext context,
+    AppState state,
+    MediaSeries series,
+    MediaEpisode episode,
+  ) async {
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    final WatchedToggleResult result = await state.watched.toggle(
+      episode,
+      label: '${series.title} · ${episode.label}',
+    );
+    if (result == WatchedToggleResult.unreadable) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('读不出这个视频文件，无法标记已看完')),
+      );
     }
   }
 }
