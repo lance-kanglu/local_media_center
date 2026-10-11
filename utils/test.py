@@ -11,6 +11,14 @@ flutter_tester 进程，偶发加载阶段的 `Connection closed before test sui
 抖动特征 (含特征串、且没有真正的断言差异)，自动重跑；重跑耗尽仍然失败才判真回归。
 任何一轮全绿即返回 0。
 
+判别有一条容易搞反的边界：**硬约束违规 (widget 测试里有不被等待的真实异步文件 I/O)
+的症状与运行器抖动完全相同** —— 都是 `did not complete`、日志无报错。两者的区别在
+挂点：抖动每轮漂移，真实悬挂每轮都停在同一条用例上。重试耗尽时脚本会比对各轮挂点，
+固定就改口提示真实悬挂，别让人按环境问题放过真回归。
+
+另有超时看门狗：`flutter test` 自己没有 per-test 超时，套件真死锁时会永远等下去，
+单轮超过 `ATTEMPT_TIMEOUT_SECONDS` 就杀掉进程树重来。
+
 不带参数时**逐个套件**跑并各自重试：整轮跑时任意一个套件崩掉都会让这一轮失败。
 
 用法：
@@ -30,10 +38,15 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 # 连续重跑上限：按本机实测，抖动轮次的失败用例数与挂点每轮都不同，两三次内基本必绿。
 MAX_ATTEMPTS = 3
+
+# 单轮 flutter test 的看门狗秒数。最大的套件实测远低于 2 分钟，5 分钟足够宽松 ——
+# 它防的是「真死锁让脚本永远等下去」，不是精确的性能预算。
+ATTEMPT_TIMEOUT_SECONDS = 300
 
 # 运行器层面失败的标志串；出现其中之一才考虑判为抖动。
 FLAKE_PATTERNS = (
@@ -41,6 +54,9 @@ FLAKE_PATTERNS = (
     'Connection closed before test suite loaded',
     'No tests were found',
 )
+
+# 输出行里「挂在某条用例上」的标记，前面那半截就是用例名。
+HANG_MARKER = ' - did not complete'
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -84,12 +100,34 @@ def clear_stale_tester() -> None:
     )
 
 
-def run_flutter_test(arguments: list[str]) -> tuple[int, str]:
-    """跑一轮 `flutter test`，输出边收边打，返回 (退出码, 合并后的文本)。
+def kill_process_tree(process: subprocess.Popen) -> None:
+    """杀掉整个进程树 (flutter.bat → dart → flutter_tester) 并回收。
+
+    超时的那一轮里子进程已经没人管了，只杀父进程会把 flutter_tester 留成孤儿，
+    拖着测试的窗口与句柄不放。
+    """
+    if sys.platform == 'win32':
+        subprocess.run(
+            ['taskkill', '/F', '/T', '/PID', str(process.pid)],
+            capture_output=True,
+            check=False,
+        )
+    try:
+        process.kill()
+        process.wait()
+    except OSError:
+        pass
+
+
+def run_flutter_test(arguments: list[str]) -> tuple[int | None, str, bool]:
+    """跑一轮 `flutter test`，输出边收边打，返回 (退出码, 合并后的文本, 是否超时)。
 
     子进程的输出按 UTF-8 解 (flutter test 自己写的就是 UTF-8；旧脚本用 PowerShell
     接管这条管道时，反被控制台代码页重新编码成 GBK)。解不开的字节换成替换字符，
     不让一个坏字节吞掉整轮日志。
+
+    读输出放在后台线程，主线程给 `wait` 上超时：真死锁时 `flutter test` 既不结束
+    也不再写输出，光靠读管道会永远等下去。超时后杀进程树，退出码置 None。
     """
     command = [flutter_executable(), 'test', *arguments]
     process = subprocess.Popen(
@@ -103,47 +141,103 @@ def run_flutter_test(arguments: list[str]) -> tuple[int, str]:
     )
     assert process.stdout is not None
     collected: list[str] = []
-    try:
+
+    def reader() -> None:
+        # 实时回显 (父进程常常就是拿这行日志判断卡在哪一步)。
         for line in process.stdout:
-            # 实时回显 (父进程常常就是拿这行日志判断卡在哪一步)。
             print(line, end='', flush=True)
             collected.append(line)
-    except KeyboardInterrupt:
-        process.kill()
+
+    thread = threading.Thread(target=reader, daemon=True)
+    thread.start()
+    try:
+        exit_code: int | None = process.wait(timeout=ATTEMPT_TIMEOUT_SECONDS)
+        timed_out = False
+    except subprocess.TimeoutExpired:
+        kill_process_tree(process)
+        exit_code, timed_out = None, True
+    except BaseException:
+        kill_process_tree(process)
         raise
-    # 必须 wait() 之后再取 returncode：读完 stdout 不等于子进程已被回收，
-    # 此刻 process.returncode 可能还是 None，会被误判成「失败」。
-    exit_code = process.wait()
-    return exit_code, ''.join(collected)
+    # 管道里可能还有没读完的行；线程是 daemon，读不出来也不会拖住退出。
+    thread.join(timeout=30)
+    return exit_code, ''.join(collected), timed_out
 
 
-def looks_like_runner_flake(exit_code: int, output: str) -> bool:
+def looks_like_runner_flake(exit_code: int | None, output: str) -> bool:
     """区分「上游运行器抖动」与「真回归」。
 
     判据 (见 AGENTS.md「测试稳定性」)：失败输出里带抖动特征串，且**没有**断言差异。
     有 `Expected:` / `Actual:` 一律当真回归，重跑没有意义。
     """
-    if exit_code == 0:
+    if exit_code in (None, 0):
         return False
     if 'Expected:' in output or 'Actual:' in output:
         return False
     return any(pattern in output for pattern in FLAKE_PATTERNS)
 
 
+def hang_points(output: str) -> list[str]:
+    """抠出这一轮「挂在哪几条用例上」，按出现顺序去重。
+
+    认的是逐条结果行 `耗时 +N: 用例名 - did not complete`；末尾 `Failing tests:`
+    清单里的同名条目用的是括号写法，不会被重复收进来。
+    """
+    points: list[str] = []
+    for line in output.splitlines():
+        if HANG_MARKER not in line:
+            continue
+        name = line.split(HANG_MARKER, 1)[0].split(': ', 1)[-1].strip()
+        if name and name not in points:
+            points.append(name)
+    return points
+
+
+def fixed_hang_point(per_attempt: list[list[str]]) -> str | None:
+    """各轮挂点都完整且首轮挂点完全相同时，返回那条用例名。
+
+    这是「环境抖动」与「真实悬挂」的分水岭：抖动的挂点每轮漂移，硬约束违规
+    (不被等待的真实异步文件 I/O) 每轮都停在同一条上。
+    """
+    firsts = [points[0] for points in per_attempt if points]
+    if len(firsts) == len(per_attempt) and len(firsts) >= 2 and len(set(firsts)) == 1:
+        return firsts[0]
+    return None
+
+
+def report_exhausted(per_attempt: list[list[str]]) -> None:
+    """重试耗尽后的收尾判词：挂点漂移按抖动报，挂点固定改口提示真实悬挂。"""
+    fixed = fixed_hang_point(per_attempt)
+    if fixed is not None:
+        print(f'== 挂点每轮都固定在「{fixed}」：优先怀疑真实悬挂 —— widget 测试里')
+        print('   有不被等待的真实异步文件 I/O (跑挂了且日志无报错)，不是环境抖动。')
+    else:
+        print('== 挂点每轮漂移，形态与环境抖动一致；若反复如此，可稍后再试或重启机器。')
+
+
 def run_with_retry(arguments: list[str], label: str) -> bool:
-    """同一个目标最多跑 MAX_ATTEMPTS 轮，只在「抖动形态」时重跑。"""
+    """同一个目标最多跑 MAX_ATTEMPTS 轮，只在「抖动形态」或超时时重跑。"""
+    per_attempt: list[list[str]] = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
         clear_stale_tester()
         print(f'== flutter test (第 {attempt}/{MAX_ATTEMPTS} 次) {label}', flush=True)
 
-        exit_code, output = run_flutter_test(arguments)
+        exit_code, output, timed_out = run_flutter_test(arguments)
+        if timed_out:
+            per_attempt.append(hang_points(output))
+            print(
+                f'== 超过 {ATTEMPT_TIMEOUT_SECONDS} 秒没跑完，杀掉进程树 (死锁看门狗)。'
+            )
+            continue
         if exit_code == 0:
             return True
         if not looks_like_runner_flake(exit_code, output):
             print('== 失败具备真实回归特征 (有断言差异或无抖动特征串)，不再重跑。')
             return False
+        per_attempt.append(hang_points(output))
         if attempt < MAX_ATTEMPTS:
             print('== 失败形态为运行器抖动 (did not complete / 连接中断，无断言差异)，重跑。')
+    report_exhausted(per_attempt)
     return False
 
 
@@ -170,10 +264,6 @@ def main(argv: list[str]) -> int:
     if argv:
         label = ' '.join(argv)
         if not run_with_retry([*serial, *argv], label):
-            print(
-                f'== 连续 {MAX_ATTEMPTS} 次均失败且均为抖动形态：'
-                '环境抖动异常偏高，请稍后再试或重启机器。'
-            )
             return 1
         print('== 全绿。')
         return 0
