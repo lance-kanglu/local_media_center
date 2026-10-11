@@ -5,8 +5,6 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_naming.dart';
-import 'package:local_media_center/services/player_launcher.dart';
-import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -26,11 +24,9 @@ void main() {
     InMemorySettingsStore? store,
     List<String>? scanLog,
   }) async {
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: store ?? InMemorySettingsStore(settings ?? const AppSettings()),
-      cacheStore: const NullScanCacheStore(),
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
+      mpvExecutable: null,
       scanHandler:
           (
             List<LibraryConfig> libraries, {
@@ -45,8 +41,6 @@ void main() {
               elapsed: Duration.zero,
             );
           },
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     return state;

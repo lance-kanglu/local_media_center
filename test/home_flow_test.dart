@@ -11,7 +11,6 @@ import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home/home_bars.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/player_launcher.dart';
-import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -95,18 +94,11 @@ void main() {
     AppSettings? settings,
     WatchLaterStore? watchLaterStore,
   }) async {
-    final AppState state = AppState(
+    final AppState state = testAppState(
       // 传入自定义配置时另起一个内存仓库，别影响同套件里别的用例。
       store: settings == null ? store : InMemorySettingsStore(settings),
       watchLaterStore: watchLaterStore,
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async {
-        playLog.add(request);
-        return PlayResult.success(request.executable, request.episodes.length);
-      },
+      playLog: playLog,
     );
     // 配置走内存、扫描走同步通道，整个引导过程只有微任务，可以直接 await。
     await state.bootstrap();
@@ -587,7 +579,7 @@ void main() {
       libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
       hasCompletedFirstRun: true,
     );
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: InMemorySettingsStore(
         liveSettings,
         loadResult: SettingsLoadResult(
@@ -596,12 +588,7 @@ void main() {
           detail: '配置文件损坏',
         ),
       ),
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
+      mpvExecutable: null,
     );
     await state.bootstrap();
     await pumpApp(tester, state);
@@ -642,15 +629,7 @@ void main() {
       live,
       loadResult: SettingsLoadResult(settings: live, tagKnowledgeReset: true),
     );
-    final AppState state = AppState(
-      store: store,
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
-    );
+    final AppState state = testAppState(store: store, mpvExecutable: null);
     await state.bootstrap();
     await pumpApp(tester, state);
 
@@ -662,16 +641,10 @@ void main() {
   });
 
   testWidgets('未找到 mpv 时播放给出明确提示而不是崩溃', (WidgetTester tester) async {
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: store,
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async {
-        playLog.add(request);
-        return PlayResult.success(request.executable, request.episodes.length);
-      },
+      mpvExecutable: null,
+      playLog: playLog,
     );
     await state.bootstrap();
     await pumpApp(tester, state);
@@ -717,15 +690,7 @@ void main() {
         hasCompletedFirstRun: true,
       ),
     );
-    final AppState state = AppState(
-      store: live,
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
-    );
+    final AppState state = testAppState(store: live);
     await state.bootstrap();
     await pumpApp(tester, state);
 
@@ -745,15 +710,7 @@ void main() {
     expect(live.settings.sortMode, SortMode.recent);
 
     // 「重启」：同一份配置再起一个 AppState，选择与排序都该接回来。
-    final AppState restarted = AppState(
-      store: live,
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
-    );
+    final AppState restarted = testAppState(store: live);
     await restarted.bootstrap();
     expect(restarted.catalog.activeLibraryPath, second.path);
     expect(restarted.catalog.sortMode, SortMode.recent);
@@ -778,15 +735,7 @@ void main() {
         hasCompletedFirstRun: true,
       ),
     );
-    final AppState state = AppState(
-      store: live,
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
-    );
+    final AppState state = testAppState(store: live);
     await state.bootstrap();
     await pumpApp(tester, state);
 

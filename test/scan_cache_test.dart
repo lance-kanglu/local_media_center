@@ -9,7 +9,6 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
-import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -239,15 +238,14 @@ void main() {
     test('bootstrap 先出缓存墙，再扫描、最后落缓存', () async {
       final List<String> order = <String>[];
       final InMemoryScanCacheStore inner = InMemoryScanCacheStore();
-      final AppState state = AppState(
+      final AppState state = testAppState(
         store: InMemorySettingsStore(
           const AppSettings(
             libraries: <LibraryConfig>[LibraryConfig(path: r'D:\media')],
           ),
         ),
         cacheStore: _OrderLogCache(inner, order),
-        detectHandler: (String preferred) async => null,
-        consoleCheckHandler: (String path) async => false,
+        mpvExecutable: null,
         scanHandler:
             (
               List<LibraryConfig> libraries, {
@@ -259,8 +257,6 @@ void main() {
               order.add('scan');
               return sampleReport();
             },
-        playHandler: (PlayRequest request) async =>
-            PlayResult.success(request.executable, request.episodes.length),
       );
       inner.cached = sampleReport();
       inner.cachedContext = state.library.cacheContext();

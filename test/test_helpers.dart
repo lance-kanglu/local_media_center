@@ -3,11 +3,17 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/library_scanner.dart';
+import 'package:local_media_center/services/mpv_launcher.dart';
+import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
+import 'package:local_media_center/services/video_fingerprint.dart';
+import 'package:local_media_center/services/watch_later_store.dart';
+import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/widgets/media_image.dart';
 
 /// 一段**只有文件头**的 PNG 字节 (签名 + IHDR)，用来造已知尺寸的测试封面。
@@ -140,5 +146,83 @@ Future<ScanReport> scanWithoutIsolate(
     knowledge: knowledge,
     rules: rules,
     previous: previous,
+  );
+}
+
+/// 只回一份固定快照的 watch_later 替身：真实现要同步枚举 `%APPDATA%` 下的目录，
+/// 在测试里属「巧合稳健」(靠路径不匹配保证确定性)。要断言降级提示等行为时
+/// 传自己的 [WatchLaterSnapshot]。
+class FakeWatchLaterStore extends WatchLaterStore {
+  FakeWatchLaterStore([this.snapshot = const WatchLaterSnapshot()]);
+
+  final WatchLaterSnapshot snapshot;
+
+  @override
+  String signatureSync() => 'fake:${snapshot.unreadableCount}';
+
+  @override
+  WatchLaterSnapshot readSnapshotSync() => snapshot;
+}
+
+/// 播放动作替身：把 [PlayRequest] 记进 [log] 后报成功，绝不拉起真实播放器。
+PlayHandler fakePlay([List<PlayRequest>? log]) => (PlayRequest request) async {
+  log?.add(request);
+  return PlayResult.success(request.executable, request.episodes.length);
+};
+
+/// mpv 探测替身：回 [executable] (null 表示「没找到 mpv」)。
+MpvDetectHandler fakeMpvDetect([String? executable = r'C:\fake\mpv.exe']) =>
+    (String preferred) async => executable;
+
+/// 视频取样指纹替身：真实现要读视频文件，widget 测试里一律走它。
+VideoFingerprintHandler fakeFingerprint() =>
+    (String path) async => 'fake-fingerprint:$path';
+
+/// 九个注入点全部给出安全默认值的 [AppState] 组装器。
+///
+/// **为什么要有它**：漏配的后果不对称且很难查 —— 漏 `detectHandler` /
+/// `dandanplayProbeHandler` 会真跑 `where.exe` / `reg.exe` (悬挂，还会被
+/// `utils/test.py` 判成环境抖动)；漏 `playHandler` 会真拉起播放器；
+/// 漏 `watchLaterStore` 会同步枚举开发者真实的 watch_later 目录；漏
+/// `cacheStore` 会读写 `%APPDATA%`。新用例一律从这里拿 `AppState`，
+/// 别再手写九行样板。
+///
+/// 默认值：假 mpv 路径、控制台检查不弹窗、弹弹 play 探测为空 (不跑 reg.exe)、
+/// 扫描走 [scanWithoutIsolate]、扫描缓存走 [NullScanCacheStore]、
+/// watch_later 是 [FakeWatchLaterStore]、指纹走 [fakeFingerprint]、
+/// 播放记进 [playLog] 并报成功。要哪个行为特殊就传哪个参数。
+AppState testAppState({
+  SettingsStore? store,
+  AppSettings? settings,
+  SettingsLoadResult? loadResult,
+  String? mpvExecutable = r'C:\fake\mpv.exe',
+  bool mpvIsConsole = false,
+  DandanplayProbe dandanplayProbe = const DandanplayProbe(),
+  void Function(String preferred)? onDandanplayProbe,
+  LibraryScanHandler? scanHandler,
+  ScanCacheStore? cacheStore,
+  WatchLaterStore? watchLaterStore,
+  VideoFingerprintHandler? fingerprintHandler,
+  List<PlayRequest>? playLog,
+  PlayHandler? playHandler,
+}) {
+  return AppState(
+    store:
+        store ??
+        InMemorySettingsStore(
+          settings ?? const AppSettings(),
+          loadResult: loadResult,
+        ),
+    playHandler: playHandler ?? fakePlay(playLog),
+    detectHandler: fakeMpvDetect(mpvExecutable),
+    consoleCheckHandler: (String path) async => mpvIsConsole,
+    dandanplayProbeHandler: (String preferred) async {
+      onDandanplayProbe?.call(preferred);
+      return dandanplayProbe;
+    },
+    scanHandler: scanHandler ?? scanWithoutIsolate,
+    watchLaterStore: watchLaterStore ?? FakeWatchLaterStore(),
+    cacheStore: cacheStore ?? const NullScanCacheStore(),
+    fingerprintHandler: fingerprintHandler ?? fakeFingerprint(),
   );
 }

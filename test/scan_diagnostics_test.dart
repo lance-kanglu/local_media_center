@@ -5,8 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
-import 'package:local_media_center/services/player_launcher.dart';
-import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -56,16 +54,10 @@ void main() {
   });
 
   Future<AppState> bootState(List<LibraryConfig> libraries) async {
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: InMemorySettingsStore(
         AppSettings(libraries: libraries, hasCompletedFirstRun: true),
       ),
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     return state;

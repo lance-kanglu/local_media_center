@@ -14,8 +14,6 @@ import 'package:local_media_center/screens/settings/settings_player.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
-import 'package:local_media_center/services/player_launcher.dart';
-import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -54,7 +52,7 @@ void main() {
     InMemorySettingsStore? store,
     LibraryScanHandler? scanHandler,
   }) async {
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store:
           store ??
           InMemorySettingsStore(
@@ -63,17 +61,11 @@ void main() {
               hasCompletedFirstRun: libraries.isNotEmpty,
             ),
           ),
-      detectHandler: (String preferred) async => mpvExecutable,
-      consoleCheckHandler: (String path) async => false,
+      mpvExecutable: mpvExecutable,
       // 弹弹 play 的探测替身：真实实现跑 reg.exe，FakeAsync 区里等不到它。
-      dandanplayProbeHandler: (String preferred) async {
-        probeLog?.add(preferred);
-        return probe;
-      },
-      scanHandler: scanHandler ?? scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
+      onDandanplayProbe: probeLog?.add,
+      dandanplayProbe: probe,
+      scanHandler: scanHandler,
     );
     await state.bootstrap();
     return state;
@@ -659,15 +651,7 @@ void main() {
     final InMemorySettingsStore store = InMemorySettingsStore(
       const AppSettings(),
     );
-    final AppState state = AppState(
-      store: store,
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
-    );
+    final AppState state = testAppState(store: store, mpvExecutable: null);
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
 
@@ -688,15 +672,7 @@ void main() {
     final InMemorySettingsStore store = InMemorySettingsStore(
       const AppSettings(),
     );
-    final AppState state = AppState(
-      store: store,
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
-    );
+    final AppState state = testAppState(store: store, mpvExecutable: null);
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
 
@@ -757,15 +733,7 @@ void main() {
     final InMemorySettingsStore store = InMemorySettingsStore(
       const AppSettings(),
     );
-    final AppState state = AppState(
-      store: store,
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
-    );
+    final AppState state = testAppState(store: store, mpvExecutable: null);
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
 
@@ -835,15 +803,7 @@ void main() {
         hasCompletedFirstRun: true,
       ),
     );
-    final AppState state = AppState(
-      store: store,
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
-    );
+    final AppState state = testAppState(store: store, mpvExecutable: null);
     await state.bootstrap();
 
     // 扫描之后，制作公司与压制组的候选标签全都落在「未知」里。
@@ -877,19 +837,14 @@ void main() {
     )..createSync(recursive: true);
     _writeEntry(library, '[2018.10] SSSS.古立特 [TRIGGER]');
 
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: InMemorySettingsStore(
         AppSettings(
           libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
           hasCompletedFirstRun: true,
         ),
       ),
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
+      mpvExecutable: null,
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -912,7 +867,7 @@ void main() {
     )..createSync(recursive: true);
     _writeEntry(library, '[2018.10] SSSS.古立特 [TRIGGER][VCB-Studio]');
 
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: InMemorySettingsStore(
         AppSettings(
           libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
@@ -924,12 +879,7 @@ void main() {
           ),
         ),
       ),
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
+      mpvExecutable: null,
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -944,18 +894,13 @@ void main() {
 
   testWidgets('标签知识：还没有扫描结果时不把整份名单判成「库里没有」', (WidgetTester tester) async {
     // 一个媒体库都没有时 report 为 null，无从判断，因此一条都不画灰。
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: InMemorySettingsStore(
         const AppSettings(
           tagKnowledge: TagKnowledge(studios: <String>['WIT STUDIO']),
         ),
       ),
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
+      mpvExecutable: null,
     );
     await state.bootstrap();
     expect(state.library.scannedTagTexts, isNull);
@@ -974,7 +919,7 @@ void main() {
     )..createSync(recursive: true);
     _writeEntry(disabled, '[2000.10] 某作 [WIT STUDIO]');
 
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: InMemorySettingsStore(
         AppSettings(
           libraries: <LibraryConfig>[
@@ -987,12 +932,7 @@ void main() {
           ),
         ),
       ),
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
+      mpvExecutable: null,
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());
@@ -1010,7 +950,7 @@ void main() {
       _writeEntry(library, '[2018.10] 作品$i [Tag-$i]');
     }
 
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: InMemorySettingsStore(
         AppSettings(
           libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
@@ -1021,12 +961,7 @@ void main() {
           ),
         ),
       ),
-      detectHandler: (String preferred) async => null,
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
+      mpvExecutable: null,
     );
     await state.bootstrap();
     await pumpAt(tester, state, const SettingsScreen());

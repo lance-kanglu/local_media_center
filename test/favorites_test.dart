@@ -7,8 +7,6 @@ import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
-import 'package:local_media_center/services/player_launcher.dart';
-import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -79,15 +77,9 @@ void main() {
     WidgetTester tester, {
     AppSettings? settings,
   }) async {
-    final AppState state = AppState(
+    final AppState state = testAppState(
       // 传入自定义配置时另起一个内存仓库，别影响同套件里别的用例。
       store: settings == null ? store : InMemorySettingsStore(settings),
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     return state;

@@ -12,8 +12,6 @@ import 'package:local_media_center/models/watched_mark.dart';
 import 'package:local_media_center/screens/detail/detail_episodes.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home_screen.dart';
-import 'package:local_media_center/services/player_launcher.dart';
-import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -100,15 +98,9 @@ void main() {
     WidgetTester tester, {
     AppSettings? settings,
   }) async {
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: settings == null ? store : InMemorySettingsStore(settings),
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
       fingerprintHandler: fakeFingerprint,
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     return state;
@@ -308,18 +300,12 @@ void main() {
     // 注入的假指纹被调用过就会记一笔；一条标记都没有时它一次都不该被调用 ——
     // 这条同时保护「没用这个功能的用户零成本」与「测试里不出现真实文件 I/O」。
     final List<String> readPaths = <String>[];
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: store,
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
       fingerprintHandler: (String path) async {
         readPaths.add(path);
         return 'fp:$path';
       },
-      playHandler: (PlayRequest request) async =>
-          PlayResult.success(request.executable, request.episodes.length),
     );
     await state.bootstrap();
     await pumpApp(tester, state);

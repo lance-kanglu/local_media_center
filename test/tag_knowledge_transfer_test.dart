@@ -5,8 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
-import 'package:local_media_center/services/player_launcher.dart';
-import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/tag_knowledge_transfer.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -101,16 +99,11 @@ void main() {
       WidgetTester tester, {
       TagKnowledge knowledge = const TagKnowledge(),
     }) async {
-      final AppState state = AppState(
+      final AppState state = testAppState(
         store: InMemorySettingsStore(
           AppSettings(hasCompletedFirstRun: true, tagKnowledge: knowledge),
         ),
-        detectHandler: (String preferred) async => null,
-        consoleCheckHandler: (String path) async => false,
-        scanHandler: scanWithoutIsolate,
-        cacheStore: const NullScanCacheStore(),
-        playHandler: (PlayRequest request) async =>
-            PlayResult.success(request.executable, request.episodes.length),
+        mpvExecutable: null,
       );
       await state.bootstrap();
       return state;

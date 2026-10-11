@@ -9,7 +9,6 @@ import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/resume_point.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/player_launcher.dart';
-import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -108,7 +107,7 @@ void main() {
       WatchLaterStore(settingsStore: SettingsStore(overrideDirectory: sandbox));
 
   Future<AppState> bootState({AppSettings? settings}) async {
-    final AppState state = AppState(
+    final AppState state = testAppState(
       store: InMemorySettingsStore(
         settings ??
             AppSettings(
@@ -116,15 +115,8 @@ void main() {
               hasCompletedFirstRun: true,
             ),
       ),
-      detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
-      consoleCheckHandler: (String path) async => false,
-      scanHandler: scanWithoutIsolate,
-      cacheStore: const NullScanCacheStore(),
       watchLaterStore: watchLater(),
-      playHandler: (PlayRequest request) async {
-        playLog.add(request);
-        return PlayResult.success(request.executable, request.episodes.length);
-      },
+      playLog: playLog,
     );
     await state.bootstrap();
     return state;
