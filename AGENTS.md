@@ -44,9 +44,9 @@ lib/
                              #   ANSI —— 两者相反，别「顺手统一」 (实测见文件注释)
     player_launcher.dart     # 播放的唯一入口：按 PlayerKind 分发 (mpv / 弹弹 play /
                              #   系统默认)，只做「拦空集 / 滤掉已不在的文件 / 转发」
-    dandanplay_launcher.dart # 弹弹 play：读 HKCR\ddplay\shell\open\command，
-                             #   从注册命令推出 dandanplay.exe 走命令行
-                             #   (整批集数一次交给它)，解析不出才退回专用链
+    dandanplay_launcher.dart # 弹弹 play：读 HKCR\ddplay\shell\open\command
+                             #   推出 dandanplay.exe (用户手填的优先)，走命令行
+                             #   整批交给它；解析不出才退回 ddplay: 专用链
     system_player_launcher.dart # 「系统默认」：把文件交给系统 (只带起播那一集)
     shell_open.dart          # 交给系统打开的 Dart 侧，壳实现在 runner/shell_open.cpp
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
