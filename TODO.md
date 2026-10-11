@@ -61,7 +61,7 @@
 ## 测试与脚本
 
 9. **【已完成】「出错 = 红」零 UI 测试** —— 渲染在 settings_libraries.dart:81,89-97,117-122 与 home_screen.dart:58-63，「优先级为出错 > 停用」的分支顺序一旦被调换没有任何用例会红。已补两条：设置页断言 folder_off + 红色且优先于停用的灰、原因文字同色；首页断言红色警示条与扫描原因 (library 路径指向不存在的目录走真实扫描器)。
-10. **【未开始】`coverThumbCacheWidth` 无测试** —— 封面条缩略图的独立解码宽度 (app_theme.dart:175) 谁改回 `coverCacheWidth` 不会被发现，补断言。
+10. **【已完成】`coverThumbCacheWidth` 无测试** —— 封面条缩略图的独立解码宽度 (app_theme.dart:175) 谁改回 `coverCacheWidth` 不会被发现，补断言。已补：详情页封面条逐张断言 `cacheWidth` 用 `coverThumbCacheWidth` 且与 `coverCacheWidth` 不同值。
 11. **【未开始】「切封面时不清空旧背景图」无测试** (detail_backdrop.dart:49-50) —— 清掉会闪纯底色，补用例钉住换封面期间旧背景仍在。
 12. **【未开始】详情页封面预热推迟 400 ms 无测试** (detail_screen.dart:289-308) —— 延时被删掉或改成并发烤没有任何用例会红。
 13. **【已完成】`watchLaterNotice` 首页横幅无 widget 测试** (home_screen.dart:69-74) —— 改回静默跳过在界面侧发现不了；对照 `configNotice` 有 home_flow_test 覆盖。已补：注入只出固定快照的 `WatchLaterStore` 替身 (不动真 %APPDATA%)，断言横幅图标、个数与「解读不了」文案。

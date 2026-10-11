@@ -188,6 +188,34 @@ void main() {
     );
   });
 
+  testWidgets('封面条缩略图按自己的小宽度解码，不与海报墙共用', (WidgetTester tester) async {
+    final AppState state = await bootState(tester, settings());
+    await pumpApp(tester, state);
+    await openDetail(tester);
+
+    final BuildContext context = tester.element(find.byType(CoverStrip));
+    final int thumbWidth = AppTheme.coverThumbCacheWidth(context);
+    final int posterWidth = AppTheme.coverCacheWidth(context);
+    expect(
+      thumbWidth,
+      isNot(posterWidth),
+      reason: '缩略图与海报各是各的解码宽度，共用会让十来张缩略图多占十几 MB',
+    );
+
+    final List<MediaImage> thumbs = tester
+        .widgetList<MediaImage>(
+          find.descendant(
+            of: find.byType(CoverStrip),
+            matching: find.byType(MediaImage),
+          ),
+        )
+        .toList();
+    expect(thumbs, isNotEmpty, reason: '封面条上至少要画出几张缩略图');
+    for (final MediaImage image in thumbs) {
+      expect(image.cacheWidth, thumbWidth);
+    }
+  });
+
   testWidgets('详情页默认停在续播那一集，键盘聚焦哪一集就换成哪一集的封面', (WidgetTester tester) async {
     final AppState state = await bootState(tester, settings(played: 2));
     await pumpApp(tester, state);
