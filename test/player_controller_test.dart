@@ -62,7 +62,7 @@ void main() {
     String? mpvExecutable = r'C:\fake\mpv.exe',
     DandanplayProbe? probe,
     List<PlayRequest>? playLog,
-    List<DandanplayProbe>? probeLog,
+    List<String>? probeLog,
   }) async {
     final InMemorySettingsStore store = InMemorySettingsStore(settings);
     final SettingsController config = SettingsController(store: store);
@@ -78,10 +78,9 @@ void main() {
       },
       detectHandler: (String preferred) async => mpvExecutable,
       consoleCheckHandler: (String path) async => false,
-      dandanplayProbeHandler: () async {
-        final DandanplayProbe result = probe ?? const DandanplayProbe();
-        probeLog?.add(result);
-        return result;
+      dandanplayProbeHandler: (String preferred) async {
+        probeLog?.add(preferred);
+        return probe ?? const DandanplayProbe();
       },
       watchLater: later,
     );
@@ -222,21 +221,69 @@ void main() {
     expect(env.player.recentPlays.single.seriesKey, '2018|片名');
   });
 
-  test('弹弹 play 的程序路径由探测结果给出，且不落配置', () async {
-    const DandanplayProbe detected = DandanplayProbe(
-      executable: r'C:\dandanplay-x64\dandanplay.exe',
-      protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
-    );
-    final List<DandanplayProbe> probed = <DandanplayProbe>[];
+  test('弹弹 play 的路径留空时按注册项自动识别', () async {
+    final List<String> probed = <String>[];
     final env = await makePlayer(
       settings: const AppSettings(playerKind: PlayerKind.dandanplay),
-      probe: detected,
+      probe: const DandanplayProbe(
+        executable: r'C:\dandanplay-x64\dandanplay.exe',
+        protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
+      ),
       probeLog: probed,
     );
 
-    expect(env.player.dandanplayProbe!.executable, detected.executable);
-    // 配置里没有「弹弹 play 路径」这一项：它是探测出来的，不是用户填的。
-    expect(env.store.settings.toJson().containsKey('dandanplayPath'), isFalse);
-    expect(probed.single.executable, detected.executable);
+    expect(
+      env.player.dandanplayProbe!.executable,
+      r'C:\dandanplay-x64\dandanplay.exe',
+    );
+    // 探测动作拿到的是配置里那条路径 (留空 = 交给自动识别)。
+    expect(probed.single, isEmpty);
+  });
+
+  test('手动指定了另一个版本时，探测拿到的就是那条路径', () async {
+    const String other = r'D:\另一个版本\dandanplay.exe';
+    final List<String> probed = <String>[];
+    final env = await makePlayer(
+      settings: const AppSettings(
+        playerKind: PlayerKind.dandanplay,
+        dandanplayPath: other,
+      ),
+      probe: const DandanplayProbe(
+        preferredPath: other,
+        executable: other,
+        protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
+      ),
+      probeLog: probed,
+    );
+
+    expect(env.player.dandanplayProbe!.executable, other);
+    expect(probed.single, other);
+    // 手动指定也落盘，下次启动还用它。
+    expect(env.store.settings.dandanplayPath, other);
+  });
+
+  test('手动指定的路径不存在时不给播，点「自动」就能回到注册项里的程序', () async {
+    const String typo = r'D:\写错了\dandanplay.exe';
+    final env = await makePlayer(
+      settings: const AppSettings(
+        playerKind: PlayerKind.dandanplay,
+        dandanplayPath: typo,
+      ),
+      probe: const DandanplayProbe(
+        preferredPath: typo,
+        protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
+      ),
+    );
+
+    expect(env.player.ready, isFalse, reason: '填错了不悄悄换回注册项里那个');
+    final PlayResult result = await env.player.play(
+      seriesOf(<MediaEpisode>[episodeOf(videoFile('片名 [01].mp4'))]),
+      <MediaEpisode>[episodeOf(videoFile('片名 [02].mp4'))],
+    );
+    expect(result.ok, isFalse);
+    expect(result.message, contains('指定的 dandanplay.exe 不存在'));
+
+    await env.player.setDandanplayPath('');
+    expect(env.store.settings.dandanplayPath, isEmpty);
   });
 }

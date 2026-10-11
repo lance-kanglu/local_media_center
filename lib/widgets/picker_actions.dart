@@ -163,6 +163,39 @@ Future<String?> pickMpvExecutable(BuildContext context) async {
   return result.ok ? result.path : null;
 }
 
+/// 弹出文件选择器挑一个弹弹 play 可执行文件。
+Future<String?> pickDandanplayExecutable(BuildContext context) async {
+  final AppState state = AppScope.read(context);
+  return _pickExecutable(
+    context,
+    title: '选择弹弹 play 可执行文件',
+    filterName: '弹弹 play (dandanplay.exe)',
+    initialDirectory: _directoryOf(
+      state.player.dandanplayProbe?.executable ??
+          state.config.settings.dandanplayPath,
+    ),
+  );
+}
+
+/// 选一个 `.exe`：起点优先用已经识别到的那个可执行文件，其次用配置里写的路径。
+Future<String?> _pickExecutable(
+  BuildContext context, {
+  required String title,
+  required String filterName,
+  String? initialDirectory,
+}) async {
+  final PickerResult result = await _withPickerHint(
+    context,
+    () => FolderPicker.pickFile(
+      title: title,
+      initialDirectory: initialDirectory,
+      filterName: filterName,
+      filterSpec: '*.exe',
+    ),
+  );
+  return result.ok ? result.path : null;
+}
+
 /// 从可执行文件路径取出所在目录，作为选择器的起始位置。
 String? _directoryOf(String? executable) {
   if (executable == null) {

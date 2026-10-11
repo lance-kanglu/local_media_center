@@ -9,23 +9,39 @@ import 'shell_open.dart';
 /// 弹弹 play 的探测结果。
 @immutable
 class DandanplayProbe {
-  const DandanplayProbe({this.executable, this.protocolCommand});
+  const DandanplayProbe({
+    this.executable,
+    this.protocolCommand,
+    this.preferredPath = '',
+  });
 
-  /// 从专用链注册命令里解析出来、且确实存在的 dandanplay.exe；解析不出时为 null。
-  ///
-  /// **不让用户手填路径**：系统里注册了 `ddplay:` 就说明装过弹弹 play，那条注册
-  /// 命令里带着它的完整路径 (见 [DandanplayLauncher.parseExecutable])。
+  /// 用户在设置页手动指定的路径 (可能不存在)；空串表示按注册项自动识别。
+  final String preferredPath;
+
+  /// 实际会用到的 dandanplay.exe：手动指定的优先，没指定时是从专用链注册命令里解析
+  /// 出来、且确实存在的那个 (见 [DandanplayLauncher.parseExecutable])。
   final String? executable;
 
   /// `ddplay:` 专用链在注册表里关联到的命令；系统里没注册时为 null。
   final String? protocolCommand;
 
-  /// 至少有一条路能拉起弹弹 play。
-  bool get ready => executable != null || protocolCommand != null;
+  /// 手动指定的路径不存在 —— 要报出来，而不是悄悄换回注册项里那个。
+  bool get preferredMissing => preferredPath.isNotEmpty && executable == null;
+
+  /// 能不能播。手动指定错了就先不给播 (点「自动」即可回到注册项里的程序)；没手动
+  /// 指定时，解析不出程序也还能走专用链本身。
+  bool get ready {
+    if (preferredPath.isNotEmpty) {
+      return executable != null;
+    }
+    return protocolCommand != null;
+  }
 }
 
 /// 探测弹弹 play 的函数签名，便于测试注入替身 (真实实现会跑 reg.exe)。
-typedef DandanplayProbeHandler = Future<DandanplayProbe> Function();
+typedef DandanplayProbeHandler = Future<DandanplayProbe> Function(
+  String preferredPath,
+);
 
 /// 弹弹 play 的定位与调起。
 ///
@@ -93,17 +109,45 @@ class DandanplayLauncher {
     return PlayResult.success(target, mediaPaths.length);
   }
 
-  /// 探测弹弹 play：专用链有没有注册，以及能从注册命令里解析出哪个可执行文件。
+  /// 探测弹弹 play：专用链有没有注册，以及最终用哪个可执行文件。
   ///
-  /// 两件事是同一次查询的两个结果，但都留着有用：设置页要把现状说清 (注册到了哪个
-  /// 程序)，播放时则优先用解析出来的可执行文件走命令行 (它能带整批集数)。
-  static Future<DandanplayProbe> probe() async {
+  /// [preferredPath] 是用户在设置页手动指定的路径 (留空表示自动识别)：填了就用它，
+  /// 用来指定**另一个**版本的弹弹 play；留空时才退回注册项里解析出来的那个。
+  /// 两件事都查，是为了让设置页的「验证」能把现状一次说清。
+  static Future<DandanplayProbe> probe([String preferredPath = '']) async {
+    final String preferred = preferredPath.trim();
     final String? command = await protocolCommand();
-    final String? path = command == null ? null : parseExecutable(command);
+    final String? fromRegistry = command == null
+        ? null
+        : parseExecutable(command);
+    final String? resolved = resolveExecutable(
+      preferredPath: preferred,
+      preferredExists: preferred.isNotEmpty && await File(preferred).exists(),
+      fromRegistry: fromRegistry != null && await File(fromRegistry).exists()
+          ? fromRegistry
+          : null,
+    );
     return DandanplayProbe(
-      executable: path != null && await File(path).exists() ? path : null,
+      preferredPath: preferred,
+      executable: resolved,
       protocolCommand: command,
     );
+  }
+
+  /// 手动指定优先、且必须真的存在；没指定时才用注册项里解析出来的那个。
+  ///
+  /// 指定的路径不存在时返回 null (而不是悄悄换回注册项里的程序)：用户是想换一个
+  /// 版本，静默换回去会让他以为在用自己指定的那个。
+  @visibleForTesting
+  static String? resolveExecutable({
+    required String preferredPath,
+    required bool preferredExists,
+    required String? fromRegistry,
+  }) {
+    if (preferredPath.isNotEmpty) {
+      return preferredExists ? preferredPath : null;
+    }
+    return fromRegistry;
   }
 
   /// 从专用链的注册命令里取出可执行文件路径。

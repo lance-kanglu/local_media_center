@@ -151,6 +151,70 @@ void main() {
       );
     });
 
+    test('手动指定的优先，且必须真的存在；没指定才用注册项里的', () {
+      // 手动指定且存在：用它 (装了另一个版本时就是这么换的)。
+      expect(
+        DandanplayLauncher.resolveExecutable(
+          preferredPath: r'D:\另一个版本\dandanplay.exe',
+          preferredExists: true,
+          fromRegistry: r'C:\dandanplay-x64\dandanplay.exe',
+        ),
+        r'D:\另一个版本\dandanplay.exe',
+      );
+      // 手动指定但不存在：给 null，不悄悄换回注册项里那个。
+      expect(
+        DandanplayLauncher.resolveExecutable(
+          preferredPath: r'D:\写错了\dandanplay.exe',
+          preferredExists: false,
+          fromRegistry: r'C:\dandanplay-x64\dandanplay.exe',
+        ),
+        isNull,
+      );
+      // 没手动指定：用注册项解析出来的那个。
+      expect(
+        DandanplayLauncher.resolveExecutable(
+          preferredPath: '',
+          preferredExists: false,
+          fromRegistry: r'C:\dandanplay-x64\dandanplay.exe',
+        ),
+        r'C:\dandanplay-x64\dandanplay.exe',
+      );
+      // 两边都没有：null (调用方会退回专用链或报未找到)。
+      expect(
+        DandanplayLauncher.resolveExecutable(
+          preferredPath: '',
+          preferredExists: false,
+          fromRegistry: null,
+        ),
+        isNull,
+      );
+    });
+
+    test('ready 的口径：填错了不给播，没填还能走专用链', () {
+      const String command = r'"C:\dandanplay-x64\dandanplay.exe" "%1"';
+      // 手动指定且解析成功。
+      expect(
+        const DandanplayProbe(
+          preferredPath: r'D:\另一个版本\dandanplay.exe',
+          executable: r'D:\另一个版本\dandanplay.exe',
+          protocolCommand: command,
+        ).ready,
+        isTrue,
+      );
+      // 手动指定但没解析出程序：不给播，并标记「指定错了」。
+      const DandanplayProbe typo = DandanplayProbe(
+        preferredPath: r'D:\写错了\dandanplay.exe',
+        protocolCommand: command,
+      );
+      expect(typo.ready, isFalse);
+      expect(typo.preferredMissing, isTrue);
+      // 没手动指定：解析不出程序也还能走专用链本身。
+      expect(const DandanplayProbe(protocolCommand: command).ready, isTrue);
+      // 什么都没探到。
+      expect(const DandanplayProbe().ready, isFalse);
+      expect(const DandanplayProbe().preferredMissing, isFalse);
+    });
+
     test('解析不出程序路径时给 null (调用方退回专用链)', () {
       expect(DandanplayLauncher.parseExecutable(''), isNull);
       expect(DandanplayLauncher.parseExecutable('   '), isNull);

@@ -95,6 +95,9 @@ class PlayerController extends ChangeNotifier {
         if (probe == null) {
           return '还没探测弹弹 play';
         }
+        if (probe.preferredMissing) {
+          return '指定的 dandanplay.exe 不存在：${probe.preferredPath}';
+        }
         final String? executable = probe.executable;
         if (executable != null) {
           return '已找到弹弹 play：$executable';
@@ -102,7 +105,7 @@ class PlayerController extends ChangeNotifier {
         if (probe.protocolCommand != null) {
           return '弹弹 play 的专用链已注册，但解析不出程序路径';
         }
-        return '没找到弹弹 play，请先安装它 (装完它会注册 ddplay: 专用链)';
+        return '没找到弹弹 play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
       case PlayerKind.system:
         return '播放时把视频文件交给系统，由默认关联的程序打开';
     }
@@ -134,8 +137,10 @@ class PlayerController extends ChangeNotifier {
           _mpvConsoleBuild = await _consoleCheckHandler(_mpvExecutable!);
         }
       case PlayerKind.dandanplay:
-        // 弹弹 play 的路径不落配置：它由系统里注册的 `ddplay:` 专用链推出来。
-        _dandanplayProbe = await _dandanplayProbeHandler();
+        // 留空时按 `ddplay:` 专用链的注册项自动识别，填了就优先用填的那个。
+        _dandanplayProbe = await _dandanplayProbeHandler(
+          settings.dandanplayPath,
+        );
       case PlayerKind.system:
         break;
     }
@@ -157,6 +162,14 @@ class PlayerController extends ChangeNotifier {
   Future<void> setMpvPath(String path) async {
     await _settings.update(
       (AppSettings current) => current.copyWith(mpvPath: path.trim()),
+    );
+    await detect();
+  }
+
+  /// 手动指定弹弹 play 的可执行文件，传空字符串表示改回自动识别；改完重新探测。
+  Future<void> setDandanplayPath(String path) async {
+    await _settings.update(
+      (AppSettings current) => current.copyWith(dandanplayPath: path.trim()),
     );
     await detect();
   }
@@ -324,8 +337,11 @@ class PlayerController extends ChangeNotifier {
           return '未找到 mpv，请在设置里指定 mpv.exe 的路径';
         }
       case PlayerKind.dandanplay:
-        if (!(_dandanplayProbe?.ready ?? false)) {
-          return '没找到弹弹 play，请先安装它 (装完它会注册 ddplay: 专用链)';
+        final DandanplayProbe? probe = _dandanplayProbe;
+        if (probe == null || !probe.ready) {
+          return probe?.preferredMissing ?? false
+              ? '指定的 dandanplay.exe 不存在，点「自动」改回专用链里注册的那个'
+              : '没找到弹弹 play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
         }
       case PlayerKind.system:
         break;
@@ -333,9 +349,9 @@ class PlayerController extends ChangeNotifier {
     return null;
   }
 
-  /// 交给当前播放器的可执行文件：mpv 是探测到的 mpv，弹弹 play 是从专用链注册
-  /// 命令里解析出来的 dandanplay.exe (解析不出时留空，改走专用链)，交给系统打开
-  /// 时没有可执行文件。
+  /// 交给当前播放器的可执行文件：mpv 是探测到的 mpv，弹弹 play 是手动指定或从
+  /// 专用链注册命令里解析出来的 dandanplay.exe (都没有时留空，改走专用链)，
+  /// 交给系统打开时没有可执行文件。
   String _executableFor(AppSettings settings) => switch (settings.playerKind) {
     PlayerKind.mpv => _mpvExecutable ?? '',
     PlayerKind.dandanplay => _dandanplayProbe?.executable ?? '',

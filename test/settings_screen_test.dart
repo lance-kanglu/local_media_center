@@ -47,7 +47,7 @@ void main() {
     List<LibraryConfig> libraries = const <LibraryConfig>[],
     AppSettings settings = const AppSettings(),
     DandanplayProbe probe = const DandanplayProbe(),
-    List<DandanplayProbe>? probeLog,
+    List<String>? probeLog,
     String? mpvExecutable,
     InMemorySettingsStore? store,
   }) async {
@@ -63,8 +63,8 @@ void main() {
       detectHandler: (String preferred) async => mpvExecutable,
       consoleCheckHandler: (String path) async => false,
       // 弹弹 play 的探测替身：真实实现跑 reg.exe，FakeAsync 区里等不到它。
-      dandanplayProbeHandler: () async {
-        probeLog?.add(probe);
+      dandanplayProbeHandler: (String preferred) async {
+        probeLog?.add(preferred);
         return probe;
       },
       scanHandler: scanWithoutIsolate,
@@ -329,7 +329,7 @@ void main() {
         hasCompletedFirstRun: true,
       ),
     );
-    final List<DandanplayProbe> probed = <DandanplayProbe>[];
+    final List<String> probed = <String>[];
     final AppState state = await makeState(
       tester,
       store: store,
@@ -361,15 +361,14 @@ void main() {
       findsNothing,
     );
     expect(
-      find.descendant(
-        of: find.byType(PlayerSection),
-        matching: find.byType(TextField),
-      ),
-      findsNothing,
-      reason: '弹弹 play 的路径由专用链注册项推出来，不该让用户填',
+      find.byKey(const ValueKey<String>('dandanplay-path-input')),
+      findsOneWidget,
+      reason: '与 mpv 那一行同款：可以手动指定另一个版本，留空即自动识别',
     );
+    // 状态行按「自动识别」的措辞点出这个程序 (输入框的提示语里也有同一条路径，
+    // 所以按整句定位)。
     expect(
-      find.textContaining(r'C:\dandanplay-x64\dandanplay.exe'),
+      find.text(r'已识别 (自动)：C:\dandanplay-x64\dandanplay.exe'),
       findsOneWidget,
     );
     // 换播放器要重新探测 (mpv 的探测结果不再挂着)。
@@ -392,6 +391,60 @@ void main() {
       findsNothing,
       reason: '这一档没有任何要「应用」的东西',
     );
+  });
+
+  testWidgets('弹弹 play 路径行：「应用」落盘，「自动」清空并改回自动识别', (WidgetTester tester) async {
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(playerKind: PlayerKind.dandanplay),
+    );
+    final AppState state = await makeState(tester, store: store);
+    await pumpAt(tester, state, const SettingsScreen());
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('dandanplay-path-input')),
+      r'D:\另一个版本\dandanplay.exe',
+    );
+    await tester.tap(_playerApplyButton());
+    await tester.pumpAndSettle();
+    expect(state.config.settings.dandanplayPath, r'D:\另一个版本\dandanplay.exe');
+    expect(store.settings.dandanplayPath, r'D:\另一个版本\dandanplay.exe');
+
+    // 「自动」= 留空改回按注册项自动识别，输入框跟着清掉。
+    await tester.tap(find.widgetWithText(OutlinedButton, '自动'));
+    await tester.pumpAndSettle();
+    expect(state.config.settings.dandanplayPath, isEmpty);
+    expect(store.settings.dandanplayPath, isEmpty);
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('dandanplay-path-input')),
+          )
+          .controller!
+          .text,
+      isEmpty,
+    );
+  });
+
+  testWidgets('手动指定的路径不存在时状态行点名它，并提示点「自动」', (WidgetTester tester) async {
+    const String typo = r'D:\写错了\dandanplay.exe';
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(
+        playerKind: PlayerKind.dandanplay,
+        dandanplayPath: typo,
+      ),
+    );
+    final AppState state = await makeState(
+      tester,
+      store: store,
+      probe: const DandanplayProbe(
+        preferredPath: typo,
+        protocolCommand: r'"C:\dandanplay-x64\dandanplay.exe" "%1"',
+      ),
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    expect(find.text('指定的路径不存在：$typo (点「自动」回到注册项里的程序)'), findsOneWidget);
+    expect(state.player.ready, isFalse);
   });
 
   testWidgets('只注册了专用链、解析不出程序时，照样算可用并说明会按专用链拉起', (WidgetTester tester) async {
@@ -440,6 +493,7 @@ void main() {
     expect(content.data, contains('专用链 (ddplay:)：'));
     expect(content.data, contains('程序路径：'));
     expect(content.data, contains(r'C:\dandanplay-x64\dandanplay.exe'));
+    expect(content.data, contains('来源：自动识别'));
 
     await tester.tap(find.widgetWithText(TextButton, '关闭'));
     await tester.pumpAndSettle();

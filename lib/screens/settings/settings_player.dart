@@ -30,12 +30,14 @@ class _PlayerSectionState extends State<PlayerSection> {
   final TextEditingController _mpvController = TextEditingController();
   final TextEditingController _subtitleFolderController =
       TextEditingController();
+  final TextEditingController _dandanplayController = TextEditingController();
   bool _initialized = false;
 
   @override
   void dispose() {
     _mpvController.dispose();
     _subtitleFolderController.dispose();
+    _dandanplayController.dispose();
     super.dispose();
   }
 
@@ -47,6 +49,7 @@ class _PlayerSectionState extends State<PlayerSection> {
     if (!_initialized) {
       _mpvController.text = settings.mpvPath;
       _subtitleFolderController.text = settings.subtitleFolderName;
+      _dandanplayController.text = settings.dandanplayPath;
       _initialized = true;
     }
 
@@ -84,7 +87,7 @@ class _PlayerSectionState extends State<PlayerSection> {
           // 现在生效」变得要靠猜。
           switch (settings.playerKind) {
             PlayerKind.mpv => _mpvSettings(context, state, settings),
-            PlayerKind.dandanplay => _dandanplaySettings(state),
+            PlayerKind.dandanplay => _dandanplaySettings(context, state),
             PlayerKind.system => _systemSettings(),
           },
         ],
@@ -295,21 +298,20 @@ class _PlayerSectionState extends State<PlayerSection> {
     );
   }
 
-  /// 弹弹 play 那一档：没有旋钮，只把「装在哪、怎么拉起」说清楚 + 续播说明。
+  /// 弹弹 play 那一档：路径行 (留空即按注册项自动识别) + 续播说明。
   ///
-  /// 程序路径不让用户填：系统里注册了 `ddplay:` 就说明装过它，那条注册命令里带着
-  /// 完整路径 (见 `DandanplayProbe.executable`)。解析不出来时退回专用链本身。
-  Widget _dandanplaySettings(AppState state) {
+  /// 与 mpv 那一行同一个形状：留空表示自动识别 (装过弹弹 play 的系统里注册项就带着
+  /// 它的路径)，填了表示指定**另一个**版本 —— 手动指定的优先，填错了不悄悄换回去。
+  Widget _dandanplaySettings(BuildContext context, AppState state) {
     final DandanplayProbe? probe = state.player.dandanplayProbe;
-    final String? executable = probe?.executable;
-    final String? command = probe?.protocolCommand;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         const Text(
-          '播放交给本机的弹弹 play。程序路径由系统里注册的 ddplay: 专用链推出来，'
-          '用命令行拉起它时整批集数一次交给它；注册项解析不出程序时退回专用链本身，'
+          '播放交给本机的弹弹 play。留空表示按系统里注册的 ddplay: 专用链自动识别 '
+          'dandanplay.exe，用命令行拉起它时整批集数一次交给它；填了就用手填的那个'
+          '(装了另一个版本时用得上)。注册项解析不出程序时退回专用链本身，'
           '而专用链一次只带得动一个文件 —— 「播放全部」就只会打开起播的那一集。',
           style: TextStyle(
             fontSize: 13,
@@ -320,16 +322,95 @@ class _PlayerSectionState extends State<PlayerSection> {
         const SizedBox(height: 14),
         _StatusRow(
           ready: probe?.ready ?? false,
-          text: executable != null
-              ? '已识别：$executable'
-              : (command != null
-                    ? '专用链已注册，但解析不出程序路径：$command'
-                    : '没找到弹弹 play，请先安装它 (装完它会注册 ddplay: 专用链)'),
+          text: _dandanplayStatusText(probe),
+        ),
+        const SizedBox(height: 14),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: TextField(
+                key: const ValueKey<String>('dandanplay-path-input'),
+                controller: _dandanplayController,
+                style: const TextStyle(fontSize: 13),
+                decoration: const InputDecoration(
+                  hintText: r'留空即自动识别，例如 C:\dandanplay-x64\dandanplay.exe',
+                ),
+                onSubmitted: state.player.setDandanplayPath,
+              ),
+            ),
+            const SizedBox(width: 10),
+            // 与 mpv 那一行同款三按钮：留空即「自动」，填充按钮靠右收尾。
+            ControlSlot(
+              child: OutlinedButton(
+                onPressed: () async {
+                  _dandanplayController.clear();
+                  await state.player.setDandanplayPath('');
+                },
+                child: const Text(
+                  '自动',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            ControlSlot(
+              child: OutlinedButton(
+                onPressed: () async {
+                  final String? picked = await pickDandanplayExecutable(
+                    context,
+                  );
+                  if (picked == null || !context.mounted) {
+                    return;
+                  }
+                  _dandanplayController.text = picked;
+                  await state.player.setDandanplayPath(picked);
+                },
+                child: const Text(
+                  '浏览',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            ControlSlot(
+              child: FilledButton(
+                onPressed: () =>
+                    state.player.setDandanplayPath(_dandanplayController.text),
+                child: const Text(
+                  '应用',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 14),
         const _ResumeNotice(mpv: false),
       ],
     );
+  }
+
+  /// 状态行那句话：手动指定 / 自动识别 / 指定错了要分得清。
+  static String _dandanplayStatusText(DandanplayProbe? probe) {
+    if (probe == null) {
+      return '还没探测弹弹 play';
+    }
+    if (probe.preferredMissing) {
+      return '指定的路径不存在：${probe.preferredPath} (点「自动」回到注册项里的程序)';
+    }
+    final String? executable = probe.executable;
+    if (executable != null) {
+      return probe.preferredPath.isEmpty
+          ? '已识别 (自动)：$executable'
+          : '已识别 (手动指定)：$executable';
+    }
+    if (probe.protocolCommand != null) {
+      return '专用链已注册，但解析不出程序路径：${probe.protocolCommand}';
+    }
+    return '没找到弹弹 play，请手动指定 dandanplay.exe 的路径，或先安装它';
   }
 
   /// 系统默认那一档：没有任何旋钮，只有一句说明。
@@ -397,10 +478,13 @@ class _PlayerSectionState extends State<PlayerSection> {
     final DandanplayProbe? probe = state.player.dandanplayProbe;
     final String protocol = probe?.protocolCommand ?? '系统里没有注册 ddplay: 专用链';
     final String executable = probe?.executable ?? '解析不出可执行文件，播放时按专用链拉起';
+    final String source = (probe?.preferredPath.isEmpty ?? true)
+        ? '自动识别 (专用链注册项)'
+        : '手动指定 (${probe!.preferredPath})';
     await _showVerifyDialog(
       context,
       title: '弹弹 play 检测结果',
-      body: '专用链 (ddplay:)：$protocol\n\n程序路径：$executable',
+      body: '专用链 (ddplay:)：$protocol\n\n程序路径：$executable\n\n来源：$source',
     );
   }
 

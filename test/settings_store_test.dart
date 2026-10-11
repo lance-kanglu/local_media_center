@@ -36,8 +36,8 @@ void main() {
     expect(result.settings.subtitleFolderName, 'Subs');
     // 播放器默认还是 mpv：升级前播放一律交给它，多出来的字段不该换掉用户正在用的播放器。
     expect(result.settings.playerKind, PlayerKind.mpv);
-    // 弹弹 play 的程序路径不落配置：它由系统里注册的 ddplay: 专用链推出来。
-    expect(result.settings.toJson().containsKey('dandanplayPath'), isFalse);
+    // 弹弹 play 的路径默认留空 = 按专用链注册项自动识别。
+    expect(result.settings.dandanplayPath, '');
     expect(result.hasNotice, isFalse);
   });
 
@@ -56,6 +56,7 @@ void main() {
       mpvFullscreen: true,
       autoLoadSubtitles: false,
       subtitleFolderName: 'Subtitles',
+      dandanplayPath: r'D:\另一个版本\dandanplay.exe',
       sortMode: SortMode.yearDesc,
       activeLibraryPath: r'D:\资源\[03] 兴趣\影视',
       hasCompletedFirstRun: true,
@@ -93,6 +94,7 @@ void main() {
     expect(loaded.autoLoadSubtitles, isFalse);
     expect(loaded.subtitleFolderName, 'Subtitles');
     expect(loaded.playerKind, PlayerKind.dandanplay);
+    expect(loaded.dandanplayPath, r'D:\另一个版本\dandanplay.exe');
     expect(loaded.sortMode, SortMode.yearDesc);
     // 上次选中的媒体库跟着配置走，空串表示「全部媒体库」。
     expect(loaded.activeLibraryPath, r'D:\资源\[03] 兴趣\影视');
@@ -141,8 +143,10 @@ void main() {
     expect(loaded.subtitleFolderName, 'Subs');
     // 旧版配置里没有「上次选中的媒体库」这个键，按「全部媒体库」处理。
     expect(loaded.activeLibraryPath, isEmpty);
-    // 也没有「用哪个播放器」这个键：退回 mpv，也就是升级前的行为。
+    // 也没有「用哪个播放器」与「弹弹 play 路径」这两个键：播放器退回 mpv，
+    // 路径留空 (也就是按专用链注册项自动识别)。
     expect(loaded.playerKind, PlayerKind.mpv);
+    expect(loaded.dandanplayPath, isEmpty);
   });
 
   test('配置里的播放器名字认不出时退回 mpv', () {
