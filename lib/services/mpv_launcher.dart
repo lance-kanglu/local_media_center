@@ -72,7 +72,7 @@ class MpvLauncher {
     }
 
     for (final String name in <String>['mpv.exe', 'mpv']) {
-      final String? fromPath = await _where(name);
+      final String? fromPath = await whereExecutable(name);
       if (fromPath == null) {
         continue;
       }
@@ -295,12 +295,20 @@ class MpvLauncher {
   /// `where.exe` 往管道里写的是**系统 ANSI 代码页**的字节 (本机中文 Windows 下
   /// 一个名为 `测试程序.exe` 的命中项字节是 `B2 E2 CA D4 ...`，按 UTF-8 解出来是
   /// 一堆替换字符，按 ANSI 解才是原名)，与 mpv 的 UTF-8 输出正好相反。
-  static Future<String?> _where(String name) async {
+  ///
+  /// [environment] 只给测试用：往 PATH 前面临时塞一个中文目录，断言解回来的路径
+  /// 不是替换字符 —— 改回 UTF-8 解码时这条会红。
+  @visibleForTesting
+  static Future<String?> whereExecutable(
+    String name, {
+    Map<String, String>? environment,
+  }) async {
     try {
       final ProcessResult result = await Process.run(
         'where.exe',
         <String>[name],
         runInShell: false,
+        environment: environment,
         stdoutEncoding: const SystemEncoding(),
         stderrEncoding: const SystemEncoding(),
       );

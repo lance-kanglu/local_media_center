@@ -1,3 +1,6 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
 
@@ -185,6 +188,127 @@ void main() {
         ),
         <String>['Subs'],
       );
+    });
+  });
+
+  group('isConsoleSubsystem', () {
+    /// 造一个最小 PE：MZ 头、0x3C 处的 e_lfanew 指向 PE 签名，签名起 0x5C 处是
+    /// Subsystem 字段 (IMAGE_OPTIONAL_HEADER)。只做手写解析认的那几处。
+    Uint8List peBytes({required int subsystem}) {
+      final Uint8List bytes = Uint8List(0x100);
+      final ByteData data = ByteData.sublistView(bytes);
+      bytes[0] = 0x4D; // M
+      bytes[1] = 0x5A; // Z
+      data.setUint32(0x3C, 0x40, Endian.little);
+      data.setUint32(0x40, 0x00004550, Endian.little); // 'PE\0\0'
+      data.setUint16(0x40 + 0x5C, subsystem, Endian.little);
+      return bytes;
+    }
+
+    late Directory dir;
+
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('lmc_pe_');
+    });
+
+    tearDown(() {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+    });
+
+    File writeTemp(String name, List<int> bytes) =>
+        File('${dir.path}${Platform.pathSeparator}$name')
+          ..writeAsBytesSync(bytes);
+
+    test('Subsystem 为 3 (控制台) 判 true，为 2 (GUI) 判 false', () async {
+      expect(
+        await MpvLauncher.isConsoleSubsystem(
+          writeTemp('cui.exe', peBytes(subsystem: 3)).path,
+        ),
+        isTrue,
+        reason: '控制台版从图形界面启动会弹黑窗，设置页要提示',
+      );
+      expect(
+        await MpvLauncher.isConsoleSubsystem(
+          writeTemp('gui.exe', peBytes(subsystem: 2)).path,
+        ),
+        isFalse,
+      );
+    });
+
+    test('不是 PE、头被截断、签名不对、文件不在都安静地判 false', () async {
+      expect(
+        await MpvLauncher.isConsoleSubsystem(
+          writeTemp('empty.exe', const <int>[]).path,
+        ),
+        isFalse,
+      );
+      expect(
+        await MpvLauncher.isConsoleSubsystem(
+          writeTemp('text.exe', 'not a pe'.codeUnits).path,
+        ),
+        isFalse,
+      );
+      expect(
+        await MpvLauncher.isConsoleSubsystem(
+          writeTemp('stub.exe', <int>[0x4D, 0x5A, 0x00, 0x00]).path,
+        ),
+        isFalse,
+        reason: 'e_lfanew 指向的位置读不出完整 PE 块',
+      );
+      final Uint8List truncated = peBytes(subsystem: 3).sublist(0, 0x50);
+      expect(
+        await MpvLauncher.isConsoleSubsystem(
+          writeTemp('short.exe', truncated).path,
+        ),
+        isFalse,
+      );
+      final Uint8List badSignature = peBytes(subsystem: 3);
+      badSignature[0x40] = 0x00;
+      expect(
+        await MpvLauncher.isConsoleSubsystem(
+          writeTemp('badsig.exe', badSignature).path,
+        ),
+        isFalse,
+      );
+      expect(
+        await MpvLauncher.isConsoleSubsystem(
+          '${dir.path}${Platform.pathSeparator}missing.exe',
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('whereExecutable', () {
+    test('中文命中项按系统 ANSI 解码回来是原名，不是替换字符', () async {
+      // where.exe 往管道里写的是系统 ANSI 代码页的字节 (本机 GBK)，按 UTF-8 解
+      // 只会得到替换字符 —— 这条钉住解码口径。它与 versionLine 的 UTF-8 口径
+      // 正好相反，两者不能「顺手统一」。
+      final Directory dir = Directory.systemTemp.createTempSync(
+        'lmc_where_测试程序_',
+      );
+      addTearDown(() {
+        if (dir.existsSync()) {
+          dir.deleteSync(recursive: true);
+        }
+      });
+      final File fake = File('${dir.path}${Platform.pathSeparator}mpv.exe')
+        ..writeAsBytesSync(const <int>[]);
+      final String parentPath = Platform.environment['PATH'] ?? '';
+      final String? found = await MpvLauncher.whereExecutable(
+        'mpv.exe',
+        environment: <String, String>{'PATH': '${dir.path};$parentPath'},
+      );
+      expect(found, isNotNull);
+      expect(
+        found!.toLowerCase(),
+        fake.path.toLowerCase(),
+        reason: '解回来的路径要与原名逐字一致',
+      );
+      expect(found, contains('测试'));
+      expect(found, isNot(contains('\uFFFD')));
     });
   });
 }

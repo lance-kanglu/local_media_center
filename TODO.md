@@ -65,7 +65,7 @@
 11. **【未开始】「切封面时不清空旧背景图」无测试** (detail_backdrop.dart:49-50) —— 清掉会闪纯底色，补用例钉住换封面期间旧背景仍在。
 12. **【未开始】详情页封面预热推迟 400 ms 无测试** (detail_screen.dart:289-308) —— 延时被删掉或改成并发烤没有任何用例会红。
 13. **【未开始】`watchLaterNotice` 首页横幅无 widget 测试** (home_screen.dart:69-74) —— 改回静默跳过在界面侧发现不了；对照 `configNotice` 有 home_flow_test 覆盖。
-14. **【未开始】`mpv_launcher` 的 PE 头解析与 `where.exe` ANSI 解码零单测** (mpv_launcher.dart:106,298) —— AGENTS 特意点名「别顺手统一」的两处逻辑，参照 `image_header_test.dart` 用构造字节钉住。
+14. **【已完成】`mpv_launcher` 的 PE 头解析与 `where.exe` ANSI 解码零单测** (mpv_launcher.dart:106,298) —— AGENTS 特意点名「别顺手统一」的两处逻辑，参照 `image_header_test.dart` 用构造字节钉住。已补：构造最小 PE 钉住 Subsystem 判定与各截断边界，中文临时目录 + PATH 前置钉住 ANSI 回环 (改回 UTF-8 解码会红)；`_where` 更名 `whereExecutable` 加 `environment` 测试缝。
 15. **【已完成】`utils/smoke_shell.ps1` 的 `-Build` 是死参数** (smoke_shell.ps1:9-10,159) —— 文档与报错文案都提它，但无顶层 `param()` 也无调用 `build.ps1` 的代码。补实现或删文档。已补实现：顶层 `param([switch]$Build)`，传入时先跑 `utils\build.ps1` (照 install.ps1 的子进程调法)；带 / 不带 `-Build` 各跑一遍冒烟全绿。
 16. **【已完成】`drop.ps1` 失败重跑会把上一轮残留的 `Setup.*` 打进新包** (drop.ps1:82-108) —— 7z 之前先删 `dist\Setup.*`，否则「三件产物」守卫被旧产物蒙混过关。已在打包前清掉 `Setup.*` (只删这三件，不动 exe 与 data)，临时目录实证清理范围正确。
 17. **【已完成】`test.py` 抖动判据会把真悬挂误诊为环境问题，且无超时看门狗** (test.py:120-130,172-177) —— 硬约束违规的症状与 flutter_tester 崩溃完全相同；三连挂输出里补一句「挂点固定在同一用例时优先怀疑真实悬挂」，并给套件加超时兜底。已补：重试耗尽时自动比对各轮挂点 (固定改口提示真实悬挂、漂移才按抖动报)，单轮 300 秒看门狗超时杀进程树重来 (1 秒超时实测能杀、无残留进程)。
