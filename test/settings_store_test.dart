@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/models/watched_mark.dart';
 import 'package:local_media_center/services/settings_store.dart';
@@ -33,6 +34,9 @@ void main() {
     expect(result.settings.mpvFullscreen, isFalse);
     expect(result.settings.autoLoadSubtitles, isTrue);
     expect(result.settings.subtitleFolderName, 'Subs');
+    // 播放器默认还是 mpv：升级前播放一律交给它，多出来的字段不该换掉用户正在用的播放器。
+    expect(result.settings.playerKind, PlayerKind.mpv);
+    expect(result.settings.dandanplayPath, '');
     expect(result.hasNotice, isFalse);
   });
 
@@ -46,10 +50,12 @@ void main() {
           enabled: false,
         ),
       ],
+      playerKind: PlayerKind.dandanplay,
       mpvPath: r'C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
       mpvFullscreen: true,
       autoLoadSubtitles: false,
       subtitleFolderName: 'Subtitles',
+      dandanplayPath: r'C:\dandanplay-x64\dandanplay.exe',
       sortMode: SortMode.yearDesc,
       activeLibraryPath: r'D:\资源\[03] 兴趣\影视',
       hasCompletedFirstRun: true,
@@ -86,6 +92,8 @@ void main() {
     expect(loaded.mpvFullscreen, isTrue);
     expect(loaded.autoLoadSubtitles, isFalse);
     expect(loaded.subtitleFolderName, 'Subtitles');
+    expect(loaded.playerKind, PlayerKind.dandanplay);
+    expect(loaded.dandanplayPath, r'C:\dandanplay-x64\dandanplay.exe');
     expect(loaded.sortMode, SortMode.yearDesc);
     // 上次选中的媒体库跟着配置走，空串表示「全部媒体库」。
     expect(loaded.activeLibraryPath, r'D:\资源\[03] 兴趣\影视');
@@ -134,6 +142,16 @@ void main() {
     expect(loaded.subtitleFolderName, 'Subs');
     // 旧版配置里没有「上次选中的媒体库」这个键，按「全部媒体库」处理。
     expect(loaded.activeLibraryPath, isEmpty);
+    // 也没有播放器与弹弹play 路径这两个键：播放器退回 mpv，路径留空走专用链。
+    expect(loaded.playerKind, PlayerKind.mpv);
+    expect(loaded.dandanplayPath, isEmpty);
+  });
+
+  test('配置里的播放器名字认不出时退回 mpv', () {
+    expect(PlayerKind.fromName('dandanplay'), PlayerKind.dandanplay);
+    expect(PlayerKind.fromName('system'), PlayerKind.system);
+    expect(PlayerKind.fromName('vlc'), PlayerKind.mpv);
+    expect(PlayerKind.fromName(null), PlayerKind.mpv);
   });
 
   test('收藏名单清洗空串与重复项，旧版配置读到空表', () async {
