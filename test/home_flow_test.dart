@@ -12,6 +12,7 @@ import 'package:local_media_center/screens/home/home_bars.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
+import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -92,10 +93,12 @@ void main() {
   Future<AppState> bootState(
     WidgetTester tester, {
     AppSettings? settings,
+    WatchLaterStore? watchLaterStore,
   }) async {
     final AppState state = AppState(
       // 传入自定义配置时另起一个内存仓库，别影响同套件里别的用例。
       store: settings == null ? store : InMemorySettingsStore(settings),
+      watchLaterStore: watchLaterStore,
       detectHandler: (String preferred) async => r'C:\fake\mpv.exe',
       consoleCheckHandler: (String path) async => false,
       scanHandler: scanWithoutIsolate,
@@ -792,4 +795,38 @@ void main() {
     // 过期选择就地清掉，免得每次启动都白试一遍。
     expect(live.settings.activeLibraryPath, isEmpty);
   });
+
+  testWidgets('续播条目读不出来时首页挂降级提示并写明个数', (WidgetTester tester) async {
+    // 真实现读 %APPDATA% 下的 watch_later 目录；这里换读不出来的替身，
+    // 断言界面把「降级发生过」说出来 (静默跳过的改法会让这条变红)。
+    final AppState state = await bootState(
+      tester,
+      watchLaterStore: _FakeWatchLater(
+        const WatchLaterSnapshot(unreadableCount: 2),
+      ),
+    );
+    await pumpApp(tester, state);
+
+    final NoticeBar bar = tester.widget<NoticeBar>(
+      find.byWidgetPredicate(
+        (Widget widget) =>
+            widget is NoticeBar && widget.icon == Icons.watch_later_outlined,
+      ),
+    );
+    expect(bar.message, contains('2 个'));
+    expect(bar.message, contains('解读不了'));
+  });
+}
+
+/// 只出一份固定快照的 watch_later 替身：真实现要碰磁盘目录。
+class _FakeWatchLater extends WatchLaterStore {
+  _FakeWatchLater(this.snapshot);
+
+  final WatchLaterSnapshot snapshot;
+
+  @override
+  String signatureSync() => 'fake:${snapshot.unreadableCount}';
+
+  @override
+  WatchLaterSnapshot readSnapshotSync() => snapshot;
 }
