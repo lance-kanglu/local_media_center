@@ -72,7 +72,7 @@
 18. **【未开始】`test_helpers` 只集中 9 个注入点里的 3 个** (test/test_helpers.dart) —— `playHandler` / `detectHandler` 等 6 个靠 13 个套件各自手写样板，漏配会真跑 `where.exe` / `reg.exe` 或真拉起播放器 (transition_performance_test 已处于漏配 `playHandler` 的状态)。收敛出 `fakeMpvDetect` / `fakePlay` / `fakeFingerprint` / `fakeDandanplayProbe` 与组装器。
 19. **【未开始】12 个 widget 套件不注入 `watchLaterStore`** —— 同步枚举开发者真 `%APPDATA%\local_media_center\watch_later`，靠路径不匹配保证确定性，属巧合稳健。测试默认注入空替身。
 20. **【未开始】系列级排序次序无断言** —— `SortMode` 四档只测了落盘恢复，比较器的「排完是什么顺序」没有用例。
-21. **【未开始】`windows/runner_tests/CMakeLists.txt:23-25` 注释与现实相反** —— 注释说 shim 用 `FLUTTER_DESKTOP_LIBRARY` 宏转发，实际是只声明两个入口、普通链接 (宏转发实测 LNK2019)。订正注释，免得后人改回去踩同一个坑。
+21. **【已完成】`windows/runner_tests/CMakeLists.txt:23-25` 注释与现实相反** —— 注释说 shim 用 `FLUTTER_DESKTOP_LIBRARY` 宏转发，实际是只声明两个入口、普通链接 (宏转发实测 LNK2019)。订正注释，免得后人改回去踩同一个坑。已订正：写明 shim 只声明两个入口、普通链接，并记下 `FLUTTER_DESKTOP_LIBRARY` 转发会 LNK2019。
 
 ## 低危
 

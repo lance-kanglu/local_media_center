@@ -20,9 +20,11 @@ add_executable(runner_tests
   "${RUNNER_DIR}/win32_window.cpp"
 )
 
-# The shim dir comes first: its flutter_windows.h defines
-# FLUTTER_DESKTOP_LIBRARY before including the real header, so the engine
-# entry points can be implemented locally instead of imported from the DLL.
+# The shim dir comes first: its flutter_windows.h replaces the real header
+# and declares the two engine entry points with plain (non-dllimport)
+# linkage, so runner_tests.cpp can implement them as local stubs. Wiring the
+# real header up via FLUTTER_DESKTOP_LIBRARY does NOT work — the call sites
+# go through __imp_ import stubs and the link fails with LNK2019.
 target_include_directories(runner_tests PRIVATE
   "${SHIM_DIR}"
   "${RUNNER_DIR}"
