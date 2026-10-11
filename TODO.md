@@ -63,7 +63,7 @@
 9. **【已完成】「出错 = 红」零 UI 测试** —— 渲染在 settings_libraries.dart:81,89-97,117-122 与 home_screen.dart:58-63，「优先级为出错 > 停用」的分支顺序一旦被调换没有任何用例会红。已补两条：设置页断言 folder_off + 红色且优先于停用的灰、原因文字同色；首页断言红色警示条与扫描原因 (library 路径指向不存在的目录走真实扫描器)。
 10. **【已完成】`coverThumbCacheWidth` 无测试** —— 封面条缩略图的独立解码宽度 (app_theme.dart:175) 谁改回 `coverCacheWidth` 不会被发现，补断言。已补：详情页封面条逐张断言 `cacheWidth` 用 `coverThumbCacheWidth` 且与 `coverCacheWidth` 不同值。
 11. **【已完成】「切封面时不清空旧背景图」无测试** (detail_backdrop.dart:49-50) —— 清掉会闪纯底色，补用例钉住换封面期间旧背景仍在。已补：换封面时新图未就绪 (load 回 null) 断言旧图仍在、空路径仍显式清空 —— 谁在 `_load` 开头清 `_backdrop` 这条会红。
-12. **【未开始】详情页封面预热推迟 400 ms 无测试** (detail_screen.dart:289-308) —— 延时被删掉或改成并发烤没有任何用例会红。
+12. **【已完成】详情页封面预热推迟 400 ms 无测试** (detail_screen.dart:289-308) —— 延时被删掉或改成并发烤没有任何用例会红。已补：`CoverBackdropLoader.debugPrefetchOverride` 测试缝 (仿 `debugSkipMediaImageLoading` 口径)，断言 399 ms 前不烤、到点整版一次、同一版不重复。
 13. **【已完成】`watchLaterNotice` 首页横幅无 widget 测试** (home_screen.dart:69-74) —— 改回静默跳过在界面侧发现不了；对照 `configNotice` 有 home_flow_test 覆盖。已补：注入只出固定快照的 `WatchLaterStore` 替身 (不动真 %APPDATA%)，断言横幅图标、个数与「解读不了」文案。
 14. **【已完成】`mpv_launcher` 的 PE 头解析与 `where.exe` ANSI 解码零单测** (mpv_launcher.dart:106,298) —— AGENTS 特意点名「别顺手统一」的两处逻辑，参照 `image_header_test.dart` 用构造字节钉住。已补：构造最小 PE 钉住 Subsystem 判定与各截断边界，中文临时目录 + PATH 前置钉住 ANSI 回环 (改回 UTF-8 解码会红)；`_where` 更名 `whereExecutable` 加 `environment` 测试缝。
 15. **【已完成】`utils/smoke_shell.ps1` 的 `-Build` 是死参数** (smoke_shell.ps1:9-10,159) —— 文档与报错文案都提它，但无顶层 `param()` 也无调用 `build.ps1` 的代码。补实现或删文档。已补实现：顶层 `param([switch]$Build)`，传入时先跑 `utils\build.ps1` (照 install.ps1 的子进程调法)；带 / 不带 `-Build` 各跑一遍冒烟全绿。

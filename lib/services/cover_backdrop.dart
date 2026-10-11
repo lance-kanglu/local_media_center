@@ -96,6 +96,18 @@ class CoverBackdropLoader {
     }
   }
 
+  /// 测试缝：替换 [prefetchAll] 的实现。
+  ///
+  /// 详情页把「转场之后 400 ms 把整版封面预热一遍」这件事交给 [prefetchAll]；挂上
+  /// 这个替身后延时照排、烤图换成调它，测试因此能断言预热的**时机与内容** (延时
+  /// 被删掉、改成并发逐张烤、或对同一版重复预热，用例都会红)。延时里跑的只是替身，
+  /// 没有真实文件 I/O，也就不会碰上「悬着的 Timer 拖死测试 isolate」那个坑。
+  ///
+  /// 详情页 (生产代码) 也要看它决定排不排延时，所以不加 `@visibleForTesting`，
+  /// 与 [debugSkipMediaImageLoading] 同一个口径：debug 前缀 + 注释说明，
+  /// 应用运行时恒为 null。
+  static Future<void> Function(Iterable<String> paths)? debugPrefetchOverride;
+
   @visibleForTesting
   static void clearCache() => _cache.clear();
 

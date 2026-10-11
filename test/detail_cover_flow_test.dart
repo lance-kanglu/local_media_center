@@ -10,6 +10,7 @@ import 'package:local_media_center/screens/detail/detail_covers.dart';
 import 'package:local_media_center/screens/detail/detail_episodes.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
+import 'package:local_media_center/services/cover_backdrop.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
@@ -186,6 +187,32 @@ void main() {
       tester.widget<PosterCard>(find.byType(PosterCard)).cover?.path,
       endsWith(coverName(0)),
     );
+  });
+
+  testWidgets('封面预热推迟 400 ms、整版一次、同一版不重复', (WidgetTester tester) async {
+    final List<List<String>> calls = <List<String>>[];
+    CoverBackdropLoader.debugPrefetchOverride = (Iterable<String> paths) async {
+      calls.add(List<String>.of(paths));
+    };
+    addTearDown(() {
+      CoverBackdropLoader.debugPrefetchOverride = null;
+    });
+
+    final AppState state = await bootState(tester, settings());
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard));
+    await tester.pump(); // 详情页第一帧：预热从这一帧起排队
+
+    expect(calls, isEmpty, reason: '转场那几帧不许烤图');
+    await tester.pump(const Duration(milliseconds: 399));
+    expect(calls, isEmpty, reason: '头 399 ms 都不许动 —— 延时被删掉这里会红');
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(calls, hasLength(1), reason: '整版交给预热一次，而不是逐张并发烤');
+    expect(calls.single, hasLength(episodeCount));
+
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    expect(calls, hasLength(1), reason: '同一版只预热一次');
   });
 
   testWidgets('封面条缩略图按自己的小宽度解码，不与海报墙共用', (WidgetTester tester) async {

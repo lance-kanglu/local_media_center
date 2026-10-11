@@ -294,10 +294,15 @@ class _DetailScreenState extends State<DetailScreen> {
       return;
     }
     _prefetchedVersion = key;
+    final Future<void> Function(Iterable<String> paths)? prefetchOverride =
+        CoverBackdropLoader.debugPrefetchOverride;
     // 测试里关掉了图片解码 (`debugSkipMediaImageLoading`)，烤背景这件事整个不成立：
     // 连那个延时都不要挂 —— 测试结束时悬着的 Timer 会让整个 isolate 连同后面所有
-    // 用例一起报 `did not complete`，与「不被等待的真实异步 I/O」是同一类坑。
-    if (debugSkipMediaImageLoading || entry.covers.length < 2) {
+    // 用例一起报 `did not complete`，与「不被等待的真实异步文件 I/O」是同一类坑。
+    // 例外是测试挂了 [CoverBackdropLoader.debugPrefetchOverride]：延时里跑的只是
+    // 替身，没有真实 I/O。
+    if (entry.covers.length < 2 ||
+        (debugSkipMediaImageLoading && prefetchOverride == null)) {
       return;
     }
     final List<String> paths = <String>[
@@ -305,7 +310,9 @@ class _DetailScreenState extends State<DetailScreen> {
     ];
     unawaited(
       Future<void>.delayed(const Duration(milliseconds: 400), () {
-        return CoverBackdropLoader.prefetchAll(paths);
+        return prefetchOverride != null
+            ? prefetchOverride(paths)
+            : CoverBackdropLoader.prefetchAll(paths);
       }),
     );
   }
