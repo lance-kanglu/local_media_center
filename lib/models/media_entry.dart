@@ -180,7 +180,10 @@ class MediaEntry {
 /// 与 HEVC-10bit FLAC 两版)，海报墙上只应出现一张海报，详情页里再切换版本。
 @immutable
 class MediaSeries {
-  const MediaSeries({required this.key, required this.versions});
+  /// 构造器刻意不是 `const`：空 `versions` 的断言要真正跑到
+  /// (`versions.isNotEmpty` 不是常量表达式，const 构造器里写不了)。
+  MediaSeries({required this.key, required this.versions})
+    : assert(versions.isNotEmpty, 'MediaSeries 至少要有一个版本');
 
   /// `年份|归一化标题`，见 [MediaMeta.seriesKey]。
   final String key;

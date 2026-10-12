@@ -82,7 +82,7 @@
 25. **【已完成】前导日期月份不校验** (folder_name_parser.dart:83-85) —— `[1995.99]` 会出 `1995.99` 角标，月超出 1..12 时置 null。已修：月不在 1..12 一律置 null (角标只留年份)；用例钉住 99 / 13 / 00 / 0 四种写法 (旧代码月字段原样带出)。
 26. **【未开始】`mpv_launcher.versionLine` 的 doc 注释整段复制了两遍** (mpv_launcher.dart:366-370) —— 删重复段。
 27. **【未开始】`CoverBackdropLoader` 缓存三处生命周期毛刺** (cover_backdrop.dart:54,62-69,93-101) —— ① FIFO 非 LRU、命中不重排；② 同 path 并发 `load` 后写覆盖先写且不 dispose，泄漏一张图；③ `clearCache` 只清表。与高危 #1 同根，一并处理。
-28. **【未开始】`MediaSeries` 对空 `versions` 无守卫** (media_entry.dart:192-193,256-258) —— 构造器加 `assert(versions.isNotEmpty)` 或 `reduce` 换 `fold`。
+28. **【已完成】`MediaSeries` 对空 `versions` 无守卫** (media_entry.dart:192-193,256-258) —— 构造器加 `assert(versions.isNotEmpty)` 或 `reduce` 换 `fold`。已修：构造器加 `assert(versions.isNotEmpty)`，顺手把构造器改成非 const (`versions.isNotEmpty` 不是常量表达式，const 构造器里写不了断言，唯一一处 const 调用点在 scroll_performance_test)；新增 `test/media_entry_test.dart` 钉住空列表抛断言 (旧代码静默构造成功)。
 29. **【未开始】`AppSettings.withRecent` 按 `episodePath` 去重区分大小写** (settings_store.dart:192-203) —— 与 `normalizeWatchLaterPath` 的口径统一，比较前小写。
 30. **【未开始】`SettingsStore.save` 兜底分支的二次 rename 可不被吞地抛出** (settings_store.dart:511-520) —— 整个 fallback 包进 try，与 `FileScanCacheStore.save` 对齐。
 31. **【未开始】`LibraryScanner.scan` 与 `scanSync` 近乎整段重复** (library_scanner.dart:125-218) —— 抽共用骨架，改一处忘另一处会分叉。

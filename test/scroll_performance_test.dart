@@ -240,7 +240,7 @@ void main() {
   });
 
   testWidgets('海报卡片里不再逐帧现算渐变', (WidgetTester tester) async {
-    const MediaSeries series = MediaSeries(
+    final MediaSeries series = MediaSeries(
       key: '2018|演示',
       versions: <MediaEntry>[
         MediaEntry(
