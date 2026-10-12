@@ -86,7 +86,7 @@
 29. **【已完成】`AppSettings.withRecent` 按 `episodePath` 去重区分大小写** (settings_store.dart:192-203) —— 与 `normalizeWatchLaterPath` 的口径统一，比较前小写。已修：去重键取 `episodePath.toLowerCase()` (Windows 路径不分大小写，大小写不同算同一集)；用例钉住大小写不同的两条只剩最新一条 (旧代码留两条)。
 30. **【已完成】`SettingsStore.save` 兜底分支的二次 rename 可不被吞地抛出** (settings_store.dart:511-520) —— 整个 fallback 包进 try，与 `FileScanCacheStore.save` 对齐。已修：先删后改整段包进 `try / on Object` 并 `debugPrint` (save 不往调用方抛，内容还在临时文件里)；用例用「config.json 是个目录」逼两次改名都失败，断言不抛且临时文件还在 (旧代码抛 `PathAccessException`)。
 31. **【未开始】`LibraryScanner.scan` 与 `scanSync` 近乎整段重复** (library_scanner.dart:125-218) —— 抽共用骨架，改一处忘另一处会分叉。
-32. **【未开始】`startDetached` 回退路径不排空子进程 stdout/stderr** (utils/detached_process.dart:26-33) —— 回退用 `ProcessStartMode.inheritStdio` 或显式排空。
+32. **【已完成】`startDetached` 回退路径不排空子进程 stdout/stderr** (utils/detached_process.dart:26-33) —— 回退用 `ProcessStartMode.inheritStdio` 或显式排空。已修：回退改 `inheritStdio` (normal 会把 stdio 接成没人读的管道，管道一满子进程把自己堵死)；加 `debugProcessStarter` 测试缝，三条用例钉住「detached 只试一次」「回退必须是 inheritStdio 不是 normal」「两档都失败时带原因回来」(改回 normal 实测会红)。
 33. **【未开始】`defaultEpisodeNoisePattern` 短词无边界会吞正常标记** (naming_rules.dart:74-77) —— 默认值语义不许改，仅报备；新增判据时给短词补 `\b`，改动需过 `naming_rules_test` 逐字节对照。
 34. **【已完成】`FocusableCard.onFocusChanged` 的文档与实现相反** (focusable_card.dart:88-92) —— 实际受 `highlightMode` 门控，订正注释并写明「鼠标点击路径请在 onTap 里直接换预览」。已修：注释改写成「与焦点环同一条门控」(接的是 `onShowFocusHighlight`，鼠标按下后模式变 touch 就不再上报)，并写明鼠标点击要走 `onTap`。
 35. **【已完成】`openInExplorer` 的 `Process.run` 未 await、无错误兜底** (detail_hero.dart:339-343) —— 照 `player_controller.dart:276` 的 `unawaited(...)` 收口。已修：`unawaited(_runExplorer(path))` + `try / on Object` 里 `debugPrint`，启动失败不漏进 zone；加 `debugExplorerRunner` 测试缝 (只替换「启动进程」一步)，用例注入抛异常的替身断言不抛、不漏未处理异常 (摘掉 catch 实测会红)。
