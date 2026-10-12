@@ -1,0 +1,121 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/naming_rules.dart';
+import 'package:local_media_center/models/tag_knowledge.dart';
+import 'package:local_media_center/services/scan_cache.dart';
+import 'package:local_media_center/services/settings_store.dart';
+import 'package:local_media_center/state/app_state.dart';
+
+import 'test_helpers.dart';
+
+/// `rescan` 的重入语义与缓存指纹口径。
+///
+/// 两件曾经出过的事：连点「重新扫描」两份扫描并发互相覆盖结果；缓存指纹取在
+/// 扫描结束后，中途改配置就落一份「指纹与内容不配」的缓存。
+/// 记下每次落缓存时用的指纹。
+class _RecordingCache implements ScanCacheStore {
+  _RecordingCache(this.inner);
+
+  final InMemoryScanCacheStore inner;
+  final List<String> savedContexts = <String>[];
+
+  @override
+  Future<ScanReport?> load(String context) => inner.load(context);
+
+  @override
+  Future<void> save(String context, ScanReport report) async {
+    savedContexts.add(context);
+    await inner.save(context, report);
+  }
+}
+
+void main() {
+  ScanReport emptyReport() => const ScanReport(
+    libraries: <LibraryScanResult>[],
+    elapsed: Duration.zero,
+  );
+
+  test('扫描进行中的后续 rescan 被忽略，不并发第二份', () async {
+    final List<String> calls = <String>[];
+    final Completer<void> gate = Completer<void>();
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/media')],
+        hasCompletedFirstRun: true,
+      ),
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async {
+            calls.add('scan');
+            await gate.future;
+            return emptyReport();
+          },
+    );
+
+    await state.config.load();
+    final Future<void> first = state.library.rescan();
+    final Future<void> second = state.library.rescan();
+    await second; // 忽略的那次立即返回，不会等第一个扫描
+    expect(calls, hasLength(1), reason: '第二份并发扫描只会互相覆盖结果');
+
+    gate.complete();
+    await first;
+    expect(calls, hasLength(1));
+  });
+
+  test('缓存指纹用开扫时的快照，扫描中途改配置收尾补一轮', () async {
+    final List<String> calls = <String>[];
+    final _RecordingCache cache = _RecordingCache(InMemoryScanCacheStore());
+    // 处理器里要反过来改配置 (模拟扫描中途变更)，声明放前面。
+    late AppState state;
+    state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/media')],
+        hasCompletedFirstRun: true,
+      ),
+      cacheStore: cache,
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async {
+            calls.add('scan');
+            if (calls.length == 1) {
+              // 第一轮扫描中途改命名判据：解析上下文指纹随之改变。
+              await state.config.update(
+                (AppSettings current) => current.copyWith(
+                  namingRules: const NamingRules(episodeNoisePattern: 'zzz'),
+                ),
+              );
+            }
+            return emptyReport();
+          },
+    );
+
+    await state.config.load();
+    final String contextAtStart = state.library.cacheContext();
+    await state.library.rescan();
+
+    // ① 第一轮落缓存必须配开扫时的指纹 —— 扫描结束才取指纹就会写成新配置的指纹，
+    //    下次启动按它命中一份旧内容的缓存。
+    expect(cache.savedContexts.first, contextAtStart);
+    // ② 配置中途变过 → 收尾自动补一轮，墙不会停在过期结果上。
+    expect(calls, hasLength(2));
+    expect(cache.savedContexts, hasLength(2));
+    expect(
+      cache.savedContexts.last,
+      state.library.cacheContext(),
+      reason: '补的那一轮用当下的配置指纹',
+    );
+  });
+}

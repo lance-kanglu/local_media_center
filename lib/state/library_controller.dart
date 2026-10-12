@@ -160,6 +160,12 @@ class LibraryController extends ChangeNotifier {
 
   /// 全量重扫所有启用的媒体库。
   Future<void> rescan() async {
+    if (_scanning) {
+      // 扫描已经在跑：不并发第二份 (两份交错只会互相覆盖结果)，也不排队 ——
+      // 连点「重新扫描」本来就该什么都不发生。配置若在扫描中途被改过 (增删库、
+      // 改标签名单 / 命名判据)，这一轮收尾时会自己发现并补一轮，见末尾。
+      return;
+    }
     final List<LibraryConfig> libraries = _settings.settings.libraries;
     if (libraries.every((LibraryConfig library) => !library.enabled)) {
       _report = null;
@@ -167,6 +173,10 @@ class LibraryController extends ChangeNotifier {
       return;
     }
 
+    // 指纹快照：报告是这份配置扫出来的，落缓存就得配这份配置的指纹。扫描结束
+    // 才取指纹的话，中途改过配置就会落一份「指纹与内容不配」的缓存，下次启动
+    // 按指纹命中、先上一堵错的墙。
+    final String contextAtStart = cacheContext();
     _scanning = true;
     _scanError = null;
     _scanStatus = '准备扫描. . .';
@@ -193,8 +203,8 @@ class LibraryController extends ChangeNotifier {
       );
       _report = report;
       // 整份结果落缓存，供下次启动先出墙；写失败不影响本次结果 (FileScanCacheStore
-      // 自己吞掉并打日志)。
-      await _cache.save(cacheContext(), report);
+      // 自己吞掉并打日志)。指纹用开扫时的快照。
+      await _cache.save(contextAtStart, report);
 
       final List<String> failures = <String>[
         for (final LibraryScanResult result in report.libraries)
@@ -207,6 +217,12 @@ class LibraryController extends ChangeNotifier {
       _scanning = false;
       _scanStatus = null;
       notifyListeners();
+    }
+
+    // 扫描期间配置变过：这一轮的结果已经过期，补一轮把墙修回来。不这么做的话，
+    // 「添加媒体库」落在扫描窗口里会被静默丢掉，墙要等到下一次手动重扫才对。
+    if (cacheContext() != contextAtStart) {
+      await rescan();
     }
   }
 
