@@ -92,7 +92,7 @@ class DandanplayLauncher {
       if (error != null) {
         return PlayResult.failure('拉起弹弹 play 失败：$error');
       }
-      return const PlayResult.success(null, 1);
+      return PlayResult.success(null, 1, firstPlayedPath: mediaPaths.first);
     }
 
     if (!await File(target).exists()) {
@@ -106,7 +106,11 @@ class DandanplayLauncher {
     if (error != null) {
       return PlayResult.failure('启动弹弹 play 失败：$error');
     }
-    return PlayResult.success(target, mediaPaths.length);
+    return PlayResult.success(
+      target,
+      mediaPaths.length,
+      firstPlayedPath: mediaPaths.first,
+    );
   }
 
   /// 探测弹弹 play：专用链有没有注册，以及最终用哪个可执行文件。

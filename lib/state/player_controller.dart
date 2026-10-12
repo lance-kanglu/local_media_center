@@ -240,11 +240,17 @@ class PlayerController extends ChangeNotifier {
     // 这条记录只是 mpv 记录读不到时的兜底 (用别的播放器时它就是唯一依据)。
     // mpv 退出时若把条目删掉 (播完一整集就会删)，兜底也不会指着一集已经看完的。
     if (result.ok) {
+      // 记实际起播的那一集：请求的第一集可能已被滤掉 (文件不在)，记它会让续播
+      // 指向一集死文件，见 [PlayResult.firstPlayedPath]。
+      final MediaEpisode started = episodes.firstWhere(
+        (MediaEpisode episode) => episode.path == result.firstPlayedPath,
+        orElse: () => episodes.first,
+      );
       await _settings.update(
         (AppSettings current) => current.withRecent(
           RecentPlay(
-            episodePath: episodes.first.path,
-            episodeLabel: episodes.first.label,
+            episodePath: started.path,
+            episodeLabel: started.label,
             title: series.title,
             seriesKey: series.id,
             playedAt: DateTime.now(),

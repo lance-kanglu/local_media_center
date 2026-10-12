@@ -89,6 +89,42 @@ void main() {
     return (player: player, store: store);
   }
 
+  test('播放记录记实际起播的那一集，不是被滤掉的第一集', () async {
+    final String first = videoFile('片名 [01].mp4');
+    final String second = videoFile('片名 [02].mp4');
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(),
+    );
+    final SettingsController config = SettingsController(store: store);
+    await config.load();
+    final PlayerController player = PlayerController(
+      config,
+      // 模拟 PlayerLauncher 的过滤行为：第一集的文件不在，实际只交出去第二集。
+      playHandler: (PlayRequest request) async => PlayResult.success(
+        request.executable,
+        1,
+        firstPlayedPath: request.episodes[1].path,
+      ),
+      detectHandler: (String preferred) async => r'C:ake\mpv.exe',
+      consoleCheckHandler: (String path) async => false,
+      watchLater: WatchLaterStore(
+        settingsStore: SettingsStore(overrideDirectory: sandbox),
+      ),
+    );
+    await player.detect();
+    addTearDown(player.dispose);
+
+    final List<MediaEpisode> episodes = <MediaEpisode>[
+      episodeOf(first),
+      episodeOf(second),
+    ];
+    await player.play(seriesOf(episodes), episodes);
+
+    final RecentPlay recent = config.settings.recent.single;
+    expect(recent.episodePath, second);
+    expect(recent.episodeLabel, episodes[1].label);
+  });
+
   test('默认播放器是 mpv，探测到的路径进了播放请求', () async {
     final String path = videoFile('片名 [01].mp4');
     final List<PlayRequest> played = <PlayRequest>[];

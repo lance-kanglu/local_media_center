@@ -46,11 +46,11 @@
 
    修法：标量读取改类型容错 (`json['x'] is bool ? json['x'] : 默认值`)，至少让 `namingRules` 每个字段独立回落默认。已修：AppSettings / RecentPlay / LibraryConfig / WatchedMark / NamingRules 的标量字段全部改成类型容错读取，写坏的字段按「当没有这个键」回落默认值，namingRules 逐字段独立回落；新增用例断言坏字段不拖垮整份，其好字段原样保留 (revert 实测会红)
 
-7. **【未开始】`RecentPlay` 记的可能是被过滤掉、没播的那一集** (lib/state/player_controller.dart:242-253)
+7. **【已完成】`RecentPlay` 记的可能是被过滤掉、没播的那一集** (lib/state/player_controller.dart:242-253)
 
    `PlayerLauncher.play` 会滤掉已不存在的文件，播放记录却写请求的第一集。弹弹 play / 系统默认档下 `RecentPlay` 是唯一续播依据，续播会指向死文件，再被二次过滤后跳到下一集，与用户预期差一集。
 
-   修法：让 `PlayResult` 带上实际起播的文件路径，`RecentPlay` 记它。
+   修法：让 `PlayResult` 带上实际起播的文件路径，`RecentPlay` 记它。已修：PlayResult 新增firstPlayedPath，三家启动器回传实际交出去的第一条，播放记录按它落（找不到才退回请求的第一集）；新增两条用例分别钉住过滤回传与记录两头，旧代码上实测会红)
 
 8. **【未开始】海报墙每卡每次 build 同步重算 watch_later 目录指纹** (lib/screens/home/poster_wall.dart:90 → lib/state/player_controller.dart:367-377 → lib/services/watch_later_store.dart:93-113)
 

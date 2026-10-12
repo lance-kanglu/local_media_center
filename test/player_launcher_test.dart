@@ -293,6 +293,33 @@ void main() {
       expect(result.message, contains('视频文件已不存在'));
     });
 
+    test('第一集不在了就滤掉，结果里带回实际起播的那一条', () async {
+      final List<String> opened = <String>[];
+      final String second = videoFile('片名 [02].mp4');
+
+      final PlayResult result = await PlayerLauncher.play(
+        PlayRequest(
+          kind: PlayerKind.system,
+          episodes: <MediaEpisode>[
+            episodeOf(r'C:\不存在\片名 [01].mp4'),
+            episodeOf(second),
+          ],
+        ),
+        open: (String target) async {
+          opened.add(target);
+          return null;
+        },
+      );
+
+      expect(result.ok, isTrue);
+      expect(opened, <String>[second]);
+      expect(
+        result.firstPlayedPath,
+        second,
+        reason: '播放记录必须记这一条，记请求的第一集会指向死文件',
+      );
+    });
+
     test('系统默认这一档把第一个文件交给系统，请求里没有可执行文件', () async {
       final List<String> opened = <String>[];
       final String first = videoFile('片名 [01].mp4');

@@ -21,6 +21,6 @@ class SystemPlayerLauncher {
     if (error != null) {
       return PlayResult.failure('交给系统打开失败：$error');
     }
-    return const PlayResult.success(null, 1);
+    return PlayResult.success(null, 1, firstPlayedPath: mediaPaths.first);
   }
 }

@@ -234,7 +234,11 @@ class MpvLauncher {
     if (error != null) {
       return PlayResult.failure('启动 mpv 失败：$error');
     }
-    return PlayResult.success(executable, mediaPaths.length);
+    return PlayResult.success(
+      executable,
+      mediaPaths.length,
+      firstPlayedPath: mediaPaths.first,
+    );
   }
 
   /// 单集播放时把集数拼进标题，多集播放时只显示系列名。
