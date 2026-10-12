@@ -534,10 +534,18 @@ class SettingsStore {
     } on FileSystemException {
       // 个别文件系统不支持改名覆盖目标，退回先删后改；此时主文件短暂缺失，
       // 但备份 (或临时文件) 仍在，读取端兜得住。
-      if (await file.exists()) {
-        await file.delete();
+      //
+      // 兜底这一步自己也可能失败 (删除或二次改名再抛)：整段包进 try，与
+      // [FileScanCacheStore.save] 一样 save 不往调用方抛 —— 失败时内容还在
+      // 临时文件里，说一声就行。
+      try {
+        if (await file.exists()) {
+          await file.delete();
+        }
+        await temp.rename(file.path);
+      } on Object catch (error) {
+        debugPrint('保存配置失败：$error');
       }
-      await temp.rename(file.path);
     }
   }
 

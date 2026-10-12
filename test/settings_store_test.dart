@@ -344,6 +344,15 @@ void main() {
     expect(backupJson['mpvPath'], r'C:\a\mpv.exe');
   });
 
+  test('兜底的先删后改再失败也不抛给调用方，临时文件留着', () async {
+    // 把 config.json 建成目录：改名到它必失败，兜底的先删后改也过不去
+    // (File.exists 对目录是 false，改名过去照样被目录挡住)。
+    Directory(store.resolveFile().path).createSync();
+    await store.save(const AppSettings());
+    // 临时文件还在，内容没丢；读取端有主文件 → 备份的恢复顺序兜着。
+    expect(File('${store.resolveFile().path}.tmp').existsSync(), isTrue);
+  });
+
   test('主文件损坏但备份完好时，从备份恢复并明确告知', () async {
     // 备份是「上一版」语义：先存两版，破坏的才是有备份的主文件。
     await store.save(const AppSettings().copyWith(mpvPath: r'C:\old\mpv.exe'));

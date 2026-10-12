@@ -84,7 +84,7 @@
 27. **【未开始】`CoverBackdropLoader` 缓存三处生命周期毛刺** (cover_backdrop.dart:54,62-69,93-101) —— ① FIFO 非 LRU、命中不重排；② 同 path 并发 `load` 后写覆盖先写且不 dispose，泄漏一张图；③ `clearCache` 只清表。与高危 #1 同根，一并处理。
 28. **【已完成】`MediaSeries` 对空 `versions` 无守卫** (media_entry.dart:192-193,256-258) —— 构造器加 `assert(versions.isNotEmpty)` 或 `reduce` 换 `fold`。已修：构造器加 `assert(versions.isNotEmpty)`，顺手把构造器改成非 const (`versions.isNotEmpty` 不是常量表达式，const 构造器里写不了断言，唯一一处 const 调用点在 scroll_performance_test)；新增 `test/media_entry_test.dart` 钉住空列表抛断言 (旧代码静默构造成功)。
 29. **【已完成】`AppSettings.withRecent` 按 `episodePath` 去重区分大小写** (settings_store.dart:192-203) —— 与 `normalizeWatchLaterPath` 的口径统一，比较前小写。已修：去重键取 `episodePath.toLowerCase()` (Windows 路径不分大小写，大小写不同算同一集)；用例钉住大小写不同的两条只剩最新一条 (旧代码留两条)。
-30. **【未开始】`SettingsStore.save` 兜底分支的二次 rename 可不被吞地抛出** (settings_store.dart:511-520) —— 整个 fallback 包进 try，与 `FileScanCacheStore.save` 对齐。
+30. **【已完成】`SettingsStore.save` 兜底分支的二次 rename 可不被吞地抛出** (settings_store.dart:511-520) —— 整个 fallback 包进 try，与 `FileScanCacheStore.save` 对齐。已修：先删后改整段包进 `try / on Object` 并 `debugPrint` (save 不往调用方抛，内容还在临时文件里)；用例用「config.json 是个目录」逼两次改名都失败，断言不抛且临时文件还在 (旧代码抛 `PathAccessException`)。
 31. **【未开始】`LibraryScanner.scan` 与 `scanSync` 近乎整段重复** (library_scanner.dart:125-218) —— 抽共用骨架，改一处忘另一处会分叉。
 32. **【未开始】`startDetached` 回退路径不排空子进程 stdout/stderr** (utils/detached_process.dart:26-33) —— 回退用 `ProcessStartMode.inheritStdio` 或显式排空。
 33. **【未开始】`defaultEpisodeNoisePattern` 短词无边界会吞正常标记** (naming_rules.dart:74-77) —— 默认值语义不许改，仅报备；新增判据时给短词补 `\b`，改动需过 `naming_rules_test` 逐字节对照。
