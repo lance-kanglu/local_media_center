@@ -61,6 +61,9 @@ class PlayerController extends ChangeNotifier {
   bool _mpvConsoleBuild = false;
   DandanplayProbe? _dandanplayProbe;
 
+  /// 探测请求的序号：只有最新一轮的结果才作数，见 [detect]。
+  int _detectRequest = 0;
+
   /// 当前选中的播放器。
   PlayerKind get kind => _settings.settings.playerKind;
 
@@ -125,22 +128,39 @@ class PlayerController extends ChangeNotifier {
   ///
   /// 只探当前这一档：mpv 找可执行文件 (再顺手看看它是不是控制台子系统程序)，
   /// 弹弹 play 读专用链注册表项 (顺带把 dandanplay.exe 解析出来)，系统默认不用探。
+  ///
+  /// 连着切播放器时会有多轮探测交错 (每轮里面还有好几次 await)：只认最新一轮的
+  /// 结果，过期那轮的中间产物一律丢掉 —— 否则先发的探测可能后到，把刚换好的
+  /// 播放器又写回旧的那份。
   Future<void> detect() async {
+    final int request = ++_detectRequest;
     final AppSettings settings = _settings.settings;
     _mpvExecutable = null;
     _mpvConsoleBuild = false;
     _dandanplayProbe = null;
     switch (settings.playerKind) {
       case PlayerKind.mpv:
-        _mpvExecutable = await _detectHandler(settings.mpvPath);
-        if (_mpvExecutable != null) {
-          _mpvConsoleBuild = await _consoleCheckHandler(_mpvExecutable!);
+        final String? executable = await _detectHandler(settings.mpvPath);
+        if (request != _detectRequest) {
+          return;
+        }
+        _mpvExecutable = executable;
+        if (executable != null) {
+          final bool consoleBuild = await _consoleCheckHandler(executable);
+          if (request != _detectRequest) {
+            return;
+          }
+          _mpvConsoleBuild = consoleBuild;
         }
       case PlayerKind.dandanplay:
         // 留空时按 `ddplay:` 专用链的注册项自动识别，填了就优先用填的那个。
-        _dandanplayProbe = await _dandanplayProbeHandler(
+        final DandanplayProbe probe = await _dandanplayProbeHandler(
           settings.dandanplayPath,
         );
+        if (request != _detectRequest) {
+          return;
+        }
+        _dandanplayProbe = probe;
       case PlayerKind.system:
         break;
     }

@@ -95,7 +95,7 @@
 38. **【未开始】详情页 `_MetaRow` 用不可换行的 `Row` 排多段文本** (detail_hero.dart:277-320) —— 窄窗口长字幕目录名会溢出，改 `Wrap` 或 `Flexible` + 省略号。
 39. **【已完成】「继续观看」缩略图 `cacheWidth: 120` 魔法数** (continue_watching.dart:148) —— 挪进 `AppTheme` 成命名常量或复用 `coverThumbCacheWidth(context)`。已修：收成 `AppTheme.recentThumbCacheWidth` (值不动，仍是 120，注释写明为何不随 DPR 算：横向封面按高度撑满，38 × DPR 反而不够)，`cover_alignment_test` 改按常量定位。
 40. **【已完成】当前版本无封面而主版本有时，Hero 海报与背景图不同源** (detail_screen.dart:105-108、detail_hero.dart:82) —— `cover` 判空回退到 `series.cover` 后再传 `DetailBackdrop`。已修：detail_screen 里 `entry.covers.isEmpty` 时改取 `series.cover` (Hero 侧本来就回退它)，背景与海报同源；用例用「Thumbs 空目录」的第二版本切过去，断言两边都是主版本那张 (旧代码背景为 null)。
-41. **【未开始】`PlayerController.detect()` 无并发护栏** (player_controller.dart:128-148) —— 快速切换播放器时旧结果覆写新结果，记请求序号丢弃过期结果。
+41. **【已完成】`PlayerController.detect()` 无并发护栏** (player_controller.dart:128-148) —— 快速切换播放器时旧结果覆写新结果，记请求序号丢弃过期结果。已修：`_detectRequest` 序号，每段 `await` 之后先查「我还是不是最新一轮」，过期直接 return (连 `notifyListeners` 都不发)；两条用例分别钉住过期的探测路径与过期的控制台检查结论 (旧代码实测被旧值覆盖，撤掉护栏会红)。
 42. **【未开始】「成功绿 / 出错红」魔法色跨文件重复** (tag_chip.dart:12、settings_player.dart:551、welcome_pane.dart:143、home_screen.dart:60、settings_libraries.dart:81) —— 收进 `AppTheme.okColor / errorColor`。
 43. **【未开始】`MediaImage.opacity` 参数无任何调用方** (media_image.dart:26,48-53) —— 留作约定出口或删掉并同步 AGENTS 措辞，二选一，别停在「文档有、代码无」。
 44. **【未开始】`WatchedController._drain` 可能在 dispose 后 `notifyListeners`** (watched_controller.dart:135-158) —— 加 `_disposed` 标志短路；同类：detail_screen 的 400 ms 延时 `prefetchAll` 页面销毁后仍会烤图。

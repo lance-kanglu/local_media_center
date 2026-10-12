@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
+import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
@@ -321,5 +323,79 @@ void main() {
 
     await env.player.setDandanplayPath('');
     expect(env.store.settings.dandanplayPath, isEmpty);
+  });
+
+  /// 探测与控制台检查都可挂住的控制器：用来制造「两轮探测交错」。
+  Future<PlayerController> makeRacingPlayer({
+    required MpvDetectHandler detectHandler,
+    required MpvConsoleCheckHandler consoleCheckHandler,
+  }) async {
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(mpvPath: r'C:\旧的\mpv.exe'),
+    );
+    final SettingsController config = SettingsController(store: store);
+    await config.load();
+    final PlayerController player = PlayerController(
+      config,
+      playHandler: (PlayRequest request) async =>
+          PlayResult.success(request.executable, 1),
+      detectHandler: detectHandler,
+      consoleCheckHandler: consoleCheckHandler,
+      watchLater: WatchLaterStore(
+        settingsStore: SettingsStore(overrideDirectory: sandbox),
+      ),
+    );
+    addTearDown(player.dispose);
+    return player;
+  }
+
+  test('快速切换播放器时，过期的探测结果不覆盖新结果', () async {
+    final Completer<String?> slow = Completer<String?>();
+    int calls = 0;
+    final PlayerController player = await makeRacingPlayer(
+      // 第一轮探测挂住，第二轮立刻回新路径 —— 用户连切两下就是这个形态。
+      detectHandler: (String preferred) async =>
+          ++calls == 1 ? await slow.future : r'C:\新的\mpv.exe',
+      consoleCheckHandler: (String path) async => false,
+    );
+
+    final Future<void> first = player.detect();
+    final Future<void> second = player.detect();
+    await second;
+    expect(player.mpvExecutable, r'C:\新的\mpv.exe');
+
+    // 过期的那一轮这时才回来：丢掉，不许把旧路径盖上去。
+    slow.complete(r'C:\旧的\mpv.exe');
+    await first;
+    expect(player.mpvExecutable, r'C:\新的\mpv.exe');
+  });
+
+  test('过期那轮的控制台检查结论同样丢掉', () async {
+    final Completer<bool> slow = Completer<bool>();
+    int pathCalls = 0;
+    int consoleCalls = 0;
+    final PlayerController player = await makeRacingPlayer(
+      detectHandler: (String preferred) async =>
+          ++pathCalls == 1 ? r'C:\旧的\mpv.exe' : r'C:\新的\mpv.exe',
+      // 第一轮的控制台检查挂住，第二轮这时候才开始。
+      consoleCheckHandler: (String path) async =>
+          ++consoleCalls == 1 ? await slow.future : false,
+    );
+
+    final Future<void> first = player.detect();
+    // 让第一轮先走到「控制台检查」并挂在那儿。
+    await Future<void>.delayed(Duration.zero);
+    expect(player.mpvExecutable, r'C:\旧的\mpv.exe');
+
+    final Future<void> second = player.detect();
+    await second;
+    expect(player.mpvExecutable, r'C:\新的\mpv.exe');
+    expect(player.mpvIsConsoleBuild, isFalse);
+
+    // 过期那轮的控制台结论这时才回来：丢掉，别把旧结论盖上去。
+    slow.complete(true);
+    await first;
+    expect(player.mpvExecutable, r'C:\新的\mpv.exe');
+    expect(player.mpvIsConsoleBuild, isFalse);
   });
 }
