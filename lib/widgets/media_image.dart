@@ -23,7 +23,6 @@ class MediaImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.alignment = Alignment.center,
     this.cacheWidth,
-    this.opacity = 1,
   });
 
   final String? path;
@@ -45,13 +44,6 @@ class MediaImage extends StatelessWidget {
   /// 解码宽度，控制内存占用。
   final int? cacheWidth;
 
-  /// 绘制这张图时的不透明度 (0 ~ 1)。
-  ///
-  /// 不要在外面套一层 `Opacity`：那会给整棵子树开一个离屏图层 (saveLayer)，
-  /// 而这里的取值只是给这次绘制用的画笔一个 alpha，代价低得多 ——
-  /// 官方文档里就是这么建议的 (`Opacity` API 的 "Transparent image" 一节)。
-  final double opacity;
-
   @override
   Widget build(BuildContext context) {
     final String? source = path;
@@ -64,7 +56,6 @@ class MediaImage extends StatelessWidget {
       alignment: alignment,
       cacheWidth: cacheWidth,
       filterQuality: FilterQuality.medium,
-      opacity: opacity >= 1 ? null : AlwaysStoppedAnimation<double>(opacity),
       gaplessPlayback: true,
       errorBuilder: (BuildContext context, Object error, StackTrace? stack) {
         return _Placeholder(label: label, subtitle: subtitle);
