@@ -421,6 +421,31 @@ void main() {
     expect(settings.recent.first.playedAt.millisecondsSinceEpoch, 999);
   });
 
+  test('播放记录按大小写不敏感去重，同一个文件不留两条', () {
+    AppSettings settings = const AppSettings();
+    settings = settings.withRecent(
+      RecentPlay(
+        episodePath: r'D:\lib\片名 [01].mkv',
+        episodeLabel: '第 01 集',
+        title: 't',
+        seriesKey: 'k',
+        playedAt: DateTime.fromMillisecondsSinceEpoch(1),
+      ),
+    );
+    settings = settings.withRecent(
+      RecentPlay(
+        episodePath: r'd:\lib\片名 [01].MKV',
+        episodeLabel: '第 01 集',
+        title: 't',
+        seriesKey: 'k',
+        playedAt: DateTime.fromMillisecondsSinceEpoch(2),
+      ),
+    );
+    expect(settings.recent, hasLength(1));
+    expect(settings.recent.single.episodePath, r'd:\lib\片名 [01].MKV');
+    expect(settings.recent.single.playedAt.millisecondsSinceEpoch, 2);
+  });
+
   test('媒体库展示名优先用自定义名，否则取路径末段', () {
     expect(const LibraryConfig(path: r'D:\资源\[03] 兴趣\动画').displayName, '动画');
     expect(const LibraryConfig(path: r'D:\资源\动画\').displayName, '动画');

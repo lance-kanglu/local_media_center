@@ -208,10 +208,13 @@ class AppSettings {
   }
 
   AppSettings withRecent(RecentPlay entry) {
+    // 同一集不留两条：路径比较与 watch_later 的归一化键同口径 (大小写不敏感，
+    // Windows 路径不分大小写)，免得大小写不同就算成两集。
+    final String key = entry.episodePath.toLowerCase();
     final List<RecentPlay> next = <RecentPlay>[
       entry,
       for (final RecentPlay item in recent)
-        if (item.episodePath != entry.episodePath) item,
+        if (item.episodePath.toLowerCase() != key) item,
     ];
     return copyWith(
       recent: List<RecentPlay>.unmodifiable(
