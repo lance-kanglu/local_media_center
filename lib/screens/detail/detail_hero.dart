@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -335,10 +336,27 @@ class _MetaRow extends StatelessWidget {
 @visibleForTesting
 List<String> explorerOpenArguments(String path) => <String>[path];
 
+/// 启动外部进程的入口。**只给测试注入替身用** —— 真跑会弹出资源管理器窗口。
+@visibleForTesting
+Future<ProcessResult> Function(String executable, List<String> arguments)
+debugExplorerRunner = Process.run;
+
 /// 在资源管理器里打开入口目录。
+///
+/// 不等结果，也不让异常冲出去 (与 `PlayerController.clearRecent` 同一种
+/// `unawaited` 收口)：打开文件夹只是个旁路动作，启动失败记一笔即可，
+/// 不值得变成未处理异常。
 void openInExplorer(String path) {
   if (!Platform.isWindows) {
     return;
   }
-  Process.run('explorer.exe', explorerOpenArguments(path));
+  unawaited(_runExplorer(path));
+}
+
+Future<void> _runExplorer(String path) async {
+  try {
+    await debugExplorerRunner('explorer.exe', explorerOpenArguments(path));
+  } on Object catch (error) {
+    debugPrint('打开目录失败：$error');
+  }
 }

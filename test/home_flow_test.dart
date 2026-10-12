@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart'
-    show DetailHero, explorerOpenArguments;
+    show DetailHero, debugExplorerRunner, explorerOpenArguments, openInExplorer;
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home/home_bars.dart';
 import 'package:local_media_center/screens/home_screen.dart';
@@ -380,6 +380,21 @@ void main() {
     // 空格是常态，所以这里必须只传目录本身。
     const String path = r'D:\资源\[03] 兴趣\动画\[1995.10] 新世纪福音战士 [BDRip 1080p]';
     expect(explorerOpenArguments(path), <String>[path]);
+  });
+
+  test('打开目录启动失败时不抛给调用方，也不留未处理异常', () async {
+    final List<String> calls = <String>[];
+    debugExplorerRunner = (String executable, List<String> arguments) async {
+      calls.add(executable);
+      throw const ProcessException('explorer.exe', <String>[], '启动失败');
+    };
+    addTearDown(() => debugExplorerRunner = Process.run);
+
+    openInExplorer(r'D:\动画');
+    // unawaited 的那条链要跑完：失败被吞掉，不能漏到 zone 里变成未处理异常。
+    await Future<void>.delayed(Duration.zero);
+
+    expect(calls, <String>['explorer.exe']);
   });
 
   testWidgets('海报墙把同年同标题的多个入口归并成一张海报', (WidgetTester tester) async {
