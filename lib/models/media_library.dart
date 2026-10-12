@@ -57,10 +57,13 @@ class LibraryConfig {
   };
 
   static LibraryConfig fromJson(Map<String, dynamic> json) {
+    final Object? rawPath = json['path'];
+    final Object? rawName = json['customName'];
+    final Object? rawEnabled = json['enabled'];
     return LibraryConfig(
-      path: (json['path'] as String?) ?? '',
-      customName: json['customName'] as String?,
-      enabled: (json['enabled'] as bool?) ?? true,
+      path: rawPath is String ? rawPath : '',
+      customName: rawName is String ? rawName : null,
+      enabled: rawEnabled is bool ? rawEnabled : true,
     );
   }
 

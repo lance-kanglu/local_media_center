@@ -166,29 +166,41 @@ class NamingRules {
       }
     }
     return NamingRules(
-      premierePattern: (json['premiere'] as String?)?.trim().isNotEmpty == true
-          ? json['premiere'] as String
-          : defaultPremierePattern,
-      episodeNumberPattern:
-          (json['episodeNumber'] as String?)?.trim().isNotEmpty == true
-          ? json['episodeNumber'] as String
-          : defaultEpisodeNumberPattern,
+      premierePattern: _readPattern(json, 'premiere', defaultPremierePattern),
+      episodeNumberPattern: _readPattern(
+        json,
+        'episodeNumber',
+        defaultEpisodeNumberPattern,
+      ),
       episodeFallbackPatterns: fallbacks.isEmpty
           ? defaultEpisodeFallbackPatterns
           : List<String>.unmodifiable(fallbacks),
-      episodeNoisePattern:
-          (json['episodeNoise'] as String?)?.trim().isNotEmpty == true
-          ? json['episodeNoise'] as String
-          : defaultEpisodeNoisePattern,
-      tagSpecPattern: (json['tagSpec'] as String?)?.trim().isNotEmpty == true
-          ? json['tagSpec'] as String
-          : defaultTagSpecPattern,
-      tagLanguagePattern:
-          (json['tagLanguage'] as String?)?.trim().isNotEmpty == true
-          ? json['tagLanguage'] as String
-          : defaultTagLanguagePattern,
+      episodeNoisePattern: _readPattern(
+        json,
+        'episodeNoise',
+        defaultEpisodeNoisePattern,
+      ),
+      tagSpecPattern: _readPattern(json, 'tagSpec', defaultTagSpecPattern),
+      tagLanguagePattern: _readPattern(
+        json,
+        'tagLanguage',
+        defaultTagLanguagePattern,
+      ),
       titleSplit: split,
     );
+  }
+
+  /// 单条判据的容错读取：类型不对或写成空白就回落默认。
+  ///
+  /// 每个字段独立回落 —— 一个判据写坏只废它自己，不拖垮整份规则、更不拖垮
+  /// 整份配置 (此前的裸 `as` 强转会把 TypeError 一路抛到「配置损坏」)。
+  static String _readPattern(
+    Map<String, dynamic> json,
+    String key,
+    String fallback,
+  ) {
+    final Object? value = json[key];
+    return value is String && value.trim().isNotEmpty ? value : fallback;
   }
 
   @override

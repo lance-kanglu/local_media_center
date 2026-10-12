@@ -40,17 +40,20 @@ class WatchedMark {
   };
 
   static WatchedMark? fromJson(Map<String, dynamic> json) {
-    final String? hash = json['hash'] as String?;
-    if (hash == null || hash.isEmpty) {
+    final Object? rawHash = json['hash'];
+    if (rawHash is! String || rawHash.isEmpty) {
       return null;
     }
+    final Object? rawMarkedAt = json['markedAt'];
+    final Object? rawSize = json['sizeBytes'];
+    final Object? rawLabel = json['label'];
     return WatchedMark(
-      hash: hash,
+      hash: rawHash,
       markedAt: DateTime.fromMillisecondsSinceEpoch(
-        (json['markedAt'] as num?)?.toInt() ?? 0,
+        rawMarkedAt is num ? rawMarkedAt.toInt() : 0,
       ),
-      label: (json['label'] as String?) ?? '',
-      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+      label: rawLabel is String ? rawLabel : '',
+      sizeBytes: rawSize is num ? rawSize.toInt() : 0,
     );
   }
 

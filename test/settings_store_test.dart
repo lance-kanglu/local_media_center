@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/models/watched_mark.dart';
@@ -154,6 +155,55 @@ void main() {
     expect(PlayerKind.fromName('system'), PlayerKind.system);
     expect(PlayerKind.fromName('vlc'), PlayerKind.mpv);
     expect(PlayerKind.fromName(null), PlayerKind.mpv);
+  });
+
+  test('标量字段类型写坏按「当没有这个键」处理，不拖垮整份配置', () {
+    // 手改 config.json 是真实场景：bool 写成字符串、正则写成数字。此前的裸 `as`
+    // 强转会把 TypeError 一路抛到「配置损坏」，其余设置全部陪葬。
+    final AppSettings settings = AppSettings.fromJson(<String, dynamic>{
+      'version': 7,
+      'mpvPath': 42,
+      'mpvFullscreen': 'yes',
+      'autoLoadSubtitles': 1,
+      'subtitleFolderName': true,
+      'playerKind': 7,
+      'dandanplayPath': <String>['x'],
+      'activeLibraryPath': false,
+      'hasCompletedFirstRun': 'true',
+      // 字段类型坏了但别的字段还是好的：好的那些一个都不许丢。
+      'namingRules': <String, Object?>{
+        'premiere': 123,
+        'episodeNumber': r'^(\d+)',
+        'episodeNoise': false,
+      },
+      'libraries': <Object?>[
+        <String, Object?>{'path': 17, 'enabled': 'no'},
+        <String, Object?>{'path': r'D:\媒体', 'enabled': true},
+      ],
+    });
+
+    // 坏字段各自回落默认；好字段原样保留。
+    expect(settings.mpvPath, '');
+    expect(settings.mpvFullscreen, isFalse);
+    expect(settings.autoLoadSubtitles, isTrue);
+    expect(settings.subtitleFolderName, AppSettings.defaultSubtitleFolderName);
+    expect(settings.playerKind, PlayerKind.mpv);
+    expect(settings.dandanplayPath, '');
+    expect(settings.activeLibraryPath, '');
+    expect(settings.hasCompletedFirstRun, isFalse);
+    expect(
+      settings.namingRules.premierePattern,
+      NamingRules.defaultPremierePattern,
+    );
+    expect(settings.namingRules.episodeNumberPattern, r'^(\d+)');
+    expect(
+      settings.namingRules.episodeNoisePattern,
+      NamingRules.defaultEpisodeNoisePattern,
+    );
+    // 类型坏掉的媒体库条目被丢掉，好的那条留下。
+    expect(settings.libraries, hasLength(1));
+    expect(settings.libraries.single.path, r'D:\媒体');
+    expect(settings.libraries.single.enabled, isTrue);
   });
 
   test('收藏名单清洗空串与重复项，旧版配置读到空表', () async {

@@ -40,11 +40,11 @@
 
    修法：删掉 `dense` 参数与三元分支 (字号收敛到 11.5)，并把 `app_theme_test` 的扫描正则改成能抓住三元/变量形式的写法。已修：`dense` 整条删掉、字号定在 11.5；扫描改为「值整个抠出、非字面数字一律算表外」(10.5 回来就红，实测过)
 
-6. **【未开始】配置解析裸 `as` 强转，一个字段类型写坏炸掉整份配置** (lib/services/settings_store.dart:230-338、lib/models/naming_rules.dart:148-191)
+6. **【已完成】配置解析裸 `as` 强转，一个字段类型写坏炸掉整份配置** (lib/services/settings_store.dart:230-338、lib/models/naming_rules.dart:148-191)
 
    列表元素非法能跳过，标量却是裸强转：`"mpvFullscreen": "yes"` 抛 `TypeError` 被吞成 `damaged`，媒体库、播放器、标签知识、收藏、已看完全部陪葬。与 NamingRules「写坏了要拦住或回落默认，不许拖崩扫描」的口径不完全一致。
 
-   修法：标量读取改类型容错 (`json['x'] is bool ? json['x'] : 默认值`)，至少让 `namingRules` 每个字段独立回落默认。
+   修法：标量读取改类型容错 (`json['x'] is bool ? json['x'] : 默认值`)，至少让 `namingRules` 每个字段独立回落默认。已修：AppSettings / RecentPlay / LibraryConfig / WatchedMark / NamingRules 的标量字段全部改成类型容错读取，写坏的字段按「当没有这个键」回落默认值，namingRules 逐字段独立回落；新增用例断言坏字段不拖垮整份，其好字段原样保留 (revert 实测会红)
 
 7. **【未开始】`RecentPlay` 记的可能是被过滤掉、没播的那一集** (lib/state/player_controller.dart:242-253)
 

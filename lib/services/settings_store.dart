@@ -9,6 +9,23 @@ import '../models/player_kind.dart';
 import '../models/tag_knowledge.dart';
 import '../models/watched_mark.dart';
 
+/// 配置字段的容错读取：手改 config.json 把类型写坏时按「当没有这个键」处理。
+///
+/// 列表元素本来就是坏的跳过、好的留下；标量此前是裸 `as` 强转，一个字段写坏
+/// 整份配置判损坏，媒体库、播放器、标签知识、收藏、已看完全部陪葬。
+String? _readStringOrNull(Map<String, dynamic> json, String key) {
+  final Object? value = json[key];
+  return value is String ? value : null;
+}
+
+String _readString(Map<String, dynamic> json, String key, String fallback) =>
+    _readStringOrNull(json, key) ?? fallback;
+
+bool _readBool(Map<String, dynamic> json, String key, bool fallback) {
+  final Object? value = json[key];
+  return value is bool ? value : fallback;
+}
+
 /// 一条播放记录，用于首页的「继续观看」。
 @immutable
 class RecentPlay {
@@ -42,19 +59,20 @@ class RecentPlay {
   };
 
   static RecentPlay? fromJson(Map<String, dynamic> json) {
-    final String? path = json['episodePath'] as String?;
-    final String? title = json['title'] as String?;
-    final String? seriesKey = json['seriesKey'] as String?;
+    final String? path = _readStringOrNull(json, 'episodePath');
+    final String? title = _readStringOrNull(json, 'title');
+    final String? seriesKey = _readStringOrNull(json, 'seriesKey');
     if (path == null || title == null || seriesKey == null) {
       return null;
     }
+    final Object? rawPlayedAt = json['playedAt'];
     return RecentPlay(
       episodePath: path,
-      episodeLabel: (json['episodeLabel'] as String?) ?? '',
+      episodeLabel: _readString(json, 'episodeLabel', ''),
       title: title,
       seriesKey: seriesKey,
       playedAt: DateTime.fromMillisecondsSinceEpoch(
-        (json['playedAt'] as num?)?.toInt() ?? 0,
+        rawPlayedAt is num ? rawPlayedAt.toInt() : 0,
       ),
     );
   }
@@ -314,22 +332,22 @@ class AppSettings {
 
     return AppSettings(
       libraries: List<LibraryConfig>.unmodifiable(libraries),
-      mpvPath: (json['mpvPath'] as String?) ?? '',
-      mpvFullscreen: (json['mpvFullscreen'] as bool?) ?? false,
+      mpvPath: _readString(json, 'mpvPath', ''),
+      mpvFullscreen: _readBool(json, 'mpvFullscreen', false),
       // 旧版配置里没有这两个键：保持「自动读取字幕子目录、目录名 Subs」的老行为。
-      autoLoadSubtitles: (json['autoLoadSubtitles'] as bool?) ?? true,
+      autoLoadSubtitles: _readBool(json, 'autoLoadSubtitles', true),
       subtitleFolderName: normalizeSubtitleFolderName(
-        (json['subtitleFolderName'] as String?) ?? defaultSubtitleFolderName,
+        _readString(json, 'subtitleFolderName', defaultSubtitleFolderName),
       ),
       // 旧版配置里没有这两个键：播放器退回 mpv (升级前的行为)，弹弹 play 的路径留空
       // (也就是按专用链的注册项自动识别)。
-      playerKind: PlayerKind.fromName(json['playerKind'] as String?),
-      dandanplayPath: (json['dandanplayPath'] as String?) ?? '',
+      playerKind: PlayerKind.fromName(_readStringOrNull(json, 'playerKind')),
+      dandanplayPath: _readString(json, 'dandanplayPath', ''),
       recent: List<RecentPlay>.unmodifiable(recent),
       sortMode: sortMode,
       // 旧版配置里没有这个键：默认「全部媒体库」。
-      activeLibraryPath: (json['activeLibraryPath'] as String?) ?? '',
-      hasCompletedFirstRun: (json['hasCompletedFirstRun'] as bool?) ?? false,
+      activeLibraryPath: _readString(json, 'activeLibraryPath', ''),
+      hasCompletedFirstRun: _readBool(json, 'hasCompletedFirstRun', false),
       tagKnowledge: knowledge,
       namingRules: namingRules,
       favorites: List<String>.unmodifiable(favorites),
