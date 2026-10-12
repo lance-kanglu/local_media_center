@@ -147,7 +147,9 @@ void main() {
     // 字号是纯数据，扫源码就能守住：收敛前 10.5 ~ 18 之间挤了六档，0.5 像素的
     // 差别读不出层级；档位表与各档用途写在 AppTheme 的字号阶梯注释里。
     const Set<String> allowed = <String>{'30', '17', '15', '13', '11.5'};
-    final RegExp pattern = RegExp(r'fontSize:\s*([0-9.]+)');
+    // 值整个抠出来再分两类：字面数字过档位表，其它写法 (三元、变量) 一律算表外 ——
+    // `fontSize: widget.dense ? 10.5 : 11.5` 这种曾靠「正则只认字面数字」漏网。
+    final RegExp pattern = RegExp(r'fontSize:\s*([^,\n\\)]+)');
     final List<String> offenders = <String>[];
 
     final Directory lib = Directory('lib');
@@ -158,8 +160,13 @@ void main() {
       final List<String> lines = entity.readAsLinesSync();
       for (int i = 0; i < lines.length; i++) {
         final RegExpMatch? match = pattern.firstMatch(lines[i]);
-        if (match != null && !allowed.contains(match.group(1))) {
-          offenders.add('${entity.path}:${i + 1} fontSize: ${match.group(1)}');
+        if (match == null) {
+          continue;
+        }
+        final String value = match.group(1)!.trim();
+        final bool isLiteral = RegExp(r'^[0-9]+(\.[0-9]+)?$').hasMatch(value);
+        if (!isLiteral || !allowed.contains(value)) {
+          offenders.add('${entity.path}:${i + 1} fontSize: $value');
         }
       }
     }

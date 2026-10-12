@@ -28,18 +28,16 @@ class TagChip extends StatefulWidget {
     super.key,
     required this.text,
     required this.kind,
-    this.dense = false,
     this.onTap,
   });
 
   /// 直接从解析出的标签构造。
-  TagChip.of(MediaTag tag, {super.key, this.dense = false, this.onTap})
+  TagChip.of(MediaTag tag, {super.key, this.onTap})
     : text = tag.text,
       kind = tag.kind;
 
   final String text;
   final TagKind kind;
-  final bool dense;
 
   /// 点击动作，为空时只是一枚静态标签。
   final VoidCallback? onTap;
@@ -59,10 +57,7 @@ class _TagChipState extends State<TagChip> {
 
     final Widget chip = AnimatedContainer(
       duration: const Duration(milliseconds: 120),
-      padding: EdgeInsets.symmetric(
-        horizontal: widget.dense ? 7 : 9,
-        vertical: widget.dense ? 2 : 4,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: color.withValues(alpha: highlight ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(5),
@@ -73,7 +68,7 @@ class _TagChipState extends State<TagChip> {
       child: Text(
         widget.text,
         style: TextStyle(
-          fontSize: widget.dense ? 10.5 : 11.5,
+          fontSize: 11.5,
           height: 1.25,
           color: color,
           fontWeight: FontWeight.w500,

@@ -34,11 +34,11 @@
 
    修复方向 (已定)：**改代码对齐契约** —— 改用 `coverForResume(state.player.resumePointFor(series))`，角标同步换成真续播集。
 
-5. **【未开始】`TagChip` 混入第 6 档字号 10.5，且恰在测试盲区** (lib/widgets/tag_chip.dart:76)
+5. **【已完成】`TagChip` 混入第 6 档字号 10.5，且恰在测试盲区** (lib/widgets/tag_chip.dart:76)
 
    `fontSize: widget.dense ? 10.5 : 11.5` 的三元写法躲过 `test/app_theme_test.dart` 的 `fontSize:\s*([0-9.]+)` 正则；且 `dense` 参数全库无调用者，整条分支是死代码。
 
-   修法：删掉 `dense` 参数与三元分支 (字号收敛到 11.5)，并把 `app_theme_test` 的扫描正则改成能抓住三元/变量形式的写法。
+   修法：删掉 `dense` 参数与三元分支 (字号收敛到 11.5)，并把 `app_theme_test` 的扫描正则改成能抓住三元/变量形式的写法。已修：`dense` 整条删掉、字号定在 11.5；扫描改为「值整个抠出、非字面数字一律算表外」(10.5 回来就红，实测过)
 
 6. **【未开始】配置解析裸 `as` 强转，一个字段类型写坏炸掉整份配置** (lib/services/settings_store.dart:230-338、lib/models/naming_rules.dart:148-191)
 
