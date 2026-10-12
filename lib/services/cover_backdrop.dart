@@ -60,6 +60,16 @@ class CoverBackdropLoader {
 
   static final Map<String, CoverBackdrop> _cache = <String, CoverBackdrop>{};
 
+  /// 同一张封面的在途烤图：并发 `load` 共用一份，别烤两次。
+  ///
+  /// 不合并的话两份都会 `_remember`，后写的把先写的从表里挤掉 —— 而先那张已经
+  /// 返回给调用方 (可能正被 `RawImage` 画着)，既不能 dispose 又白占一份显存。
+  static final Map<String, Future<CoverBackdrop?>> _inFlight =
+      <String, Future<CoverBackdrop?>>{};
+
+  /// 缓存代数：[clearCache] 时 +1，在途的烤图靠它认「我这一代还算不算数」。
+  static int _generation = 0;
+
   /// 取这张封面的背景；解码失败、文件不在、或测试里关掉了图片解码时返回 null
   /// (调用方就只画页面底色)。
   static Future<CoverBackdrop?> load(String? path) async {
@@ -68,15 +78,29 @@ class CoverBackdropLoader {
     }
     final CoverBackdrop? cached = _cache[path];
     if (cached != null) {
+      // 命中重排：把「刚用过」挪到队尾，驱逐就变成按最久没用算 (见 [_remember])。
+      _cache.remove(path);
+      _cache[path] = cached;
       return cached;
     }
+    return _inFlight.putIfAbsent(path, () => _bakeAndRemember(path));
+  }
+
+  /// 烤一张并进缓存；结果同时给所有等它的调用方。
+  static Future<CoverBackdrop?> _bakeAndRemember(String path) async {
+    final int generation = _generation;
     try {
       final CoverBackdrop backdrop = await _build(path);
-      _remember(path, backdrop);
+      // 期间缓存被 [clearCache] 清过：这张图照常交给调用方，但不写回缓存。
+      if (generation == _generation) {
+        _remember(path, backdrop);
+      }
       return backdrop;
     } on Object {
       // 封面读不动不是什么大事：没有背景图，页面底色照样能看。
       return null;
+    } finally {
+      _inFlight.remove(path);
     }
   }
 
@@ -108,10 +132,20 @@ class CoverBackdropLoader {
   /// 应用运行时恒为 null。
   static Future<void> Function(Iterable<String> paths)? debugPrefetchOverride;
 
+  /// 清空缓存：把表与在途请求一起清掉，在途的烤图不再写回。
+  ///
+  /// 与驱逐同一条口径：**不 dispose 里头的图** —— 清的那一刻它们可能正被
+  /// `DetailBackdrop` 的 `RawImage` 画着，释放交给 `ui.Image` 的 GC 终结器。
   @visibleForTesting
-  static void clearCache() => _cache.clear();
+  static void clearCache() {
+    _cache.clear();
+    _inFlight.clear();
+    _generation++;
+  }
 
   static void _remember(String path, CoverBackdrop backdrop) {
+    // 先摘再插：Map 对已有键的赋值不挪位置，不摘的话「刚用过」的条目还留在原地。
+    _cache.remove(path);
     _cache[path] = backdrop;
     while (_cache.length > maxCacheEntries) {
       // 只摘表、不 dispose，理由见 [maxCacheEntries]。

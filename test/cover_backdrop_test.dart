@@ -234,6 +234,133 @@ void main() {
     enableRealImageLoading();
   });
 
+  /// 造一张封面并取它的背景，[name] 不同就是不同的缓存键。
+  Future<CoverBackdrop> bake(
+    WidgetTester tester,
+    Directory dir,
+    String name,
+  ) async {
+    late Uint8List png;
+    await tester.runAsync(() async {
+      png = await buildCoverPng(40, 60);
+    });
+    final File file = File('${dir.path}${Platform.pathSeparator}$name')
+      ..writeAsBytesSync(png);
+    final CoverBackdrop? backdrop = await loadBackdrop(tester, file.path);
+    expect(backdrop, isNotNull);
+    return backdrop!;
+  }
+
+  testWidgets('驱逐按「最久没用」算，命中会重排', (WidgetTester tester) async {
+    final Directory dir = Directory.systemTemp.createTempSync('lmc_backdrop_');
+    addTearDown(() {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+    });
+    CoverBackdropLoader.clearCache();
+
+    // 灌满缓存 (正好 maxCacheEntries 张)，记下第一张与第二张。
+    final List<CoverBackdrop> filled = <CoverBackdrop>[];
+    for (int i = 0; i < CoverBackdropLoader.maxCacheEntries; i++) {
+      filled.add(await bake(tester, dir, 'c$i.png'));
+    }
+
+    // 命中第一张 (它变成「刚用过」)，再进新的一张：该被挤掉的是第二张。
+    final CoverBackdrop? touched = await loadBackdrop(
+      tester,
+      '${dir.path}${Platform.pathSeparator}c0.png',
+    );
+    expect(identical(touched, filled.first), isTrue);
+    expect(await bake(tester, dir, 'fresh.png'), isNotNull);
+
+    final CoverBackdrop? firstAgain = await loadBackdrop(
+      tester,
+      '${dir.path}${Platform.pathSeparator}c0.png',
+    );
+    expect(
+      identical(firstAgain, filled.first),
+      isTrue,
+      reason: '命中过的不许被驱逐 (FIFO 不重排时这里会红)',
+    );
+    final CoverBackdrop? secondAgain = await loadBackdrop(
+      tester,
+      '${dir.path}${Platform.pathSeparator}c1.png',
+    );
+    expect(
+      identical(secondAgain, filled[1]),
+      isFalse,
+      reason: '被挤掉的是最久没用的那张，再取要重烤',
+    );
+  });
+
+  testWidgets('同一个封面并发 load 只烤一次，拿到的是同一张', (WidgetTester tester) async {
+    late Uint8List png;
+    await tester.runAsync(() async {
+      png = await buildCoverPng(40, 60);
+    });
+    final Directory dir = Directory.systemTemp.createTempSync('lmc_backdrop_');
+    addTearDown(() {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+    });
+    final File cover = File('${dir.path}${Platform.pathSeparator}c.png')
+      ..writeAsBytesSync(png);
+    CoverBackdropLoader.clearCache();
+
+    // 不等第一个就发第二个：两份都在烤才算「并发」。
+    late CoverBackdrop? first;
+    late CoverBackdrop? second;
+    await tester.runAsync(() async {
+      final List<CoverBackdrop?> results = await Future.wait(
+        <Future<CoverBackdrop?>>[
+          CoverBackdropLoader.load(cover.path),
+          CoverBackdropLoader.load(cover.path),
+        ],
+      );
+      first = results[0];
+      second = results[1];
+    });
+
+    expect(first, isNotNull);
+    expect(
+      identical(first, second),
+      isTrue,
+      reason: '并发的两次 load 该共用一份烤图，烤两次会多出一张没人认领的图',
+    );
+  });
+
+  testWidgets('clearCache 把在途的烤图也清掉，不写回缓存', (WidgetTester tester) async {
+    late Uint8List png;
+    await tester.runAsync(() async {
+      png = await buildCoverPng(40, 60);
+    });
+    final Directory dir = Directory.systemTemp.createTempSync('lmc_backdrop_');
+    addTearDown(() {
+      if (dir.existsSync()) {
+        dir.deleteSync(recursive: true);
+      }
+    });
+    final File cover = File('${dir.path}${Platform.pathSeparator}c.png')
+      ..writeAsBytesSync(png);
+    CoverBackdropLoader.clearCache();
+
+    late CoverBackdrop? inflight;
+    await tester.runAsync(() async {
+      final Future<CoverBackdrop?> started = CoverBackdropLoader.load(
+        cover.path,
+      );
+      // 读盘还没回来就把缓存清了 (测试之间清场就是这个形态)。
+      CoverBackdropLoader.clearCache();
+      inflight = await started;
+    });
+    expect(inflight, isNotNull, reason: '在途那张照常交给调用方');
+
+    final CoverBackdrop? again = await loadBackdrop(tester, cover.path);
+    expect(identical(again, inflight), isFalse, reason: '清过之后不许被在途的写回顶上，再取要重烤');
+  });
+
   test('主色调与微调参数在参考实现给的量级上', () {
     // 纯红：s = 1、l = 0.5 → 权重最高的那个桶应当就是它；微调后仍是红 (暗色模式
     // 红色区间会提饱和提亮)，不会掉到灰。
