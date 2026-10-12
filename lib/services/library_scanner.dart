@@ -42,6 +42,25 @@ class _LibraryScanPayload {
   final int reusedEntryCount;
 }
 
+/// 一次扫描的编排输入 (见 `LibraryScanner._plan`)：跳过停用的库之后的清单、
+/// 两份纯数据判据、解析上下文指纹与旧条目表。
+typedef _ScanPlan = ({
+  List<LibraryConfig> active,
+  Map<String, dynamic> knowledgeJson,
+  Map<String, dynamic> rulesJson,
+  String parseContext,
+  Map<String, dynamic>? previousJson,
+});
+
+/// 一个媒体库的扫描输入 (见 `LibraryScanner._workOf`)：全是纯数据，闭包里
+/// 只捕获它就能送进 isolate —— 领域对象一律不进闭包。
+typedef _ScanWork = ({
+  Map<String, dynamic> libraryJson,
+  Map<String, dynamic> knowledgeJson,
+  Map<String, dynamic> rulesJson,
+  Object? previousJson,
+});
+
 /// 扫描用户指定的媒体库文件夹，找出全部「海报入口」。
 ///
 /// 规则 (与需求一一对应)：
@@ -122,6 +141,10 @@ class LibraryScanner {
   /// [previous] 是上次的扫描结果：解析上下文 ([ScanReport.parseContext]) 一致、
   /// 且某个入口的指纹没变时，该入口直接复用旧的 [MediaEntry]，跳过解析与图片头
   /// 读取。遍历仍全量 (要发现新增 / 删除的入口)，省的是解析这一步。
+  ///
+  /// 与 [scanSync] **只差「一个媒体库怎么跑」** —— 这里送进独立 isolate。
+  /// 其余编排 (跳过停用、上下文指纹、旧条目表、进度回报、报告组装) 都在
+  /// [_plan] / [_workOf] / [_toReport] 里共用，改一处忘另一处的分叉面只剩这一行。
   static Future<ScanReport> scan(
     List<LibraryConfig> libraries, {
     void Function(int index, LibraryScanResult result)? onProgress,
@@ -130,40 +153,24 @@ class LibraryScanner {
     ScanReport? previous,
   }) async {
     final Stopwatch stopwatch = Stopwatch()..start();
-    final List<LibraryConfig> active = _activeLibraries(libraries);
-    final List<LibraryScanResult> results = <LibraryScanResult>[];
-    final Map<String, dynamic> knowledgeJson =
-        (knowledge ?? const TagKnowledge()).toJson();
-    final Map<String, dynamic> rulesJson = (rules ?? NamingRules.defaults)
-        .toJson();
-    final String parseContext = parseContextOf(knowledgeJson, rulesJson);
-    final Map<String, dynamic>? previousJson = _previousJson(
-      previous,
-      parseContext,
+    final _ScanPlan plan = _plan(
+      libraries,
+      knowledge: knowledge,
+      rules: rules,
+      previous: previous,
     );
+    final List<LibraryScanResult> results = <LibraryScanResult>[];
 
-    for (int i = 0; i < active.length; i++) {
-      final LibraryConfig library = active[i];
-      final Map<String, dynamic> payload = library.toJson();
-      // isolate 只收纯数据：库路径与旧条目表先取出来，闭包里不捕获领域对象。
-      final String libraryKey = library.path.toLowerCase();
-      final Object? previousEntries = previousJson == null
-          ? null
-          : previousJson[libraryKey];
-      final _LibraryScanPayload raw = await Isolate.run(
-        () =>
-            _scanOneLibrary(payload, knowledgeJson, rulesJson, previousEntries),
+    for (int i = 0; i < plan.active.length; i++) {
+      final LibraryConfig library = plan.active[i];
+      // isolate 只收纯数据：活儿先装进 _ScanWork，闭包里不捕获领域对象。
+      final _ScanWork work = _workOf(plan, library);
+      results.add(
+        _toResult(library, await Isolate.run(() => _scanOneLibrary(work))),
       );
-      results.add(_toResult(library, raw));
       onProgress?.call(i, results.last);
     }
-
-    stopwatch.stop();
-    return ScanReport(
-      libraries: List<LibraryScanResult>.unmodifiable(results),
-      elapsed: stopwatch.elapsed,
-      parseContext: parseContext,
-    );
+    return _toReport(results, stopwatch, plan.parseContext);
   }
 
   /// [scan] 的同步版本，不做 isolate 隔离。
@@ -171,6 +178,8 @@ class LibraryScanner {
   /// 给需要确定性时序的调用方使用：widget 测试里 `tester.runAsync` 套 `Isolate.run`
   /// 会让测试 isolate 偶发静默退出，因此测试改走这条通道。耗时很短，
   /// 真实应用一律用 [scan]。
+  ///
+  /// 与 [scan] **只差「一个媒体库怎么跑」** —— 这里在本进程直接跑。
   static ScanReport scanSync(
     List<LibraryConfig> libraries, {
     void Function(int index, LibraryScanResult result)? onProgress,
@@ -179,36 +188,63 @@ class LibraryScanner {
     ScanReport? previous,
   }) {
     final Stopwatch stopwatch = Stopwatch()..start();
-    final List<LibraryConfig> active = _activeLibraries(libraries);
-    final List<LibraryScanResult> results = <LibraryScanResult>[];
-    final TagKnowledge effective = knowledge ?? const TagKnowledge();
-    final NamingRules effectiveRules = rules ?? NamingRules.defaults;
-    final Map<String, dynamic> knowledgeJson = effective.toJson();
-    final Map<String, dynamic> rulesJson = effectiveRules.toJson();
-    final String parseContext = parseContextOf(knowledgeJson, rulesJson);
-    final Map<String, dynamic>? previousJson = _previousJson(
-      previous,
-      parseContext,
+    final _ScanPlan plan = _plan(
+      libraries,
+      knowledge: knowledge,
+      rules: rules,
+      previous: previous,
     );
+    final List<LibraryScanResult> results = <LibraryScanResult>[];
 
-    for (int i = 0; i < active.length; i++) {
-      final LibraryConfig library = active[i];
-      results.add(
-        _toResult(
-          library,
-          _scanOneLibrary(
-            library.toJson(),
-            knowledgeJson,
-            rulesJson,
-            previousJson == null
-                ? null
-                : previousJson[library.path.toLowerCase()],
-          ),
-        ),
-      );
+    for (int i = 0; i < plan.active.length; i++) {
+      final LibraryConfig library = plan.active[i];
+      results.add(_toResult(library, _scanOneLibrary(_workOf(plan, library))));
       onProgress?.call(i, results.last);
     }
+    return _toReport(results, stopwatch, plan.parseContext);
+  }
 
+  /// [scan] 与 [scanSync] 共用的准备步骤：跳过停用的库、算解析上下文指纹、
+  /// 把上次结果整编成纯数据的旧条目表。
+  static _ScanPlan _plan(
+    List<LibraryConfig> libraries, {
+    TagKnowledge? knowledge,
+    NamingRules? rules,
+    ScanReport? previous,
+  }) {
+    final Map<String, dynamic> knowledgeJson =
+        (knowledge ?? const TagKnowledge()).toJson();
+    final Map<String, dynamic> rulesJson = (rules ?? NamingRules.defaults)
+        .toJson();
+    final String parseContext = parseContextOf(knowledgeJson, rulesJson);
+    return (
+      active: _activeLibraries(libraries),
+      knowledgeJson: knowledgeJson,
+      rulesJson: rulesJson,
+      parseContext: parseContext,
+      previousJson: _previousJson(previous, parseContext),
+    );
+  }
+
+  /// 一个媒体库的活儿：库清单 JSON + 两份判据 + 这个库的旧条目表，全是纯数据。
+  static _ScanWork _workOf(_ScanPlan plan, LibraryConfig library) {
+    final Map<String, dynamic>? previousJson = plan.previousJson;
+    return (
+      libraryJson: library.toJson(),
+      knowledgeJson: plan.knowledgeJson,
+      rulesJson: plan.rulesJson,
+      previousJson: previousJson == null
+          ? null
+          : previousJson[library.path.toLowerCase()],
+    );
+  }
+
+  /// 把全部结果组装成报告 (顺手停表)。
+  static ScanReport _toReport(
+    List<LibraryScanResult> results,
+    Stopwatch stopwatch,
+    String parseContext,
+  ) {
     stopwatch.stop();
     return ScanReport(
       libraries: List<LibraryScanResult>.unmodifiable(results),
@@ -285,15 +321,11 @@ class LibraryScanner {
 
   /// 扫描单个媒体库，运行在隔离线程里，只能返回可跨线程传输的纯数据对象。
   ///
-  /// [previousJson] 是这个媒体库上次的「入口路径 → 指纹 + 旧条目」表 (纯数据)，
-  /// 只在解析上下文没变时非空，见 [_previousJson]。
-  static _LibraryScanPayload _scanOneLibrary(
-    Map<String, dynamic> libraryJson,
-    Map<String, dynamic> knowledgeJson,
-    Map<String, dynamic> rulesJson,
-    Object? previousJson,
-  ) {
-    final LibraryConfig library = LibraryConfig.fromJson(libraryJson);
+  /// [work] 是这一个库的全部输入 (见 [_workOf])，全是纯数据，闭包里只捕获它
+  /// 就能送进 isolate；[work.previousJson] 是这个媒体库上次的
+  /// 「入口路径 → 指纹 + 旧条目」表，只在解析上下文没变时非空，见 [_previousJson]。
+  static _LibraryScanPayload _scanOneLibrary(_ScanWork work) {
+    final LibraryConfig library = LibraryConfig.fromJson(work.libraryJson);
     final Directory root = Directory(library.path);
 
     if (!root.existsSync()) {
@@ -304,8 +336,9 @@ class LibraryScanner {
       );
     }
 
-    final TagKnowledge knowledge = TagKnowledge.fromJson(knowledgeJson);
-    final NamingRules rules = NamingRules.fromJson(rulesJson);
+    final TagKnowledge knowledge = TagKnowledge.fromJson(work.knowledgeJson);
+    final NamingRules rules = NamingRules.fromJson(work.rulesJson);
+    final Object? previousJson = work.previousJson;
     final _ScanContext context = _ScanContext(
       folderParser: FolderNameParser(
         groups: knowledge.normalizedGroups,
