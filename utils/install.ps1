@@ -6,6 +6,12 @@
 # 两个子脚本各自开一个进程跑 (与 .cmd 母版里的 CALL 等价)：它们都以 exit 收尾，
 # 同进程调用会把本脚本一起结束；分开跑也顺便能靠 -ExecutionPolicy Bypass
 # 只放行这两个进程，不受本机执行策略影响。
+#
+# 子脚本的宿主**故意锁在 Windows PowerShell 5.1 (powershell.exe)**，别顺手改成
+# pwsh：三份脚本都存成 UTF-8 带 BOM、按「两边都能跑」维护 —— 5.1 只按 BOM 认
+# UTF-8 (没 BOM 就按系统 ANSI 解码，中文提示会乱码)，所以子脚本里也不许用 PS7
+# 专有语法，否则走这条路时会静默炸。人手单跑 build.ps1 / drop.ps1 仍按 AGENTS 的
+# 口径用 `pwsh -File`，带 BOM 的 UTF-8 两边都认。
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
