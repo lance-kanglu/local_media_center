@@ -214,6 +214,28 @@ void main() {
     expect(calls, hasLength(1), reason: '同一版只预热一次');
   });
 
+  testWidgets('400 ms 里退出详情页就不再预热 (页面都没了)', (WidgetTester tester) async {
+    final List<List<String>> calls = <List<String>>[];
+    CoverBackdropLoader.debugPrefetchOverride = (Iterable<String> paths) async {
+      calls.add(List<String>.of(paths));
+    };
+    addTearDown(() {
+      CoverBackdropLoader.debugPrefetchOverride = null;
+    });
+
+    final AppState state = await bootState(tester, settings());
+    await pumpApp(tester, state);
+    await tester.tap(find.byType(PosterCard));
+    await tester.pump(); // 预热从这一帧起排队
+
+    // 延时到期之前就把整棵界面拆掉：详情页 State 随之销毁。
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    expect(calls, isEmpty, reason: '页面都关了，别再为它烤图');
+  });
+
   testWidgets('继续观看的封面与集名跟续播点走，不是起播那一集', (WidgetTester tester) async {
     // 播放记录记得是起播的第 1 集，watch_later 已推进到第 3 集 —— 三处
     // (海报墙 / 继续观看 / 详情页) 必须是同一张，卡片上那行集名也跟着换。

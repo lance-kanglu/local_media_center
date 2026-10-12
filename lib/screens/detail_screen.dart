@@ -312,10 +312,16 @@ class _DetailScreenState extends State<DetailScreen> {
       for (final MediaCover item in entry.covers) item.path,
     ];
     unawaited(
-      Future<void>.delayed(const Duration(milliseconds: 400), () {
-        return prefetchOverride != null
-            ? prefetchOverride(paths)
-            : CoverBackdropLoader.prefetchAll(paths);
+      Future<void>.delayed(const Duration(milliseconds: 400), () async {
+        // 这 400 ms 里用户已经退出详情页：预热是为这一页做的，页面没了就别烤。
+        if (!mounted) {
+          return;
+        }
+        if (prefetchOverride != null) {
+          await prefetchOverride(paths);
+        } else {
+          await CoverBackdropLoader.prefetchAll(paths);
+        }
       }),
     );
   }

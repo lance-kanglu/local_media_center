@@ -50,6 +50,9 @@ class WatchedController extends ChangeNotifier {
 
   bool _draining = false;
 
+  /// 已经销毁：后台那条 [prefetch] 链跑完之后不许再 [notifyListeners]。
+  bool _disposed = false;
+
   /// 全部「已看完」标记，最新的在最后。
   List<WatchedMark> get marks => _settings.settings.watched;
 
@@ -131,14 +134,23 @@ class WatchedController extends ChangeNotifier {
         : WatchedToggleResult.unmarked;
   }
 
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
+  }
+
   /// 排队里的集数依次读完 (串行，别一口气打开十几个文件句柄)，最后通知一次。
+  ///
+  /// 每一步之间都有 await：销毁发生在这条链跑到一半时，剩下的队列不读完、
+  /// 也不 [notifyListeners] —— 对着已销毁的 ChangeNotifier 通知是断言错误。
   Future<void> _drain() async {
-    if (_draining) {
+    if (_draining || _disposed) {
       return;
     }
     _draining = true;
     bool changed = false;
-    while (_queued.isNotEmpty) {
+    while (_queued.isNotEmpty && !_disposed) {
       final MapEntry<String, MediaEpisode> next = _queued.entries.first;
       _queued.remove(next.key);
       if (_fingerprints.containsKey(next.key)) {
@@ -153,7 +165,7 @@ class WatchedController extends ChangeNotifier {
     }
     // 这里与上面的 while 之间没有 await，新的排队请求只会在下一次事件循环进来。
     _draining = false;
-    if (changed) {
+    if (changed && !_disposed) {
       notifyListeners();
     }
   }

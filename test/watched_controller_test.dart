@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -191,6 +192,41 @@ void main() {
     watched.prefetch(<MediaEpisode>[replaced]);
     await pumpEventQueue();
     expect(readPaths, <String>[first.path, replaced.path]);
+  });
+
+  test('指纹在 dispose 之后才读完时不再通知 (不踩已销毁的 ChangeNotifier)', () async {
+    final Completer<String> gate = Completer<String>();
+    store = InMemorySettingsStore(
+      AppSettings(
+        watched: <WatchedMark>[
+          WatchedMark(
+            hash: fakeHash(first.path),
+            markedAt: DateTime(2026),
+            sizeBytes: first.sizeBytes,
+          ),
+        ],
+      ),
+    );
+    final SettingsController settings = SettingsController(store: store);
+    await settings.load();
+    final WatchedController watched = WatchedController(
+      settings,
+      fingerprint: (String path) async {
+        readPaths.add(path);
+        return gate.future;
+      },
+    );
+
+    watched.prefetch(<MediaEpisode>[first]);
+    // 后台那条链这会儿正挂在指纹读盘上 —— 这时销毁它。
+    watched.dispose();
+    gate.complete(fakeHash(first.path));
+    await pumpEventQueue();
+
+    // 读盘该做完还是做完，只是不再通知：收尾若还去 notifyListeners，
+    // ChangeNotifier 的「已销毁」断言会把异常漏进 zone，本用例直接失败。
+    expect(readPaths, <String>[first.path]);
+    expect(watched.isWatched(first), isTrue);
   });
 }
 
