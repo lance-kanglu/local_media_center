@@ -80,7 +80,7 @@
 23. **【已完成】`fingerprintOf` 入口路径带尾部分隔符时相对名多截一个字符** (library_scanner.dart:359,433) —— 入参先裁掉尾部分隔符再算 `rootLength`。已修：`path` 先 `replaceAll(RegExp(r'[\\/]+$'), '')` 再 +1；用例断言带 / 不带尾分隔符的指纹相等 (旧代码两个哈希不同)。
 24. **【已完成】`[11.5]` 小数集数排序退化为 11** (episode_name_parser.dart:126-131) —— `numberValue` 换 `double` 或把小数部分拼进排序键。已修：`numberValue` 改 `double?` 并按整段原文解析 (`[11.5]` 记 11.5，解不出才退回捕获组 1，非有限值按没取到)，fromJson 改 `toDouble()` 兼容旧缓存；用例钉住 `[11.5]` 的数值与 11 → 11.5 → 12 的次序 (旧代码记 11)。
 25. **【已完成】前导日期月份不校验** (folder_name_parser.dart:83-85) —— `[1995.99]` 会出 `1995.99` 角标，月超出 1..12 时置 null。已修：月不在 1..12 一律置 null (角标只留年份)；用例钉住 99 / 13 / 00 / 0 四种写法 (旧代码月字段原样带出)。
-26. **【未开始】`mpv_launcher.versionLine` 的 doc 注释整段复制了两遍** (mpv_launcher.dart:366-370) —— 删重复段。
+26. **【已完成】`mpv_launcher.versionLine` 的 doc 注释整段复制了两遍** (mpv_launcher.dart:366-370) —— 删重复段。已修：`allowMalformed` 那段删掉重复的第二份。
 27. **【未开始】`CoverBackdropLoader` 缓存三处生命周期毛刺** (cover_backdrop.dart:54,62-69,93-101) —— ① FIFO 非 LRU、命中不重排；② 同 path 并发 `load` 后写覆盖先写且不 dispose，泄漏一张图；③ `clearCache` 只清表。与高危 #1 同根，一并处理。
 28. **【已完成】`MediaSeries` 对空 `versions` 无守卫** (media_entry.dart:192-193,256-258) —— 构造器加 `assert(versions.isNotEmpty)` 或 `reduce` 换 `fold`。已修：构造器加 `assert(versions.isNotEmpty)`，顺手把构造器改成非 const (`versions.isNotEmpty` 不是常量表达式，const 构造器里写不了断言，唯一一处 const 调用点在 scroll_performance_test)；新增 `test/media_entry_test.dart` 钉住空列表抛断言 (旧代码静默构造成功)。
 29. **【已完成】`AppSettings.withRecent` 按 `episodePath` 去重区分大小写** (settings_store.dart:192-203) —— 与 `normalizeWatchLaterPath` 的口径统一，比较前小写。已修：去重键取 `episodePath.toLowerCase()` (Windows 路径不分大小写，大小写不同算同一集)；用例钉住大小写不同的两条只剩最新一条 (旧代码留两条)。

@@ -377,9 +377,6 @@ class MpvLauncher {
   ///
   /// 坏字节交给 `allowMalformed` 兜住 (换成替换字符)：mpv 的输出里出现个别非法
   /// 字节时，验证结果仍然可用，不会连第一行都读不出来。
-  ///
-  /// 坏字节交给 `allowMalformed` 兜住 (换成替换字符)：mpv 的输出里出现个别非法
-  /// 字节时，验证结果仍然可用，不会连第一行都读不出来。
   @visibleForTesting
   static String? versionLine(List<int> bytes) {
     final String output = utf8.decode(bytes, allowMalformed: true);
