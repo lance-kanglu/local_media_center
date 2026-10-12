@@ -745,6 +745,36 @@ void main() {
     expect(live.settings.activeLibraryPath, isEmpty);
   });
 
+  testWidgets('续播点一次算完整墙，不是每张卡各算一轮目录指纹', (WidgetTester tester) async {
+    // resumePointFor 每调一次就给 watch_later 目录做一轮指纹 (listSync + 每条目
+    // 一次 statSync，同步 I/O 全在 UI 线程上)。逐卡调用 = 一屏十几张海报翻十几遍。
+    final _CountingWatchLater counter = _CountingWatchLater();
+    // 再补 5 部单版本作品，凑 6 面墙卡。
+    for (int i = 1; i <= 5; i++) {
+      writeFile(
+        '作品$i${Platform.pathSeparator}Thumbs${Platform.pathSeparator}Cover.png',
+        <int>[0],
+      );
+      writeFile('作品$i${Platform.pathSeparator}作品$i [01].mp4', <int>[0]);
+    }
+    final AppState state = await bootState(tester, watchLaterStore: counter);
+    await pumpApp(tester, state);
+
+    // 改一次查询强制整墙重画，恰好泵一帧 —— 只量这一遍里指纹算了几次。
+    counter.signatureCalls = 0;
+    state.catalog.setQuery('作品');
+    await tester.pump();
+
+    expect(
+      counter.signatureCalls,
+      lessThanOrEqualTo(3),
+      reason:
+          '一轮 build 里指纹最多算几次 (整墙批量 + 横幅 + 继续观看)，'
+          '而不是每张卡一次 (6 张卡就该 6 次以上)',
+    );
+    expect(counter.signatureCalls, greaterThan(0), reason: '确实走了续播点');
+  });
+
   testWidgets('续播条目读不出来时首页挂降级提示并写明个数', (WidgetTester tester) async {
     // 真实现读 %APPDATA% 下的 watch_later 目录；这里换读不出来的替身，
     // 断言界面把「降级发生过」说出来 (静默跳过的改法会让这条变红)。
@@ -765,6 +795,17 @@ void main() {
     expect(bar.message, contains('2 个'));
     expect(bar.message, contains('解读不了'));
   });
+}
+
+/// 数一数目录指纹被算了几次的替身。
+class _CountingWatchLater extends FakeWatchLaterStore {
+  int signatureCalls = 0;
+
+  @override
+  String signatureSync() {
+    signatureCalls++;
+    return super.signatureSync();
+  }
 }
 
 /// 只出一份固定快照的 watch_later 替身：真实现要碰磁盘目录。

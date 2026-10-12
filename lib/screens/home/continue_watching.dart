@@ -22,6 +22,14 @@ class ContinueWatching extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
+    // 续播点一次算完 (逐条调 resumePointFor 是逐条一轮目录指纹，
+    // 见 [PlayerController.resumePointsFor])。
+    final Map<String, ResumePoint?> resumes = state.player.resumePointsFor(
+      <MediaSeries>[
+        for (final RecentPlay item in entries)
+          ?state.catalog.seriesById(item.seriesKey),
+      ],
+    );
     return Padding(
       padding: const EdgeInsets.fromLTRB(kPagePadding, 18, kPagePadding, 0),
       child: Column(
@@ -62,9 +70,7 @@ class ContinueWatching extends StatelessWidget {
                 // 封面与集名都跟「续播点」走 (与海报墙 / 详情页进来时同一张)：
                 // watch_later 指向哪一集就用哪一集的封面与集名。播放记录只记得
                 // 起播那一集，弹弹 play / 系统默认档没有 watch_later 时才轮到它。
-                final ResumePoint? resume = series == null
-                    ? null
-                    : state.player.resumePointFor(series);
+                final ResumePoint? resume = resumes[series?.id];
                 final MediaCover? cover =
                     series?.coverForResume(resume) ?? series?.cover;
                 return _RecentCard(

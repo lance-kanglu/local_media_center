@@ -52,11 +52,11 @@
 
    修法：让 `PlayResult` 带上实际起播的文件路径，`RecentPlay` 记它。已修：PlayResult 新增firstPlayedPath，三家启动器回传实际交出去的第一条，播放记录按它落（找不到才退回请求的第一集）；新增两条用例分别钉住过滤回传与记录两头，旧代码上实测会红)
 
-8. **【未开始】海报墙每卡每次 build 同步重算 watch_later 目录指纹** (lib/screens/home/poster_wall.dart:90 → lib/state/player_controller.dart:367-377 → lib/services/watch_later_store.dart:93-113)
+8. **【已完成】海报墙每卡每次 build 同步重算 watch_later 目录指纹** (lib/screens/home/poster_wall.dart:90 → lib/state/player_controller.dart:367-377 → lib/services/watch_later_store.dart:93-113)
 
    签名无缓存，一屏 15 张海报每次重建就跑 15 遍 `listSync` + 15×N 次 `statSync`，全在 UI 线程 (N 为 watch_later 条目数，连播用户轻松几百条)。
 
-   修复方向 (已定)：**PosterWall 批量预计算** —— 每次墙 build 只算一次全部续播点，传进各卡。
+   修复方向 (已定)：**PosterWall 批量预计算** —— 每次墙 build 只算一次全部续播点，传进各卡。已修：PlayerController 新增resumePointsFor（取一次快照，整批算完），海报墙与继续观看条改走去；用例数目录指纹次数（单帧量出的上限是3次，旧代码六张卡实测6次）)
 
 ## 测试与脚本
 

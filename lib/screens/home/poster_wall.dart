@@ -40,6 +40,12 @@ class PosterWall extends StatelessWidget {
       );
     }
 
+    // 续播点一次算完再分给各卡：逐张调 resumePointFor 等于一屏十几张海报把
+    // watch_later 目录翻十几遍 (每轮都是同步 I/O)，见 [PlayerController.resumePointsFor]。
+    final Map<String, ResumePoint?> resumes = state.player.resumePointsFor(
+      series,
+    );
+
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
         // 窗口极窄时也要保证列宽为正数。
@@ -88,7 +94,7 @@ class PosterWall extends StatelessWidget {
                     // 一个入口目录的封面常常一集一张：墙上这张跟着续播点走，
                     // 与详情页进来时默认显示的那张是同一张 (Hero 起飞与落点一致)。
                     cover: series[index].coverForResume(
-                      state.player.resumePointFor(series[index]),
+                      resumes[series[index].id],
                     ),
                     cacheWidth: cacheWidth,
                     onTap: () => Navigator.of(context).push(

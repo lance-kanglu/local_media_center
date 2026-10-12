@@ -293,7 +293,26 @@ class PlayerController extends ChangeNotifier {
   /// 从第一集重来。watch_later 读不到时 (用户在 mpv 配置里关了续播、目录被清过，
   /// 或用的根本不是 mpv) 退回应用记录，仍然比「永远从头」强。
   ResumePoint? resumePointFor(MediaSeries series) {
+    return _resumePointOf(series, _watchLaterSnapshot().entries);
+  }
+
+  /// 一批作品的续播点一次算完：目录指纹只做一轮。
+  ///
+  /// [resumePointFor] 每调一次就给 watch_later 目录做一轮指纹 (listSync + 每条目
+  /// 一次 statSync，同步 I/O 全在 UI 线程上)；海报墙一屏十几张卡逐张调用就是把
+  /// 目录翻十几遍。墙这类「一次画一批」的调用方走这里。
+  Map<String, ResumePoint?> resumePointsFor(Iterable<MediaSeries> series) {
     final Map<String, WatchLaterEntry> watched = _watchLaterSnapshot().entries;
+    return <String, ResumePoint?>{
+      for (final MediaSeries item in series)
+        item.id: _resumePointOf(item, watched),
+    };
+  }
+
+  ResumePoint? _resumePointOf(
+    MediaSeries series,
+    Map<String, WatchLaterEntry> watched,
+  ) {
     ResumePoint? best;
     DateTime? bestAt;
     for (int i = 0; i < series.versions.length; i++) {
