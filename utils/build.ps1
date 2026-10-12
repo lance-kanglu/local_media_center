@@ -23,6 +23,17 @@ if (-not (Test-Path -LiteralPath 'pubspec.yaml')) {
     exit 1
 }
 
+# flutter 必须在 Path 上：缺了就给一句人话，别抛「术语不被识别」的裸异常
+# (与 drop.ps1 对 7za.exe / Gen-InstallScript3.exe 的口径一致)。
+$Flutter = @(
+    Get-Command -Name 'flutter' -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+)
+if ($Flutter.Count -eq 0) {
+    Write-Host '没有找到 flutter 这个外部程序 (请安装 Flutter SDK 或把它的 bin 目录加进 Path) ！'
+    exit 1
+}
+
 # 先清掉上一次的 flutter_assets：flutter 的 copy_flutter_assets 目标没把 app.dill
 # 声明成输入 (见 flutter_tools 的 IconTreeShaker.inputs)，于是「代码里换了用哪些图标」
 # 这类 Dart 改动不会让它重跑，build\flutter_assets 里那份 tree-shaken 的

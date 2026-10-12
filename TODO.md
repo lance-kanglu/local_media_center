@@ -100,5 +100,5 @@
 43. **【未开始】`MediaImage.opacity` 参数无任何调用方** (media_image.dart:26,48-53) —— 留作约定出口或删掉并同步 AGENTS 措辞，二选一，别停在「文档有、代码无」。
 44. **【已完成】`WatchedController._drain` 可能在 dispose 后 `notifyListeners`** (watched_controller.dart:135-158) —— 加 `_disposed` 标志短路；同类：detail_screen 的 400 ms 延时 `prefetchAll` 页面销毁后仍会烤图。已修：`WatchedController` 加 `_disposed` (dispose 置位，`_drain` 的循环与收尾通知都短路，读盘该做完还是做完)；详情页延时回调先看 `mounted`，页面没了就不烤。两条用例分别钉住「dispose 后才读完指纹不通知」(旧代码把 ChangeNotifier 的已销毁断言漏进 zone) 与「400 ms 内退出详情页不再预热」(旧代码实测还会调预热)。
 45. **【已完成】`LibraryController.unknownTags` / `scannedTagTexts` 每次 build 全量重扫标签** (library_controller.dart:311-335) —— 按 `_report` 实例身份记忆化，照 `CatalogController` 的做法。已修：`_scanTagIndex` 按 `_report` 实例身份记忆化 (含未归类标签的排序，免得每次 build 走一遍 TextCollator 的 FFI)，两个 getter 变成 O(1)；用例断言同一份报告里反复取是同一实例、换了报告才重算 (旧代码每次都是新实例)。
-46. **【未开始】`build.ps1` 未探测 flutter 是否在 `Path`** (build.ps1:37) —— 缺失时抛裸异常，补中文友好提示，与其它脚本口径一致。
+46. **【已完成】`build.ps1` 未探测 flutter 是否在 `Path`** (build.ps1:37) —— 缺失时抛裸异常，补中文友好提示，与其它脚本口径一致。已修：编译前先 `Get-Command flutter` 探测，缺了给中文提示 `exit 1` (照 drop.ps1 对 7za.exe 的口径)；两条路各冒烟一次 (断 PATH 时打人话并退 1、正常 PATH 下探测命中)。
 47. **【未开始】`install.ps1` 用 `powershell.exe` (5.1) 跑子脚本而非常用的 `pwsh`** (install.ps1:21,29) —— 现状因 BOM 安全，但与日常口径不一，子脚本用上 PS7 语法会静默炸；确认后统一。
