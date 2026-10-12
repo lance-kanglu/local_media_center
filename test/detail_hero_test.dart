@@ -1,0 +1,88 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/media_entry.dart';
+import 'package:local_media_center/models/media_episode.dart';
+import 'package:local_media_center/models/media_meta.dart';
+import 'package:local_media_center/screens/detail/detail_hero.dart';
+
+import 'test_helpers.dart';
+
+/// 详情页主视觉下的那行元数据 (首播日期 · 集数 · 外挂字幕 · 版本数)。
+///
+/// 窄窗口下长字幕目录名曾把整行撑出 RenderFlex overflow：这行是 `Row` 排的多段
+/// 文本，谁都不可换行。量的是「窄窗口下会不会溢出」，溢出会让用例直接失败。
+void main() {
+  setUp(disableRealImageLoading);
+  tearDown(enableRealImageLoading);
+
+  MediaEntry entryWith({List<String> subtitleDirs = const <String>[]}) =>
+      MediaEntry(
+        dirPath: 'D:/lib/作品',
+        meta: const MediaMeta(folderName: '作品', title: '作品'),
+        episodes: <MediaEpisode>[
+          MediaEpisode(
+            path: 'D:/lib/作品/作品 [01].mkv',
+            fileName: '作品 [01].mkv',
+            displayName: '作品 [01]',
+            number: '01',
+            numberValue: 1,
+          ),
+        ],
+        subtitleDirs: subtitleDirs,
+      );
+
+  Future<void> pumpHero(
+    WidgetTester tester, {
+    required MediaEntry entry,
+    required Size size,
+  }) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: size.width,
+              height: size.height,
+              child: DetailHero(
+                series: MediaSeries(key: '0|作品', versions: <MediaEntry>[entry]),
+                entry: entry,
+                onPlayAll: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('窄窗口下 meta 行不溢出，长字幕目录名也不会撑破', (WidgetTester tester) async {
+    await pumpHero(
+      tester,
+      entry: entryWith(
+        subtitleDirs: <String>[
+          'SomeVeryLongSubtitleFolderName',
+          'AnotherQuiteLongSubtitleFolder',
+        ],
+      ),
+      // 海报 232 + 间距 34 之后，右边文字栏只剩 234 个逻辑像素：
+      // 这行的文本远长于它，排不下时要换行 / 截断，而不是撑出 overflow。
+      size: const Size(500, 520),
+    );
+
+    expect(tester.takeException(), isNull, reason: 'meta 行不该溢出');
+    expect(find.textContaining('外挂字幕'), findsOneWidget);
+  });
+
+  testWidgets('宽窗口下元数据照常一行排开', (WidgetTester tester) async {
+    await pumpHero(
+      tester,
+      entry: entryWith(subtitleDirs: <String>['Subs']),
+      size: const Size(900, 520),
+    );
+
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('外挂字幕'), findsOneWidget);
+    expect(find.textContaining('集'), findsOneWidget);
+  });
+}

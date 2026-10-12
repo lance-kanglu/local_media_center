@@ -275,35 +275,47 @@ class _MetaRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final List<String> parts = <String>[
-      entry.meta.premiereText ?? '首播日期未知',
-      '${entry.episodes.length} 集',
-      if (entry.subtitleDirs.isNotEmpty)
-        '外挂字幕 ${entry.subtitleDirs.join(' / ')}',
-    ];
-    return Row(
+    // 每一段自带前面那颗分隔圆点，换行时圆点跟着段落走，不会孤零零留在行尾。
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      runSpacing: 4,
       children: <Widget>[
-        for (int i = 0; i < parts.length; i++) ...<Widget>[
-          if (i > 0)
-            Container(
-              width: 3,
-              height: 3,
-              margin: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: const BoxDecoration(
-                color: AppTheme.textSecondary,
-                shape: BoxShape.circle,
-              ),
-            ),
-          Text(
-            parts[i],
-            style: const TextStyle(
-              fontSize: 13,
-              color: AppTheme.textSecondary,
-              letterSpacing: 0.2,
-            ),
+        _MetaItem(text: entry.meta.premiereText ?? '首播日期未知'),
+        _MetaItem(text: '${entry.episodes.length} 集', leading: true),
+        if (entry.subtitleDirs.isNotEmpty)
+          _MetaItem(
+            text: '外挂字幕 ${entry.subtitleDirs.join(' / ')}',
+            leading: true,
           ),
-        ],
-        if (series.versionCount > 1) ...<Widget>[
+        if (series.versionCount > 1)
+          _MetaItem(
+            text: '共 ${series.versionCount} 个版本',
+            leading: true,
+            color: AppTheme.accentCool,
+          ),
+      ],
+    );
+  }
+}
+
+/// [_MetaRow] 里的一段：可选的分隔圆点 + 一段文本。
+///
+/// 用 `Wrap` 排而不是 `Row`：窄窗口下长字幕目录名会把不可换行的 `Row` 撑出
+/// RenderFlex overflow。`Wrap` 给孩子的宽度上界是它自己的宽度，所以一段文本
+/// 优先换到下一行、只有单段就比整行还宽时才省略号截断。
+class _MetaItem extends StatelessWidget {
+  const _MetaItem({required this.text, this.leading = false, this.color});
+
+  final String text;
+  final bool leading;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        if (leading)
           Container(
             width: 3,
             height: 3,
@@ -313,11 +325,18 @@ class _MetaRow extends StatelessWidget {
               shape: BoxShape.circle,
             ),
           ),
-          Text(
-            '共 ${series.versionCount} 个版本',
-            style: const TextStyle(fontSize: 13, color: AppTheme.accentCool),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13,
+              color: color ?? AppTheme.textSecondary,
+              letterSpacing: 0.2,
+            ),
           ),
-        ],
+        ),
       ],
     );
   }
