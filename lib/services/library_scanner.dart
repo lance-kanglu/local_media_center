@@ -638,10 +638,13 @@ class _ScanContext {
   ///
   /// 真实媒体库的多封面形态是 `Cover 01.jpg`、`Cover 02.jpg` 这样与分集一一对应的
   /// 编号组 —— 它们的主干 (`Cover 01`) 不等于 `Cover`，落不到「常见封面名」那条规则里。
-  /// 所以规则是：**带编号的整组优先**，一个编号都没有时才按常见封面名挑一张
-  /// (`Cover` → `folder` → `poster`…)，挑不出来再按文件名排。挑单张那条与「一张封面」
-  /// 时代的规则完全一致；编号组内不带编号的图不参与 (`Cover 01.jpg` 旁边的
-  /// `fanart.jpg` 不会被当成第 2 张)。
+  /// 所以规则是：**同名主干下有 ≥2 张不同序号的图才算编号组**，整组优先；
+  /// 编号全是孤立的 (像 `Cover.jpg` 旁边单张 `screenshot_2024.jpg`) 与一个编号都没有
+  /// 一样，按常见封面名挑一张 (`Cover` → `folder` → `poster`…，按主干比对，
+  /// `Cover 01` 也算 `Cover`)，挑不出来再按文件名排。
+  /// 挑单张那条与「一张封面」时代的规则完全一致；编号组内不带编号的图不参与
+  /// (`Cover 01.jpg` 旁边的 `fanart.jpg` 不会被当成第 2 张)；同号的多张图
+  /// (`Cover 01.jpg` 与 `Cover 01.png`) 只留扩展名优先级最高的那张。
   List<MediaCover> _findCovers(Directory thumbs) {
     final List<FileSystemEntity> children;
     try {
@@ -658,39 +661,133 @@ class _ScanContext {
       return const <MediaCover>[];
     }
 
-    final Map<File, int> numbers = <File, int>{};
+    // 同 (主干, 序号) 去重：`Cover 01.jpg` 与 `Cover 01.png` 不能双双入选，
+    // 否则「一集一张」的封面映射错位；扩展名排在前面的赢。
+    final Map<String, File> numbered = <String, File>{};
+    final Map<String, String> numberedBase = <String, String>{};
+    final List<File> unnumbered = <File>[];
     for (final File image in images) {
-      final int? number = _trailingNumber(_stemOf(image.path));
-      if (number != null) {
-        numbers[image] = number;
+      final (String base, int? number) = _splitTrailingNumber(
+        _stemOf(image.path),
+      );
+      if (number == null) {
+        unnumbered.add(image);
+        continue;
+      }
+      final String key = '${base.toLowerCase()}#$number';
+      final File? kept = numbered[key];
+      if (kept == null || _coverExtRank(image) < _coverExtRank(kept)) {
+        numbered[key] = image;
+        numberedBase[key] = base;
       }
     }
 
-    if (numbers.isEmpty) {
+    // 编号组的判据：同一主干下 ≥2 张 (去重后即 ≥2 个不同序号)。孤立的编号文件
+    // 不配叫组 —— 一张 `screenshot_2024.jpg` 就把正牌 `Cover.jpg` 挤出去的事
+    // (判据太松) 到此为止。多个主干都够格时取张数最多的那个，再按主干名排，
+    // 保证同一份 Thumbs 每次扫出同一组。
+    final Map<String, List<File>> clusters = <String, List<File>>{};
+    for (final MapEntry<String, File> entry in numbered.entries) {
+      final String base = numberedBase[entry.key]!.toLowerCase();
+      (clusters[base] ??= <File>[]).add(entry.value);
+    }
+    List<File>? group;
+    for (final List<File> cluster in clusters.values) {
+      if (cluster.length < 2) {
+        continue;
+      }
+      if (group == null ||
+          cluster.length > group.length ||
+          (cluster.length == group.length &&
+              TextCollator.compare(
+                    _stemOf(cluster.first.path),
+                    _stemOf(group.first.path),
+                  ) <
+                  0)) {
+        group = cluster;
+      }
+    }
+
+    if (group == null) {
+      // 常见封面名按「主干去掉序号」比对：孤立的 `Cover 01.jpg` 也算 `Cover`
+      // (判据收紧后它进不了编号组，但仍然该被认下)。同名命中多张时编号的排前，
+      // 保持「带编号的优先」的老语义。
+      final List<File> pool =
+          <File>[
+            for (final File image in numbered.values) image,
+            ...unnumbered,
+          ]..sort((File a, File b) {
+            final int? na = _splitTrailingNumber(_stemOf(a.path)).$2;
+            final int? nb = _splitTrailingNumber(_stemOf(b.path)).$2;
+            if ((na == null) != (nb == null)) {
+              return na == null ? 1 : -1;
+            }
+            if (na != null && nb != null && na != nb) {
+              return na.compareTo(nb);
+            }
+            return TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path));
+          });
       for (final String preferred in LibraryScanner.coverNames) {
-        for (final File image in images) {
-          if (_stemOf(image.path).toLowerCase() == preferred) {
+        for (final File image in pool) {
+          if (_splitTrailingNumber(_stemOf(image.path)).$1.toLowerCase() ==
+              preferred) {
             return <MediaCover>[_coverOf(image)];
           }
         }
       }
-      images.sort(
+      pool.sort(
         (File a, File b) =>
             TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path)),
       );
-      return <MediaCover>[for (final File image in images) _coverOf(image)];
+      return <MediaCover>[for (final File image in pool) _coverOf(image)];
     }
 
-    final List<File> group = numbers.keys.toList(growable: false);
     group.sort((File a, File b) {
-      final int na = numbers[a]!;
-      final int nb = numbers[b]!;
+      final int na = _splitTrailingNumber(_stemOf(a.path)).$2!;
+      final int nb = _splitTrailingNumber(_stemOf(b.path)).$2!;
       if (na != nb) {
         return na.compareTo(nb);
       }
       return TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path));
     });
     return <MediaCover>[for (final File image in group) _coverOf(image)];
+  }
+
+  /// 同号多张图取舍用的扩展名优先级，越小越优先 (jpg 最像正经封面)。
+  static int _coverExtRank(File image) {
+    const List<String> order = <String>[
+      'jpg',
+      'jpeg',
+      'png',
+      'webp',
+      'bmp',
+      'gif',
+      'avif',
+      'jfif',
+    ];
+    final int dot = image.path.lastIndexOf('.');
+    final String ext = dot <= 0
+        ? ''
+        : image.path.substring(dot + 1).toLowerCase();
+    final int index = order.indexOf(ext);
+    return index < 0 ? order.length : index;
+  }
+
+  /// 文件名主干与它末尾的序号 (`Cover 01` → ('Cover', 1)、`screenshot_2024`
+  /// → ('screenshot', 2024)、`01` → ('', 1))，没有数字时序号为 null。
+  ///
+  /// 主干与序号之间的分隔符归到分隔符里：`Cover 01` 与 `Cover01` 同组。
+  static (String, int?) _splitTrailingNumber(String stem) {
+    final Match? match = RegExp(r'^(.*?)(\d+)\s*$').firstMatch(stem);
+    if (match == null) {
+      return (stem, null);
+    }
+    final int? number = int.tryParse(match.group(2)!);
+    if (number == null) {
+      return (stem, null);
+    }
+    final String base = match.group(1)!.replaceAll(RegExp(r'[\s._\-]+$'), '');
+    return (base, number);
   }
 
   static MediaCover _coverOf(File image) {
@@ -700,12 +797,6 @@ class _ScanContext {
       path: image.path,
       aspectRatio: ImageHeader.readSync(image.path)?.aspectRatio,
     );
-  }
-
-  /// 文件名主干末尾的序号 (`Cover 01` → 1、`01` → 1)，没有数字时为 null。
-  static int? _trailingNumber(String stem) {
-    final Match? match = RegExp(r'(\d+)\s*$').firstMatch(stem);
-    return match == null ? null : int.tryParse(match.group(1)!);
   }
 
   static bool _isImage(String path) {

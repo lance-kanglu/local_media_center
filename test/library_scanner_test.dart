@@ -303,6 +303,36 @@ void main() {
       expect(namesOf(entryOf('作品丙')), <String>['Cover 01.jpg']);
     });
 
+    test('孤立的编号文件不劫持整组选图：常见封面名照样赢', () {
+      // 判据收紧前：Thumbs 里只要有一个末尾带数字的图就走「编号组」分支，
+      // 正牌 Cover.jpg 被丢弃、海报墙上挂的是截图。
+      writeCover('作品丙二', 'Cover.jpg');
+      writeCover('作品丙二', 'screenshot_2024.jpg');
+      writeThere('作品丙二', '作品丙二 [01].mp4', <int>[0]);
+
+      expect(namesOf(entryOf('作品丙二')), <String>['Cover.jpg']);
+    });
+
+    test('同号双扩展名只留一张，不破坏一集一张的映射', () {
+      writeCover('作品丙三', 'Cover 01.png');
+      writeCover('作品丙三', 'Cover 01.jpg');
+      writeThere('作品丙三', '作品丙三 [01].mp4', <int>[0]);
+
+      expect(namesOf(entryOf('作品丙三')), <String>['Cover 01.jpg']);
+    });
+
+    test('编号够成组时杂散的带数字图片不混进来', () {
+      writeCover('作品丙四', 'Cover 01.jpg');
+      writeCover('作品丙四', 'Cover 02.jpg');
+      writeCover('作品丙四', 'screenshot_2024.jpg');
+      writeThere('作品丙四', '作品丙四 [01].mp4', <int>[0]);
+
+      expect(namesOf(entryOf('作品丙四')), <String>[
+        'Cover 01.jpg',
+        'Cover 02.jpg',
+      ]);
+    });
+
     test('一个编号都没有时，仍按常见封面名挑一张', () {
       writeCover('作品丁', 'fanart.jpg');
       writeCover('作品丁', 'Cover.jpg');
