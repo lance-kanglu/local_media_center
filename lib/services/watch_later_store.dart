@@ -171,8 +171,12 @@ class WatchLaterStore {
       }
       final String path = head.substring(1).trim();
       // 目录也有续播记录 (mpv 写成 `# redirect entry`)，那不是视频，跳过。
-      if (path.isEmpty || path == 'redirect entry') {
+      if (path == 'redirect entry') {
         return const _RedirectEntry();
+      }
+      if (path.isEmpty) {
+        // 只有 `#` 而后面没有路径：认不出是哪一集，与格式变更一样算读不出来。
+        return const _UnreadableEntry();
       }
       Duration? position;
       for (final String line in lines) {

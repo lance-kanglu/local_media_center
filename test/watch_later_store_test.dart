@@ -96,6 +96,14 @@ void main() {
       expect(snapshot.unreadableCount, 0);
     });
 
+    test('头部只有 # 的空路径算读不出来，不是 redirect', () {
+      writeEntry('A', '#\n');
+      writeEntry('B', '#   \n');
+      final WatchLaterSnapshot snapshot = store().readSnapshotSync();
+      expect(snapshot.entries, isEmpty);
+      expect(snapshot.unreadableCount, 2);
+    });
+
     test('合法与非法混在一个目录里各归各位', () {
       writeEntry('A', '# D:\\a\\b.mkv\nstart=1\n');
       writeEntry('B', 'not-a-watch-later-file\n');
