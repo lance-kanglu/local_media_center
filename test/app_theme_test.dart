@@ -6,7 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/tag_chip.dart';
 
 /// 取一段文字最终交给引擎的样式。
 ///
@@ -172,6 +174,40 @@ void main() {
     }
 
     expect(offenders, isEmpty, reason: '表外字号：${offenders.join('、')}');
+  });
+
+  test('成功绿 / 出错红只有 AppTheme 一个来源，别再散落字面颜色', () {
+    // 这两支色曾散在 tag_chip / settings_player / welcome_pane / home_screen /
+    // settings_libraries 五个文件里各写一份十六进制，改一支色要满仓库找。
+    // 现在只有 AppTheme.okColor / errorColor 一处定义，其余一律引用；这里两头都守：
+    // 色值本身 (改了要显式改断言)，以及 lib/ 下不许再出现这两支字面颜色。
+    expect(AppTheme.okColor, const Color(0xFF6FCF97));
+    expect(AppTheme.errorColor, const Color(0xFFE06C75));
+    // 同一支绿的引用点：标签胶囊的「压制 / 字幕组」与播放器就绪共用 okColor。
+    expect(tagColorOf(TagKind.group), AppTheme.okColor);
+
+    final RegExp pattern = RegExp(
+      r'0xff6fcf97|0xffe06c75',
+      caseSensitive: false,
+    );
+    final List<String> offenders = <String>[];
+    for (final FileSystemEntity entity in Directory(
+      'lib',
+    ).listSync(recursive: true)) {
+      if (entity is! File ||
+          !entity.path.endsWith('.dart') ||
+          entity.path.endsWith('app_theme.dart')) {
+        continue;
+      }
+      final List<String> lines = entity.readAsLinesSync();
+      for (int i = 0; i < lines.length; i++) {
+        if (pattern.hasMatch(lines[i])) {
+          offenders.add('${entity.path}:${i + 1}');
+        }
+      }
+    }
+
+    expect(offenders, isEmpty, reason: '字面颜色：${offenders.join('、')}');
   });
 
   testWidgets('普通文字、按钮、输入框提示、提示气泡与浮动提示都用同一套字体', (WidgetTester tester) async {

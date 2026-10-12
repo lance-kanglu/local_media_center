@@ -57,7 +57,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (state.library.scanError != null)
             NoticeBar(
               icon: Icons.error_outline_rounded,
-              color: const Color(0xFFE06C75),
+              color: AppTheme.errorColor,
               message: state.library.scanError!,
             ),
           if (state.config.configNotice != null)

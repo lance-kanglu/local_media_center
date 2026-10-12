@@ -634,7 +634,7 @@ void main() {
     expect(offIcons, findsOneWidget);
     expect(
       tester.widget<Icon>(offIcons).color,
-      const Color(0xFFE06C75),
+      AppTheme.errorColor,
       reason: '出错 = 红，且优先于停用的灰',
     );
 
@@ -644,7 +644,7 @@ void main() {
 
     // 原因文字与图标同一个红，文案是扫描给的那句而不是「N 个海报入口」。
     final Text reason = tester.widget<Text>(find.text('目录不存在或不可访问'));
-    expect(reason.style?.color, const Color(0xFFE06C75));
+    expect(reason.style?.color, AppTheme.errorColor);
   });
 
   testWidgets('没有 mpv 时能在设置页手动指定路径并落盘', (WidgetTester tester) async {

@@ -548,7 +548,7 @@ class _StatusRow extends StatelessWidget {
         Icon(
           ready ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
           size: 15,
-          color: ready ? const Color(0xFF6FCF97) : AppTheme.accent,
+          color: ready ? AppTheme.okColor : AppTheme.accent,
         ),
         const SizedBox(width: 9),
         Expanded(

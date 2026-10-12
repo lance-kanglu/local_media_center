@@ -124,9 +124,7 @@ class WelcomePane extends StatelessWidget {
                           ? Icons.check_circle_rounded
                           : Icons.warning_amber_rounded,
                       size: 15,
-                      color: playerReady
-                          ? const Color(0xFF6FCF97)
-                          : AppTheme.accent,
+                      color: playerReady ? AppTheme.okColor : AppTheme.accent,
                     ),
                     const SizedBox(width: 8),
                     Expanded(

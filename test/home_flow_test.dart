@@ -323,6 +323,11 @@ void main() {
     );
 
     expect(find.text('添加你的第一个媒体库'), findsOneWidget);
+    // 「已找到播放器」那颗对勾用的是成功绿，不是随手写的字面颜色。
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.check_circle_rounded)).color,
+      AppTheme.okColor,
+    );
     // 高度 = 「图标与文字里更高的那个」+ 同一份上下内边距：两个图标原本是 18 / 17，
     // 于是画出来是 34 / 33，并排看就是一高一矮。
     expect(
@@ -631,7 +636,7 @@ void main() {
             widget is NoticeBar && widget.icon == Icons.error_outline_rounded,
       ),
     );
-    expect(bar.color, const Color(0xFFE06C75), reason: '出错 = 红');
+    expect(bar.color, AppTheme.errorColor, reason: '出错 = 红');
     expect(bar.message, contains('目录不存在或不可访问'));
   });
 

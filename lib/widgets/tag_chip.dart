@@ -9,7 +9,7 @@ Color tagColorOf(TagKind kind) {
     case TagKind.studio:
       return AppTheme.accentCool;
     case TagKind.group:
-      return const Color(0xFF6FCF97);
+      return AppTheme.okColor;
     case TagKind.spec:
       return const Color(0xFFB9C2CF);
     case TagKind.language:

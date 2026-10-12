@@ -100,6 +100,17 @@ class AppTheme {
   /// 次级强调色，用于「继续观看」等辅助标记。
   static const Color accentCool = Color(0xFF4EA8DE);
 
+  /// 「成功 / 就绪」的绿：播放器验证通过、引导页里探测到了播放器。
+  ///
+  /// 标签胶囊里 `TagKind.group` (压制 / 字幕组) 也是这一支绿 —— 同一支色，
+  /// 别再各处手写一遍十六进制 (扫源码守着，见 `app_theme_test`)。
+  static const Color okColor = Color(0xFF6FCF97);
+
+  /// 「出错」的红：扫描出错的图标、原因文字与首页警示条。
+  ///
+  /// 这套配色里红色只表「出错」，停用是灰 (见 [textSecondary])。
+  static const Color errorColor = Color(0xFFE06C75);
+
   static const Color textPrimary = Color(0xFFF3F5F8);
 
   static const Color textSecondary = Color(0xFF9BA6B4);
