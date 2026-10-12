@@ -154,7 +154,7 @@ class _RecentCard extends StatelessWidget {
                         label: entry.title,
                         // 缩略图比海报更窄，横向封面这里也是右对齐，免得只看得到中间。
                         alignment: AppTheme.coverAlignment(coverAspectRatio),
-                        cacheWidth: 120,
+                        cacheWidth: AppTheme.recentThumbCacheWidth,
                       ),
                     ),
                   ),

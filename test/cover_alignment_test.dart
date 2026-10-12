@@ -190,7 +190,10 @@ void main() {
 
     final MediaImage thumbnail = tester
         .widgetList<MediaImage>(find.byType(MediaImage))
-        .firstWhere((MediaImage image) => image.cacheWidth == 120);
+        .firstWhere(
+          (MediaImage image) =>
+              image.cacheWidth == AppTheme.recentThumbCacheWidth,
+        );
     expect(thumbnail.alignment, Alignment.centerRight);
   });
 }

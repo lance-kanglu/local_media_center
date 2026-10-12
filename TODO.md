@@ -93,7 +93,7 @@
 36. **【已完成】停用库胶囊用 `Opacity(0.5)` 压暗且仍可点选** (home_bars.dart:43-47,102-103) —— 点停用库会造出 catalog_controller 明确拒绝的「过期选择」，琥珀金描边出现在停用物上。改 `textSecondary`、`onTap: null`，去掉 `Opacity`。已修：停用库的胶囊 `onTap` 传 null (顺带 `mouseCursor` 改 basic)，文字走 `textSecondary`，`Opacity` 整层删掉，且 `active` 判定加 `&& !dimmed` 让琥珀金不落停用物；两条用例分别钉住「点不动」与「不挂琥珀金」，旧代码实测都会红。
 37. **【已完成】五个 StatefulWidget 其实无任何状态** (poster_card.dart:56、detail_episodes.dart:92、detail_versions.dart:66、home_bars.dart:84、continue_watching.dart:107) —— 改回 `StatelessWidget`。已修：`PosterCard` / `EpisodeTile` / `_VersionChip` / `_LibraryChip` / `_RecentCard` 五个 State 子类只有 build，逐个改回 `StatelessWidget` (`widget.x` 改 `x`，PosterCard 里与字段同名的解析局部改叫 `shown`)；纯重构不改行为，八个相关套件逐个复跑全绿 (连挂按抖动重跑)。
 38. **【未开始】详情页 `_MetaRow` 用不可换行的 `Row` 排多段文本** (detail_hero.dart:277-320) —— 窄窗口长字幕目录名会溢出，改 `Wrap` 或 `Flexible` + 省略号。
-39. **【未开始】「继续观看」缩略图 `cacheWidth: 120` 魔法数** (continue_watching.dart:148) —— 挪进 `AppTheme` 成命名常量或复用 `coverThumbCacheWidth(context)`。
+39. **【已完成】「继续观看」缩略图 `cacheWidth: 120` 魔法数** (continue_watching.dart:148) —— 挪进 `AppTheme` 成命名常量或复用 `coverThumbCacheWidth(context)`。已修：收成 `AppTheme.recentThumbCacheWidth` (值不动，仍是 120，注释写明为何不随 DPR 算：横向封面按高度撑满，38 × DPR 反而不够)，`cover_alignment_test` 改按常量定位。
 40. **【未开始】当前版本无封面而主版本有时，Hero 海报与背景图不同源** (detail_screen.dart:105-108、detail_hero.dart:82) —— `cover` 判空回退到 `series.cover` 后再传 `DetailBackdrop`。
 41. **【未开始】`PlayerController.detect()` 无并发护栏** (player_controller.dart:128-148) —— 快速切换播放器时旧结果覆写新结果，记请求序号丢弃过期结果。
 42. **【未开始】「成功绿 / 出错红」魔法色跨文件重复** (tag_chip.dart:12、settings_player.dart:551、welcome_pane.dart:143、home_screen.dart:60、settings_libraries.dart:81) —— 收进 `AppTheme.okColor / errorColor`。
