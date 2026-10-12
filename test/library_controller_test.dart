@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/media_entry.dart';
+import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/scan_cache.dart';
@@ -117,5 +120,71 @@ void main() {
       state.library.cacheContext(),
       reason: '补的那一轮用当下的配置指纹',
     );
+  });
+
+  test('unknownTags 与 scannedTagTexts 按扫描结果记忆化，换了报告才重算', () async {
+    ScanReport reportWith(List<String> tags) => ScanReport(
+      libraries: <LibraryScanResult>[
+        LibraryScanResult(
+          library: const LibraryConfig(path: 'D:/media'),
+          entries: <MediaEntry>[
+            MediaEntry(
+              dirPath: 'D:/media/作品',
+              meta: MediaMeta(
+                folderName: '作品',
+                title: '作品',
+                tags: <MediaTag>[
+                  for (final String text in tags)
+                    MediaTag(text: text, kind: TagKind.unknown),
+                ],
+              ),
+              episodes: const <MediaEpisode>[],
+            ),
+          ],
+        ),
+      ],
+      elapsed: Duration.zero,
+    );
+
+    int scans = 0;
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/media')],
+        hasCompletedFirstRun: true,
+      ),
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async {
+            scans++;
+            return reportWith(
+              scans == 1 ? <String>['TRIGGER'] : <String>['TRIGGER', '新标签'],
+            );
+          },
+    );
+    await state.config.load();
+    await state.library.rescan();
+
+    // 同一份扫描结果里反复取：同一份实例，既不重扫也不重排。
+    expect(
+      identical(state.library.unknownTags, state.library.unknownTags),
+      isTrue,
+    );
+    final Set<String>? firstTexts = state.library.scannedTagTexts;
+    expect(identical(firstTexts, state.library.scannedTagTexts), isTrue);
+
+    // 换了报告 (实例不同) 才重算，新扫到的标签要出现。
+    await state.library.rescan();
+    expect(
+      identical(firstTexts, state.library.scannedTagTexts),
+      isFalse,
+      reason: '换了报告要重算',
+    );
+    expect(state.library.scannedTagTexts, contains('新标签'));
+    expect(state.library.unknownTags.toSet(), <String>{'TRIGGER', '新标签'});
   });
 }

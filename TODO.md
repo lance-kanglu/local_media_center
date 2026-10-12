@@ -99,6 +99,6 @@
 42. **【未开始】「成功绿 / 出错红」魔法色跨文件重复** (tag_chip.dart:12、settings_player.dart:551、welcome_pane.dart:143、home_screen.dart:60、settings_libraries.dart:81) —— 收进 `AppTheme.okColor / errorColor`。
 43. **【未开始】`MediaImage.opacity` 参数无任何调用方** (media_image.dart:26,48-53) —— 留作约定出口或删掉并同步 AGENTS 措辞，二选一，别停在「文档有、代码无」。
 44. **【未开始】`WatchedController._drain` 可能在 dispose 后 `notifyListeners`** (watched_controller.dart:135-158) —— 加 `_disposed` 标志短路；同类：detail_screen 的 400 ms 延时 `prefetchAll` 页面销毁后仍会烤图。
-45. **【未开始】`LibraryController.unknownTags` / `scannedTagTexts` 每次 build 全量重扫标签** (library_controller.dart:311-335) —— 按 `_report` 实例身份记忆化，照 `CatalogController` 的做法。
+45. **【已完成】`LibraryController.unknownTags` / `scannedTagTexts` 每次 build 全量重扫标签** (library_controller.dart:311-335) —— 按 `_report` 实例身份记忆化，照 `CatalogController` 的做法。已修：`_scanTagIndex` 按 `_report` 实例身份记忆化 (含未归类标签的排序，免得每次 build 走一遍 TextCollator 的 FFI)，两个 getter 变成 O(1)；用例断言同一份报告里反复取是同一实例、换了报告才重算 (旧代码每次都是新实例)。
 46. **【未开始】`build.ps1` 未探测 flutter 是否在 `Path`** (build.ps1:37) —— 缺失时抛裸异常，补中文友好提示，与其它脚本口径一致。
 47. **【未开始】`install.ps1` 用 `powershell.exe` (5.1) 跑子脚本而非常用的 `pwsh`** (install.ps1:21,29) —— 现状因 BOM 安全，但与日常口径不一，子脚本用上 PS7 语法会静默炸；确认后统一。

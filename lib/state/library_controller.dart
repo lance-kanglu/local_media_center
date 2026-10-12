@@ -324,19 +324,7 @@ class LibraryController extends ChangeNotifier {
   /// 这不是一份持久化名单，而是从扫描结果现算的：用户在设置页把某个标签拖进
   /// 制作公司或压制 / 字幕组之后，重新扫描时它就有了归属，自然从这里消失。
   /// 排序先按出现次数从多到少，次数相同再按系统排序规则排，保证列表稳定。
-  List<String> get unknownTags {
-    final _ScanTagIndex index = _scanTagIndex();
-    final Map<String, String> display = index.unknownDisplay;
-    final List<String> result = <String>[
-      for (final String key in display.keys) display[key]!,
-    ];
-    result.sort((String a, String b) {
-      final int byCount = index.unknownCounts[TagKnowledge.normalize(b)]!
-          .compareTo(index.unknownCounts[TagKnowledge.normalize(a)]!);
-      return byCount != 0 ? byCount : TextCollator.compare(a, b);
-    });
-    return result;
-  }
+  List<String> get unknownTags => _scanTagIndex().unknown;
 
   /// 当前扫描结果里出现过的全部标签 (归一化文本)。
   ///
@@ -350,17 +338,28 @@ class LibraryController extends ChangeNotifier {
     return _scanTagIndex().all;
   }
 
-  /// 把当前扫描结果里的标签过一遍，同时得到「全部标签」与「未归类标签的计数」。
+  /// [_scanTagIndex] 的记忆化：扫描结果还是那一份就不再全量重扫。
+  ScanReport? _tagIndexReport;
+  _ScanTagIndex? _tagIndexCache;
+
+  /// 把当前扫描结果里的标签过一遍，同时得到「全部标签」与「未归类标签」。
   ///
   /// 两个 getter 都要走这一遍 (设置页一次构建里各调一次)，因此共用一个内部方法，
-  /// 免得两处各写一份同样的双层循环。
+  /// 免得两处各写一份同样的双层循环；结果按 [_report] **实例身份**记忆化
+  /// (照 [CatalogController] 的做法) —— 每次 build 都重扫全库标签太贵，
+  /// 排序里的 [TextCollator.compare] 还要走 FFI。
   _ScanTagIndex _scanTagIndex() {
+    final ScanReport? report = _report;
+    final _ScanTagIndex? cached = _tagIndexCache;
+    if (cached != null && identical(_tagIndexReport, report)) {
+      return cached;
+    }
+
     final Set<String> all = <String>{};
     final Map<String, int> unknownCounts = <String, int>{};
     final Map<String, String> unknownDisplay = <String, String>{};
 
-    for (final MediaEntry entry
-        in _report?.allEntries ?? const <MediaEntry>[]) {
+    for (final MediaEntry entry in report?.allEntries ?? const <MediaEntry>[]) {
       for (final MediaTag tag in entry.meta.tags) {
         final String key = TagKnowledge.normalize(tag.text);
         if (key.isEmpty) {
@@ -375,11 +374,23 @@ class LibraryController extends ChangeNotifier {
       }
     }
 
-    return _ScanTagIndex(
+    final List<String> unknown = <String>[
+      for (final String key in unknownDisplay.keys) unknownDisplay[key]!,
+    ];
+    unknown.sort((String a, String b) {
+      final int byCount = unknownCounts[TagKnowledge.normalize(b)]!.compareTo(
+        unknownCounts[TagKnowledge.normalize(a)]!,
+      );
+      return byCount != 0 ? byCount : TextCollator.compare(a, b);
+    });
+
+    final _ScanTagIndex result = _ScanTagIndex(
       all: all,
-      unknownCounts: unknownCounts,
-      unknownDisplay: unknownDisplay,
+      unknown: List<String>.unmodifiable(unknown),
     );
+    _tagIndexReport = report;
+    _tagIndexCache = result;
+    return result;
   }
 
   static String _normalizePath(String path) {
@@ -394,18 +405,11 @@ class LibraryController extends ChangeNotifier {
 /// 一次「把扫描结果里的标签过一遍」的产物，见 [LibraryController._scanTagIndex]。
 @immutable
 class _ScanTagIndex {
-  const _ScanTagIndex({
-    required this.all,
-    required this.unknownCounts,
-    required this.unknownDisplay,
-  });
+  const _ScanTagIndex({required this.all, required this.unknown});
 
   /// 归一化后的全部标签文本，用来判断名单里的条目还在不在库里。
   final Set<String> all;
 
-  /// 未归类标签 (归一化文本) → 出现次数。
-  final Map<String, int> unknownCounts;
-
-  /// 未归类标签 (归一化文本) → 展示用原文 (第一次见到的那个写法)。
-  final Map<String, String> unknownDisplay;
+  /// 未归类标签的展示文本，按出现次数从多到少、次数相同按系统排序规则排。
+  final List<String> unknown;
 }
