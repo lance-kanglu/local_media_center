@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail/detail_backdrop.dart';
 import 'package:local_media_center/screens/detail/detail_covers.dart';
@@ -387,5 +388,32 @@ void main() {
     final Finder tile = find.byKey(const ValueKey<String>('episode-10'));
     expect(tester.widget<EpisodeTile>(tile).focusNode?.hasFocus, isTrue);
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'episode-10');
+  });
+
+  testWidgets('当前版本没有封面时，Hero 海报与背景一起退回主版本那张', (WidgetTester tester) async {
+    // 第二个入口：同名作品的另一个压制版本，Thumbs 是空目录 —— 一个封面都没有。
+    const String bare = '[2026.01] 多封面作品 [Tag][HEVC]';
+    Directory(
+      '${library.path}${Platform.pathSeparator}$bare'
+      '${Platform.pathSeparator}Thumbs',
+    ).createSync(recursive: true);
+    writeFile('$bare${Platform.pathSeparator}多封面作品 [01].mkv', <int>[0]);
+
+    final AppState state = await bootState(tester, settings());
+    await pumpApp(tester, state);
+    await openDetail(tester);
+
+    // 同年同标题归并成一部作品，无封面的那版按序号找 (排序由版本名决定)。
+    final MediaSeries series = state.catalog.visibleSeries.single;
+    final int bareIndex = series.versions.indexWhere(
+      (MediaEntry version) => version.covers.isEmpty,
+    );
+    expect(bareIndex, isNot(-1));
+    await tester.tap(find.byKey(ValueKey<String>('version-$bareIndex')));
+    await tester.pumpAndSettle();
+
+    // 海报与背景必须是同一张图：两边各自回退就会画出「海报有图、背景空着」。
+    expect(heroCover(tester), endsWith(coverName(0)));
+    expect(backdropCover(tester), endsWith(coverName(0)));
   });
 }

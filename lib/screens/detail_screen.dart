@@ -102,8 +102,11 @@ class _DetailScreenState extends State<DetailScreen> {
         entry.coverIndexForEpisode(_defaultEpisodeIndex(entry, resumeHere)) ??
         0;
     final int currentCover = _currentCoverIndex(entry, defaultCover);
+    // 这一版一张封面都没有时退回主版本的那张：Hero 海报 (DetailHero 里
+    // `cover ?? series.cover`) 与背景必须同源，背景自己判空就会画出
+    // 「海报有图、背景空着」的两截。
     final MediaCover? cover = entry.covers.isEmpty
-        ? null
+        ? series.cover
         : entry.covers[currentCover];
     _prefetchCovers(series, index, entry);
 
