@@ -18,7 +18,7 @@ import 'media_image.dart';
 /// 键盘可用性由 [FocusableCard] 提供：方向键把焦点移到海报上，焦点用一圈
 /// 强调色描边标出，同样是「出现播放按钮」的触发器；Enter 进详情页，
 /// 空格直接播这一部。
-class PosterCard extends StatefulWidget {
+class PosterCard extends StatelessWidget {
   const PosterCard({
     super.key,
     required this.series,
@@ -50,17 +50,12 @@ class PosterCard extends StatefulWidget {
   final bool favorited;
 
   @override
-  State<PosterCard> createState() => _PosterCardState();
-}
-
-class _PosterCardState extends State<PosterCard> {
-  @override
   Widget build(BuildContext context) {
-    final MediaSeries series = widget.series;
-    final MediaCover? cover = widget.cover ?? series.cover;
+    // 要画的那一张封面：没指定就退回主版本的第一张。
+    final MediaCover? shown = cover ?? series.cover;
     return FocusableCard(
-      onActivate: widget.onTap,
-      onSpace: widget.onPlay,
+      onActivate: onTap,
+      onSpace: onPlay,
       builder: (BuildContext context, bool hovered, bool focused) {
         final bool highlighted = hovered || focused;
         return Column(
@@ -89,16 +84,16 @@ class _PosterCardState extends State<PosterCard> {
                         AppTheme.posterRadius - 1,
                       ),
                       child: MediaImage(
-                        path: cover?.path ?? series.coverPath,
+                        path: shown?.path ?? series.coverPath,
                         label: series.title,
                         // 裁切位置与墙上那张一致：不然飞行途中先居中、落回详情页
                         // 才跳到右侧，看起来像图片自己动了。
                         alignment: AppTheme.coverAlignment(
-                          cover?.aspectRatio ?? series.coverAspectRatio,
+                          shown?.aspectRatio ?? series.coverAspectRatio,
                         ),
                         // 与海报墙用同一个解码宽度：起飞那一刻图已经在缓存里。
                         cacheWidth:
-                            widget.cacheWidth ??
+                            cacheWidth ??
                             AppTheme.coverCacheWidth(flightContext),
                       ),
                     ),
@@ -119,13 +114,12 @@ class _PosterCardState extends State<PosterCard> {
                           ),
                   child: _PosterFrame(
                     series: series,
-                    cover: cover,
+                    cover: shown,
                     hovered: hovered,
                     focused: focused,
-                    cacheWidth:
-                        widget.cacheWidth ?? AppTheme.coverCacheWidth(context),
-                    onPlay: widget.onPlay,
-                    favorited: widget.favorited,
+                    cacheWidth: cacheWidth ?? AppTheme.coverCacheWidth(context),
+                    onPlay: onPlay,
+                    favorited: favorited,
                   ),
                 ),
               ),

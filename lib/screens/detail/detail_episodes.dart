@@ -54,7 +54,7 @@ class EpisodeHeader extends StatelessWidget {
 }
 
 /// 单集卡片。
-class EpisodeTile extends StatefulWidget {
+class EpisodeTile extends StatelessWidget {
   const EpisodeTile({
     super.key,
     required this.episode,
@@ -86,13 +86,7 @@ class EpisodeTile extends StatefulWidget {
   final FocusNode? focusNode;
 
   @override
-  State<EpisodeTile> createState() => _EpisodeTileState();
-}
-
-class _EpisodeTileState extends State<EpisodeTile> {
-  @override
   Widget build(BuildContext context) {
-    final MediaEpisode episode = widget.episode;
     final List<String> details = <String>[
       if (episode.subtitle.isNotEmpty) episode.subtitle,
       if (episode.sizeText != null) episode.sizeText!,
@@ -100,18 +94,18 @@ class _EpisodeTileState extends State<EpisodeTile> {
 
     return FocusableCard(
       // 选集卡片上「确认」与「播放」是同一件事：Enter 与空格都播这一集。
-      onActivate: widget.onTap,
+      onActivate: onTap,
       // 右键与 E 键是同一件事：切换「已看完」。
-      onToggle: widget.onToggleWatched,
-      onSecondaryActivate: widget.onToggleWatched,
-      focusNode: widget.focusNode,
-      onFocusChanged: widget.onFocusChanged,
+      onToggle: onToggleWatched,
+      onSecondaryActivate: onToggleWatched,
+      focusNode: focusNode,
+      onFocusChanged: onFocusChanged,
       builder: (BuildContext context, bool hovered, bool focused) {
         // 焦点只由最上层那圈焦点环表达，卡片自身的底色与描边只跟着悬停走。
         final bool highlighted = hovered;
         // 已看完：**常态整体压暗**，悬停照常提亮 (压暗与提亮都画进颜色里，
         // 不开 Opacity 图层 —— 详情页一屏十几张卡片，每个 saveLayer 都是真金白银)。
-        final bool dimmed = widget.watched && !highlighted;
+        final bool dimmed = watched && !highlighted;
         final Color titleColor = dimmed
             ? AppTheme.textSecondary
             : AppTheme.textPrimary;
@@ -198,7 +192,7 @@ class _EpisodeTileState extends State<EpisodeTile> {
                           size: 19,
                           color: Color.lerp(
                             AppTheme.textSecondary.withValues(
-                              alpha: widget.watched ? 0.12 : 0.25,
+                              alpha: watched ? 0.12 : 0.25,
                             ),
                             AppTheme.accent,
                             t,
@@ -217,7 +211,7 @@ class _EpisodeTileState extends State<EpisodeTile> {
 
   /// 左侧徽章：普通集数 / 场记板 / 已看完的对勾。
   Widget _buildBadge(MediaEpisode episode, bool highlighted) {
-    if (widget.watched) {
+    if (watched) {
       return Icon(
         Icons.check_rounded,
         size: 18,

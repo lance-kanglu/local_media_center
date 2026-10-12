@@ -66,7 +66,7 @@ class LibraryBar extends StatelessWidget {
   }
 }
 
-class _LibraryChip extends StatefulWidget {
+class _LibraryChip extends StatelessWidget {
   const _LibraryChip({
     required this.label,
     required this.count,
@@ -84,23 +84,18 @@ class _LibraryChip extends StatefulWidget {
   final VoidCallback? onTap;
 
   @override
-  State<_LibraryChip> createState() => _LibraryChipState();
-}
-
-class _LibraryChipState extends State<_LibraryChip> {
-  @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: FocusableCard(
-        onActivate: widget.onTap,
-        mouseCursor: widget.onTap == null
+        onActivate: onTap,
+        mouseCursor: onTap == null
             ? SystemMouseCursors.basic
             : SystemMouseCursors.click,
         builder: (BuildContext context, bool hovered, bool focused) {
           // 停用 = 灰，琥珀金只表「在用」：停用的胶囊即便还挂着选中标记
           // (设置里停掉一个正在选中的库就会这样)，整颗也走灰色。
-          final bool active = widget.selected && !widget.dimmed;
+          final bool active = selected && !dimmed;
           // 焦点不再改描边与字重，改由最上层那圈焦点环表达 (全应用统一)；
           // 这里的描边只反映「选中」与「悬停」两种状态。
           final Color border = active
@@ -125,18 +120,18 @@ class _LibraryChipState extends State<_LibraryChip> {
                 child: Row(
                   children: <Widget>[
                     Text(
-                      widget.label,
+                      label,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: active ? FontWeight.w600 : FontWeight.w500,
-                        color: widget.dimmed
+                        color: dimmed
                             ? AppTheme.textSecondary
                             : (active ? AppTheme.accent : AppTheme.textPrimary),
                       ),
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      '${widget.count}',
+                      '$count',
                       style: const TextStyle(
                         fontSize: 11.5,
                         color: AppTheme.textSecondary,

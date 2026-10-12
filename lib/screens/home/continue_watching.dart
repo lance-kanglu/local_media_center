@@ -95,7 +95,7 @@ class ContinueWatching extends StatelessWidget {
   }
 }
 
-class _RecentCard extends StatefulWidget {
+class _RecentCard extends StatelessWidget {
   const _RecentCard({
     required this.entry,
     required this.episodeLabel,
@@ -117,15 +117,10 @@ class _RecentCard extends StatefulWidget {
   final VoidCallback? onTap;
 
   @override
-  State<_RecentCard> createState() => _RecentCardState();
-}
-
-class _RecentCardState extends State<_RecentCard> {
-  @override
   Widget build(BuildContext context) {
-    final bool enabled = widget.onTap != null;
+    final bool enabled = onTap != null;
     return FocusableCard(
-      onActivate: widget.onTap,
+      onActivate: onTap,
       mouseCursor: enabled
           ? SystemMouseCursors.click
           : SystemMouseCursors.basic,
@@ -155,12 +150,10 @@ class _RecentCardState extends State<_RecentCard> {
                       width: 38,
                       height: 58,
                       child: MediaImage(
-                        path: widget.coverPath,
-                        label: widget.entry.title,
+                        path: coverPath,
+                        label: entry.title,
                         // 缩略图比海报更窄，横向封面这里也是右对齐，免得只看得到中间。
-                        alignment: AppTheme.coverAlignment(
-                          widget.coverAspectRatio,
-                        ),
+                        alignment: AppTheme.coverAlignment(coverAspectRatio),
                         cacheWidth: 120,
                       ),
                     ),
@@ -172,7 +165,7 @@ class _RecentCardState extends State<_RecentCard> {
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: <Widget>[
                         Text(
-                          widget.entry.title,
+                          entry.title,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -183,7 +176,7 @@ class _RecentCardState extends State<_RecentCard> {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          widget.episodeLabel,
+                          episodeLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

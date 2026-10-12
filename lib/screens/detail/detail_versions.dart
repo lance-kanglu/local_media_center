@@ -45,7 +45,7 @@ class VersionSelector extends StatelessWidget {
   }
 }
 
-class _VersionChip extends StatefulWidget {
+class _VersionChip extends StatelessWidget {
   const _VersionChip({
     super.key,
     required this.label,
@@ -60,16 +60,11 @@ class _VersionChip extends StatefulWidget {
   final VoidCallback onTap;
 
   @override
-  State<_VersionChip> createState() => _VersionChipState();
-}
-
-class _VersionChipState extends State<_VersionChip> {
-  @override
   Widget build(BuildContext context) {
     return FocusableCard(
-      onActivate: widget.onTap,
+      onActivate: onTap,
       builder: (BuildContext context, bool hovered, bool focused) {
-        final bool active = widget.selected;
+        final bool active = selected;
         // 焦点交给最上层那圈焦点环，这里只反映「选中」与「悬停」。
         return Stack(
           children: <Widget>[
@@ -99,7 +94,7 @@ class _VersionChipState extends State<_VersionChip> {
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    widget.label,
+                    label,
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: active ? FontWeight.w600 : FontWeight.w500,
@@ -108,7 +103,7 @@ class _VersionChipState extends State<_VersionChip> {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    '${widget.episodes} 集',
+                    '$episodes 集',
                     style: const TextStyle(
                       fontSize: 11.5,
                       color: AppTheme.textSecondary,
