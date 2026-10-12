@@ -11,6 +11,7 @@ import 'package:local_media_center/screens/detail/detail_episodes.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/services/cover_backdrop.dart';
+import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/settings_store.dart';
@@ -107,10 +108,15 @@ void main() {
           ],
   );
 
-  Future<AppState> bootState(WidgetTester tester, AppSettings value) async {
+  Future<AppState> bootState(
+    WidgetTester tester,
+    AppSettings value, {
+    WatchLaterStore? watchLaterStore,
+  }) async {
     final AppState state = testAppState(
       store: InMemorySettingsStore(value),
       playLog: playLog,
+      watchLaterStore: watchLaterStore,
     );
     await state.bootstrap();
     return state;
@@ -205,6 +211,39 @@ void main() {
     await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
     expect(calls, hasLength(1), reason: '同一版只预热一次');
+  });
+
+  testWidgets('继续观看的封面与集名跟续播点走，不是起播那一集', (WidgetTester tester) async {
+    // 播放记录记得是起播的第 1 集，watch_later 已推进到第 3 集 —— 三处
+    // (海报墙 / 继续观看 / 详情页) 必须是同一张，卡片上那行集名也跟着换。
+    final WatchLaterEntry entry = WatchLaterEntry(
+      path: episodePath(2),
+      updatedAt: DateTime(2026, 1, 3),
+    );
+    final AppState state = await bootState(
+      tester,
+      settings(played: 0),
+      watchLaterStore: FakeWatchLaterStore(
+        WatchLaterSnapshot(
+          entries: <String, WatchLaterEntry>{entry.key: entry},
+        ),
+      ),
+    );
+    await pumpApp(tester, state);
+
+    // 集名：续播点那一集 (按文件名里的写法显示「第 03 集」)，不是起播集。
+    expect(find.text('第 03 集'), findsOneWidget);
+    expect(find.text('第 1 集'), findsNothing, reason: '起播集不该出现在卡片上');
+
+    // 封面：续播点那一集的封面 (一集一张)。旧代码按起播集取，会拿到 Cover 01。
+    final Finder cardImage = find.descendant(
+      of: find.ancestor(
+        of: find.text('第 03 集'),
+        matching: find.byType(AnimatedContainer),
+      ),
+      matching: find.byType(MediaImage),
+    );
+    expect(tester.widget<MediaImage>(cardImage).path, endsWith(coverName(2)));
   });
 
   testWidgets('封面条缩略图按自己的小宽度解码，不与海报墙共用', (WidgetTester tester) async {

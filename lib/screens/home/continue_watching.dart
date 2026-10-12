@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../models/media_cover.dart';
 import '../../models/media_entry.dart';
+import '../../models/resume_point.dart';
 import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
@@ -58,13 +59,17 @@ class ContinueWatching extends StatelessWidget {
                 final MediaSeries? series = state.catalog.seriesById(
                   item.seriesKey,
                 );
-                // 这条记录对应的那一集的封面 (一个入口目录的封面常常一集一张)；
-                // 找不到就退回主版本的第一张。
+                // 封面与集名都跟「续播点」走 (与海报墙 / 详情页进来时同一张)：
+                // watch_later 指向哪一集就用哪一集的封面与集名。播放记录只记得
+                // 起播那一集，弹弹 play / 系统默认档没有 watch_later 时才轮到它。
+                final ResumePoint? resume = series == null
+                    ? null
+                    : state.player.resumePointFor(series);
                 final MediaCover? cover =
-                    series?.coverForEpisodePath(item.episodePath) ??
-                    series?.cover;
+                    series?.coverForResume(resume) ?? series?.cover;
                 return _RecentCard(
                   entry: item,
+                  episodeLabel: resume?.episode.label ?? item.episodeLabel,
                   coverPath: cover?.path,
                   coverAspectRatio: cover?.aspectRatio,
                   onTap: series == null
@@ -87,12 +92,17 @@ class ContinueWatching extends StatelessWidget {
 class _RecentCard extends StatefulWidget {
   const _RecentCard({
     required this.entry,
+    required this.episodeLabel,
     required this.coverPath,
     this.coverAspectRatio,
     this.onTap,
   });
 
   final RecentPlay entry;
+
+  /// 卡片上那一行集名：续播点所在的那一集 (见 [ResumePoint])，没有续播点时
+  /// 退回播放记录里起播那一集。
+  final String episodeLabel;
   final String? coverPath;
 
   /// 封面的宽高比，用来决定缩略图从哪一侧裁切 (见 [AppTheme.coverAlignment])。
@@ -167,7 +177,7 @@ class _RecentCardState extends State<_RecentCard> {
                         ),
                         const SizedBox(height: 5),
                         Text(
-                          widget.entry.episodeLabel,
+                          widget.episodeLabel,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(

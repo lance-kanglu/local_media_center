@@ -28,11 +28,11 @@
 
    修复方向 (已定)：**扫描进行中则忽略后续请求**；扫描开始时捕获 `cacheContext` 快照并以此落缓存。已修：进行中的后续请求直接忽略，指纹用开扫时的快照落缓存；扫描中途改过配置的话收尾自动补一轮，『添加媒体库』落在扫描窗口里不再静默丢扫）
 
-4. **【未开始】「继续观看」封面按起播集取，与海报墙 / 详情页不一致** (lib/screens/home/continue_watching.dart:64)
+4. **【已完成】「继续观看」封面按起播集取，与海报墙 / 详情页不一致** (lib/screens/home/continue_watching.dart:64)
 
    海报墙 (`poster_wall.dart:90`) 与详情页默认封面都走 `coverForResume(resumePointFor(...))`，唯独继续观看走 `coverForEpisodePath(item.episodePath)` (RecentPlay 的起播那一集)。连播看过几集后封面、角标与详情页「续播」三者对不上，违反 AGENTS「三处必须是同一张」。
 
-   修复方向 (已定)：**改代码对齐契约** —— 改用 `coverForResume(state.player.resumePointFor(series))`，角标同步换成真续播集。
+   修复方向 (已定)：**改代码对齐契约** —— 改用 `coverForResume(state.player.resumePointFor(series))`，角标同步换成真续播集。已修：封面与集名都跟续播点走，没有续播点才退回播放记录的起播集；新增用例钉住『起播集与集名跟续播点走』的守护关系，旧代码上实测会红)
 
 5. **【已完成】`TagChip` 混入第 6 档字号 10.5，且恰在测试盲区** (lib/widgets/tag_chip.dart:76)
 
