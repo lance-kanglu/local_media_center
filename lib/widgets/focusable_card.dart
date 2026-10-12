@@ -87,8 +87,11 @@ class FocusableCard extends StatefulWidget {
 
   /// 键盘焦点变化时的回调。
   ///
-  /// 它报的是**焦点**本身，不受「焦点环只在键盘操作之后才画」那条门控影响：
-  /// 方向键把焦点移到选集卡片上时，主视觉同样要跟着换。
+  /// **它与焦点环同一条门控**：接的是 `FocusableActionDetector.onShowFocusHighlight`，
+  /// 那个回调被 `FocusManager.highlightMode` 卡着 —— 鼠标一按下模式就变成 `touch`，
+  /// 此后焦点再怎么变都不上报 (焦点环也一样不画)。所以它只覆盖「键盘把焦点移过来」
+  /// 这一条路 (方向键移到选集卡片上时，主视觉跟着换)；**鼠标点击请在 `onTap` 里
+  /// 直接换预览**，别指望这里。
   final ValueChanged<bool>? onFocusChanged;
 
   @override
