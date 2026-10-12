@@ -745,6 +745,60 @@ void main() {
     expect(live.settings.activeLibraryPath, isEmpty);
   });
 
+  testWidgets('停用的媒体库胶囊不可点选，压暗改走次级灰而不是 Opacity', (WidgetTester tester) async {
+    final Directory second = Directory(
+      '${sandbox.path}${Platform.pathSeparator}影视',
+    )..createSync();
+    final AppState state = await bootState(
+      tester,
+      settings: AppSettings(
+        libraries: <LibraryConfig>[
+          LibraryConfig(path: library.path),
+          LibraryConfig(path: second.path, enabled: false),
+        ],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    await pumpApp(tester, state);
+
+    // 点停用库不该造出 catalog_controller 下次启动就会清掉的「过期选择」。
+    await tester.tap(find.text('影视'));
+    await tester.pumpAndSettle();
+    expect(state.catalog.activeLibraryPath, isNull);
+
+    // 停用 = 灰 (与标签知识里「当前扫描看不到」同一个灰)；也不再拿 Opacity
+    // 整体压暗 —— 那会连焦点环一起压暗。
+    final Text label = tester.widget<Text>(find.text('影视'));
+    expect(label.style?.color, AppTheme.textSecondary);
+    expect(
+      find.ancestor(of: find.text('影视'), matching: find.byType(Opacity)),
+      findsNothing,
+    );
+  });
+
+  testWidgets('停用的媒体库即便还挂着选中也不上琥珀金', (WidgetTester tester) async {
+    final Directory second = Directory(
+      '${sandbox.path}${Platform.pathSeparator}影视',
+    )..createSync();
+    final AppState state = await bootState(
+      tester,
+      settings: AppSettings(
+        libraries: <LibraryConfig>[
+          LibraryConfig(path: library.path),
+          LibraryConfig(path: second.path, enabled: false),
+        ],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    // 造出「过期选择」：库已停用，选中项却还挂在它身上 (在设置里停用一个
+    // 正在选中的库就会这样)。琥珀金专表「在用」，不能出现在停用的东西上。
+    state.catalog.setActiveLibrary(second.path);
+    await pumpApp(tester, state);
+
+    final Text label = tester.widget<Text>(find.text('影视'));
+    expect(label.style?.color, AppTheme.textSecondary);
+  });
+
   testWidgets('续播点一次算完整墙，不是每张卡各算一轮目录指纹', (WidgetTester tester) async {
     // resumePointFor 每调一次就给 watch_later 目录做一轮指纹 (listSync + 每条目
     // 一次 statSync，同步 I/O 全在 UI 线程上)。逐卡调用 = 一屏十几张海报翻十几遍。

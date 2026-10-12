@@ -90,7 +90,7 @@
 33. **【未开始】`defaultEpisodeNoisePattern` 短词无边界会吞正常标记** (naming_rules.dart:74-77) —— 默认值语义不许改，仅报备；新增判据时给短词补 `\b`，改动需过 `naming_rules_test` 逐字节对照。
 34. **【未开始】`FocusableCard.onFocusChanged` 的文档与实现相反** (focusable_card.dart:88-92) —— 实际受 `highlightMode` 门控，订正注释并写明「鼠标点击路径请在 onTap 里直接换预览」。
 35. **【未开始】`openInExplorer` 的 `Process.run` 未 await、无错误兜底** (detail_hero.dart:339-343) —— 照 `player_controller.dart:276` 的 `unawaited(...)` 收口。
-36. **【未开始】停用库胶囊用 `Opacity(0.5)` 压暗且仍可点选** (home_bars.dart:43-47,102-103) —— 点停用库会造出 catalog_controller 明确拒绝的「过期选择」，琥珀金描边出现在停用物上。改 `textSecondary`、`onTap: null`，去掉 `Opacity`。
+36. **【已完成】停用库胶囊用 `Opacity(0.5)` 压暗且仍可点选** (home_bars.dart:43-47,102-103) —— 点停用库会造出 catalog_controller 明确拒绝的「过期选择」，琥珀金描边出现在停用物上。改 `textSecondary`、`onTap: null`，去掉 `Opacity`。已修：停用库的胶囊 `onTap` 传 null (顺带 `mouseCursor` 改 basic)，文字走 `textSecondary`，`Opacity` 整层删掉，且 `active` 判定加 `&& !dimmed` 让琥珀金不落停用物；两条用例分别钉住「点不动」与「不挂琥珀金」，旧代码实测都会红。
 37. **【未开始】五个 StatefulWidget 其实无任何状态** (poster_card.dart:56、detail_episodes.dart:92、detail_versions.dart:66、home_bars.dart:84、continue_watching.dart:107) —— 改回 `StatelessWidget`。
 38. **【未开始】详情页 `_MetaRow` 用不可换行的 `Row` 排多段文本** (detail_hero.dart:277-320) —— 窄窗口长字幕目录名会溢出，改 `Wrap` 或 `Flexible` + 省略号。
 39. **【未开始】「继续观看」缩略图 `cacheWidth: 120` 魔法数** (continue_watching.dart:148) —— 挪进 `AppTheme` 成命名常量或复用 `coverThumbCacheWidth(context)`。

@@ -40,11 +40,15 @@ class LibraryBar extends StatelessWidget {
                       count: state.library.entryCountOf(library.path),
                       selected: state.catalog.activeLibraryPath == library.path,
                       dimmed: !library.enabled,
-                      onTap: () => state.catalog.setActiveLibrary(
-                        state.catalog.activeLibraryPath == library.path
-                            ? null
-                            : library.path,
-                      ),
+                      // 停用的库不参与扫描，点它只会造出 catalog_controller
+                      // 一启动就清掉的「过期选择」，所以不给回调。
+                      onTap: library.enabled
+                          ? () => state.catalog.setActiveLibrary(
+                              state.catalog.activeLibraryPath == library.path
+                                  ? null
+                                  : library.path,
+                            )
+                          : null,
                     ),
                 ],
               ),
@@ -67,7 +71,7 @@ class _LibraryChip extends StatefulWidget {
     required this.label,
     required this.count,
     required this.selected,
-    required this.onTap,
+    this.onTap,
     this.dimmed = false,
   });
 
@@ -75,7 +79,9 @@ class _LibraryChip extends StatefulWidget {
   final int count;
   final bool selected;
   final bool dimmed;
-  final VoidCallback onTap;
+
+  /// 停用的媒体库传 null：胶囊只展示、不可点选，也不进焦点系统。
+  final VoidCallback? onTap;
 
   @override
   State<_LibraryChip> createState() => _LibraryChipState();
@@ -88,8 +94,13 @@ class _LibraryChipState extends State<_LibraryChip> {
       padding: const EdgeInsets.only(right: 8),
       child: FocusableCard(
         onActivate: widget.onTap,
+        mouseCursor: widget.onTap == null
+            ? SystemMouseCursors.basic
+            : SystemMouseCursors.click,
         builder: (BuildContext context, bool hovered, bool focused) {
-          final bool active = widget.selected;
+          // 停用 = 灰，琥珀金只表「在用」：停用的胶囊即便还挂着选中标记
+          // (设置里停掉一个正在选中的库就会这样)，整颗也走灰色。
+          final bool active = widget.selected && !widget.dimmed;
           // 焦点不再改描边与字重，改由最上层那圈焦点环表达 (全应用统一)；
           // 这里的描边只反映「选中」与「悬停」两种状态。
           final Color border = active
@@ -99,48 +110,42 @@ class _LibraryChipState extends State<_LibraryChip> {
                     : AppTheme.divider);
           return Stack(
             children: <Widget>[
-              Opacity(
-                opacity: widget.dimmed && !active ? 0.5 : 1,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: active
-                        ? AppTheme.accent.withValues(alpha: 0.14)
-                        : AppTheme.surface,
-                    borderRadius: BorderRadius.circular(7),
-                    border: Border.all(color: border),
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Text(
-                        widget.label,
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: active
-                              ? FontWeight.w600
-                              : FontWeight.w500,
-                          color: active
-                              ? AppTheme.accent
-                              : AppTheme.textPrimary,
-                        ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: active
+                      ? AppTheme.accent.withValues(alpha: 0.14)
+                      : AppTheme.surface,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: border),
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Text(
+                      widget.label,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+                        color: widget.dimmed
+                            ? AppTheme.textSecondary
+                            : (active ? AppTheme.accent : AppTheme.textPrimary),
                       ),
-                      const SizedBox(width: 8),
-                      Text(
-                        '${widget.count}',
-                        style: const TextStyle(
-                          fontSize: 11.5,
-                          color: AppTheme.textSecondary,
-                        ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${widget.count}',
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: AppTheme.textSecondary,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              // 焦点环画在 Opacity 之外：停用的媒体库胶囊整体压暗，但焦点指示
-              // 仍要是满不透明的，否则键盘走到哪一颗都看不清。
+              // 焦点环画在最上层。停用的胶囊没有回调，根本进不了焦点系统。
               if (focused) Positioned.fill(child: FocusRing(radius: 6)),
             ],
           );
