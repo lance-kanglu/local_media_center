@@ -113,7 +113,7 @@ class EpisodeNameParser {
 
     // 1. 方括号：日期与集数各自认领，规格排掉，剩下的才是标记。
     String? number;
-    int? numberValue;
+    double? numberValue;
     final List<String> marks = <String>[];
     for (final String inner in parts.brackets) {
       if (inner.isEmpty) {
@@ -125,9 +125,13 @@ class EpisodeNameParser {
       }
       final Match? numeric = _pureNumberRe.firstMatch(inner);
       if (numeric != null) {
-        // number 是认出来的那一段原文，numberValue 取捕获组 1 (判据没写组时取整段)。
+        // number 是认出来的那一段原文；numberValue 是它的数值形式 —— 判据说
+        // 「整段就是编号」，`[11.5]` 便是 11.5。整段解不出时 (自定义判据把编号
+        // 裹在别的文本里) 退回捕获组 1。
         number = inner;
-        numberValue = int.tryParse(NamingRules.groupOf(numeric, 1) ?? inner);
+        numberValue =
+            _numericValue(inner) ??
+            _numericValue(NamingRules.groupOf(numeric, 1) ?? '');
         continue;
       }
       if (!_specRe.hasMatch(inner)) {
@@ -145,7 +149,7 @@ class EpisodeNameParser {
         }
         final String captured = NamingRules.groupOf(hit, 1) ?? hit.group(0)!;
         number = captured.padLeft(2, '0');
-        numberValue = int.tryParse(captured);
+        numberValue = _numericValue(captured);
         break;
       }
     }
@@ -240,10 +244,17 @@ class EpisodeNameParser {
     return _StemParts(brackets: brackets, plains: plains);
   }
 
+  /// 集数原文的数值形式：`11.5` → 11.5。解不出、或不是有限值 (自定义判据可能
+  /// 匹配到 `NaN` 这种) 时按没取到处理，别让它把排序拖歪。
+  static double? _numericValue(String text) {
+    final double? value = double.tryParse(text);
+    return value != null && value.isFinite ? value : null;
+  }
+
   /// 集数排序：有序号的按序号升序排在前，无序号或特殊标记的排在后面按文件名排。
   static int compare(MediaEpisode a, MediaEpisode b) {
-    final int? na = a.numberValue;
-    final int? nb = b.numberValue;
+    final double? na = a.numberValue;
+    final double? nb = b.numberValue;
     if (na != null && nb != null) {
       final int cmp = na.compareTo(nb);
       if (cmp != 0) {

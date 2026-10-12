@@ -29,8 +29,9 @@ class MediaEpisode {
   /// 推断出的集数原文，保留原样 (如 `01`、`11`)。
   final String? number;
 
-  /// 集数的数值形式，仅用于排序。
-  final int? numberValue;
+  /// 集数的数值形式，仅用于排序；小数集数 (`[11.5]`) 记成 11.5，
+  /// 免得排序时与 `[11]` 退化成同一个键。
+  final double? numberValue;
 
   /// 集数之外的标记，如 `OVA`、`NCOP`、`SP`。
   final List<String> marks;
@@ -59,7 +60,7 @@ class MediaEpisode {
       displayName: (json['displayName'] as String?) ?? '',
       episodeTitle: json['episodeTitle'] as String?,
       number: json['number'] as String?,
-      numberValue: (json['numberValue'] as num?)?.toInt(),
+      numberValue: (json['numberValue'] as num?)?.toDouble(),
       marks: <String>[
         for (final Object? item
             in (json['marks'] as List?) ?? const <Object?>[])

@@ -152,6 +152,24 @@ void main() {
         null,
       ]);
     });
+
+    test('小数集数记成小数值，排序不退化成整数部分', () {
+      final MediaEpisode episode = parser.parse(r'D:\lib\片名 [11.5].mkv')!;
+      expect(episode.number, '11.5');
+      expect(episode.numberValue, 11.5);
+
+      final List<MediaEpisode> episodes = <MediaEpisode>[
+        parser.parse(r'D:\lib\片名 [12].mkv')!,
+        parser.parse(r'D:\lib\片名 [11.5].mkv')!,
+        parser.parse(r'D:\lib\片名 [11].mkv')!,
+      ]..sort(EpisodeNameParser.compare);
+
+      expect(episodes.map((MediaEpisode e) => e.number).toList(), <String?>[
+        '11',
+        '11.5',
+        '12',
+      ]);
+    });
   });
 
   group('体积展示', () {

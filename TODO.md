@@ -78,7 +78,7 @@
 
 22. **【已完成】watch_later 头部为 `#` 的空路径条目逃过 `unreadableCount`** (watch_later_store.dart:172-175) —— 空路径归 `_UnreadableEntry`，仅 `'redirect entry'` 归 redirect。已修：空路径改归 `_UnreadableEntry`，只有 `'redirect entry'` 算 redirect；用例断言两条空路径条目计 2 (旧代码计 0)。
 23. **【已完成】`fingerprintOf` 入口路径带尾部分隔符时相对名多截一个字符** (library_scanner.dart:359,433) —— 入参先裁掉尾部分隔符再算 `rootLength`。已修：`path` 先 `replaceAll(RegExp(r'[\\/]+$'), '')` 再 +1；用例断言带 / 不带尾分隔符的指纹相等 (旧代码两个哈希不同)。
-24. **【未开始】`[11.5]` 小数集数排序退化为 11** (episode_name_parser.dart:126-131) —— `numberValue` 换 `double` 或把小数部分拼进排序键。
+24. **【已完成】`[11.5]` 小数集数排序退化为 11** (episode_name_parser.dart:126-131) —— `numberValue` 换 `double` 或把小数部分拼进排序键。已修：`numberValue` 改 `double?` 并按整段原文解析 (`[11.5]` 记 11.5，解不出才退回捕获组 1，非有限值按没取到)，fromJson 改 `toDouble()` 兼容旧缓存；用例钉住 `[11.5]` 的数值与 11 → 11.5 → 12 的次序 (旧代码记 11)。
 25. **【已完成】前导日期月份不校验** (folder_name_parser.dart:83-85) —— `[1995.99]` 会出 `1995.99` 角标，月超出 1..12 时置 null。已修：月不在 1..12 一律置 null (角标只留年份)；用例钉住 99 / 13 / 00 / 0 四种写法 (旧代码月字段原样带出)。
 26. **【未开始】`mpv_launcher.versionLine` 的 doc 注释整段复制了两遍** (mpv_launcher.dart:366-370) —— 删重复段。
 27. **【未开始】`CoverBackdropLoader` 缓存三处生命周期毛刺** (cover_backdrop.dart:54,62-69,93-101) —— ① FIFO 非 LRU、命中不重排；② 同 path 并发 `load` 后写覆盖先写且不 dispose，泄漏一张图；③ `clearCache` 只清表。与高危 #1 同根，一并处理。
