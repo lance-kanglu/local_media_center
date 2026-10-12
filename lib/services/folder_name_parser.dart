@@ -83,6 +83,11 @@ class FolderNameParser {
         year = int.tryParse(NamingRules.groupOf(match, 1) ?? '');
         final String? monthText = NamingRules.groupOf(match, 2);
         month = monthText == null ? null : int.tryParse(monthText);
+        // 月份超出 1..12 就不是月份 (`[1995.99]` 之类)，按没取到处理，
+        // 免得 premiereText 吐出一个假角标。
+        if (month != null && (month < 1 || month > 12)) {
+          month = null;
+        }
         index = 1;
       }
     }

@@ -19,6 +19,19 @@ void main() {
       expect(meta.tags.length, 3);
     });
 
+    test('月份超出 1..12 按没取到处理，不出假角标', () {
+      final MediaMeta meta = parser.parse('[1995.99] 新世纪福音战士');
+      expect(meta.year, 1995);
+      expect(meta.month, isNull);
+      expect(meta.premiereText, '1995');
+    });
+
+    test('月份 00 与 0 同样按没取到处理', () {
+      expect(parser.parse('[1995.00] 甲').month, isNull);
+      expect(parser.parse('[1995.0] 乙').month, isNull);
+      expect(parser.parse('[1995.13] 丙').month, isNull);
+    });
+
     test('标题里的空格与标点原样保留', () {
       final MediaMeta meta = parser.parse(
         '[2017.01] 为美好的世界献上祝福！ 第二季 [スタジオディーン]'
