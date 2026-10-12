@@ -356,7 +356,11 @@ class LibraryScanner {
   /// 在真实媒体库里基本不存在 (复制工具保 mtime 也保大小)。
   static String fingerprintOf(Directory entryDir) {
     final List<String> parts = <String>[];
-    final int rootLength = entryDir.path.length + 1;
+    // 入参可能带尾部分隔符 (`dir\`)：`listSync` 回来的子路径与它之间只有一个
+    // 分隔符，先裁掉尾部分隔符再 +1 才是相对名的起点，否则每个相对名都多截
+    // 一个字符 (指纹照样稳定，只是与不带尾部分隔符的入参对不上)。
+    final String root = entryDir.path.replaceAll(RegExp(r'[\\/]+$'), '');
+    final int rootLength = root.length + 1;
     String dirStat = '?';
     try {
       final FileStat info = entryDir.statSync();

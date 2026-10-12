@@ -166,6 +166,19 @@ void main() {
     );
   });
 
+  test('入口路径带尾部分隔符时指纹不变 (相对名不多截一个字符)', () {
+    writeEntry(avc, episodes: <String>['ep [01].mp4']);
+    final String plain = LibraryScanner.fingerprintOf(
+      Directory('${library.path}${Platform.pathSeparator}$avc'),
+    );
+    final String trailing = LibraryScanner.fingerprintOf(
+      Directory(
+        '${library.path}${Platform.pathSeparator}$avc${Platform.pathSeparator}',
+      ),
+    );
+    expect(trailing, plain);
+  });
+
   test('解析上下文变了整份作废，即使指纹没变也不复用', () {
     writeEntry(avc);
     final ScanReport first = scan();
