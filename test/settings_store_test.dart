@@ -527,6 +527,30 @@ void main() {
     expect(settings.recent.single.episodeLabel, '第 02 集');
   });
 
+  test('手改配置漏了系列 id 的记录不丢：按空串容错收下，按文件路径去重', () {
+    // 应用写出的配置历来都带 seriesKey (toJson 从初版起就写)，缺键只可能是手改
+    // config.json —— 这种记录保住比丢掉强：身份退回文件路径 (见 dedupeKey)，
+    // 同一集仍然只留最新那一条。
+    Map<String, dynamic> entry(String path, int playedAt) => <String, dynamic>{
+      'episodePath': path,
+      'episodeLabel': '第 01 集',
+      'title': '片名',
+      'playedAt': playedAt,
+    };
+
+    final AppSettings settings = AppSettings.fromJson(<String, dynamic>{
+      'version': 9,
+      'recent': <Map<String, dynamic>>[
+        entry(r'D:\lib\片名 [01].mkv', 2),
+        entry(r'd:\lib\片名 [01].MKV', 1),
+      ],
+    });
+
+    expect(settings.recent, hasLength(1), reason: '退回文件路径身份，同一集只留最新');
+    expect(settings.recent.single.episodePath, r'D:\lib\片名 [01].mkv');
+    expect(settings.recent.single.seriesKey, '');
+  });
+
   test('媒体库展示名优先用自定义名，否则取路径末段', () {
     expect(const LibraryConfig(path: r'D:\资源\[03] 兴趣\动画').displayName, '动画');
     expect(const LibraryConfig(path: r'D:\资源\动画\').displayName, '动画');

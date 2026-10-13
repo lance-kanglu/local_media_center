@@ -57,8 +57,10 @@ class RecentPlay {
   /// 去重，看完第 1 集再看第 2 集就会多出一张重复的卡 (同一个入口目录的多个版本
   /// 各播一集也一样)。身份取系列 id，重扫后目录微调不至于多出一条。
   ///
-  /// 系列 id 为空的旧记录退回文件路径 (大小写不敏感，与 watch_later 的归一化键同
-  /// 口径)，至少同一集不会留两条。
+  /// 系列 id 为空的记录退回文件路径 (大小写不敏感，与 watch_later 的归一化键同
+  /// 口径)，至少同一集不会留两条。应用自己写下的记录永远带系列 id (`MediaSeries.id`
+  /// 至少是 `0|`)，走不到这条兜底 —— 它服务的是手改 config.json 漏掉 `seriesKey`
+  /// 的记录，[RecentPlay.fromJson] 对这种记录按空串容错收下而不是整条丢掉。
   String get dedupeKey =>
       seriesKey.isEmpty ? episodePath.toLowerCase() : seriesKey;
 
@@ -73,8 +75,7 @@ class RecentPlay {
   static RecentPlay? fromJson(Map<String, dynamic> json) {
     final String? path = _readStringOrNull(json, 'episodePath');
     final String? title = _readStringOrNull(json, 'title');
-    final String? seriesKey = _readStringOrNull(json, 'seriesKey');
-    if (path == null || title == null || seriesKey == null) {
+    if (path == null || title == null) {
       return null;
     }
     final Object? rawPlayedAt = json['playedAt'];
@@ -82,7 +83,10 @@ class RecentPlay {
       episodePath: path,
       episodeLabel: _readString(json, 'episodeLabel', ''),
       title: title,
-      seriesKey: seriesKey,
+      // 手改 config.json 漏了 `seriesKey` 时按空串容错收下，记录的身份退回文件
+      // 路径 (见 [RecentPlay.dedupeKey])，而不是整条丢掉 —— 别让手滑删掉整个键
+      // 就把播放记录弄没。代价是这张卡跳不回详情页 (系列 id 对不上)，保留可删。
+      seriesKey: _readString(json, 'seriesKey', ''),
       playedAt: DateTime.fromMillisecondsSinceEpoch(
         rawPlayedAt is num ? rawPlayedAt.toInt() : 0,
       ),
