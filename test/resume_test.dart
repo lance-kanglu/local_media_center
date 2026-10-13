@@ -415,8 +415,9 @@ void main() {
     );
 
     testWidgets('小叉只在悬停时出现，点它只拿掉这一条记录、不打开详情页', (WidgetTester tester) async {
-      // 悬停高亮被 `FocusManager.highlightMode` 门控，测试环境初始是 touch
-      // (见 `FocusableCard` 与 AGENTS.md)：不钉住这一档，小叉在测试里根本不会出现。
+      // 悬停 / 聚焦类用例按 AGENTS.md 钉住高亮模式，测的才是真机那一档：卡片
+      // 自身的悬停高亮与焦点环都被 `FocusManager.highlightMode` 门控。注意小叉的
+      // 显隐取自卡片自己的 MouseRegion，**不**受这道门控 (钉不钉它都会露面)。
       FocusManager.instance.highlightStrategy =
           FocusHighlightStrategy.alwaysTraditional;
       addTearDown(
