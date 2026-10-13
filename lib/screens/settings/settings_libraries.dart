@@ -134,7 +134,6 @@ class _LibraryRow extends StatelessWidget {
               if (error == null && skippedVideoDirCount > 0) ...<Widget>[
                 const SizedBox(height: 4),
                 _SkippedDirsLink(
-                  libraryName: library.displayName,
                   count: skippedVideoDirCount,
                   samples: skippedVideoDirs,
                 ),
@@ -204,35 +203,33 @@ class _LibraryRow extends StatelessWidget {
   }
 }
 
-/// 「另有 N 个目录含视频但没有 Thumbs 文件夹」这行可点开的说明，点开列出样本路径。
+/// 媒体库行里「存在未收录的目录」那行提示，点开列出样本路径。
+///
+/// 刻意不用 `TextButton`：按钮自带的底色 / 悬停高亮与内边距会让这行看着浮在
+/// 媒体库行之外，左侧也要往里缩 6 像素，与上面的名字、路径对不齐。这里就是一段
+/// **与上面路径同色**的普通文字 (同属次级说明)，靠悬停变手型表示可点。
 class _SkippedDirsLink extends StatelessWidget {
-  const _SkippedDirsLink({
-    required this.libraryName,
-    required this.count,
-    required this.samples,
-  });
+  const _SkippedDirsLink({required this.count, required this.samples});
 
-  final String libraryName;
+  /// 未收录目录的总数 —— 弹窗里列不全时用它算出「其余 N 个」。
   final int count;
+
   final List<String> samples;
 
   @override
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: TextButton(
-        style: TextButton.styleFrom(
-          foregroundColor: AppTheme.accent,
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          minimumSize: Size.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        onPressed: () => _showSkippedDirsDialog(context),
-        child: Text(
-          '另有 $count 个目录含视频但没有 Thumbs 文件夹，未收录',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(fontSize: 11.5),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => _showSkippedDirsDialog(context),
+          child: const Text(
+            '存在未收录的目录',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
+          ),
         ),
       ),
     );
@@ -242,10 +239,7 @@ class _SkippedDirsLink extends StatelessWidget {
     await showDialog<void>(
       context: context,
       builder: (BuildContext context) => AlertDialog(
-        title: Text(
-          '未收录的目录 (「$libraryName」)',
-          style: const TextStyle(fontSize: 17),
-        ),
+        title: const Text('未收录的目录', style: TextStyle(fontSize: 17)),
         content: SizedBox(
           width: 560,
           child: Column(

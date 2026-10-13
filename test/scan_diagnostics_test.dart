@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
@@ -106,19 +107,76 @@ void main() {
     expect(find.textContaining('没有扫到海报入口'), findsNothing);
   });
 
-  testWidgets('设置页给出未收录数，点开列出样本路径', (tester) async {
+  testWidgets('设置页给出未收录提示，点开列出样本路径', (tester) async {
     final AppState state = await bootState(<LibraryConfig>[
       LibraryConfig(path: mixedLibrary.path),
     ]);
 
     await pumpScreen(tester, state, const SettingsScreen());
-    const String link = '另有 1 个目录含视频但没有 Thumbs 文件夹，未收录';
-    expect(find.text(link), findsOneWidget);
+    expect(find.text('存在未收录的目录'), findsOneWidget);
 
-    await tester.tap(find.text(link));
+    await tester.tap(find.text('存在未收录的目录'));
     await tester.pumpAndSettle();
+    expect(find.text('未收录的目录'), findsOneWidget);
     expect(find.textContaining('孤独摇滚'), findsWidgets);
     expect(find.textContaining('其余'), findsNothing);
+  });
+
+  testWidgets('未收录提示是一行普通文字：与上面的路径左对齐、同色、悬停变手型', (tester) async {
+    final AppState state = await bootState(<LibraryConfig>[
+      LibraryConfig(path: mixedLibrary.path),
+    ]);
+
+    await pumpScreen(tester, state, const SettingsScreen());
+
+    final Finder pathText = find.text(mixedLibrary.path);
+    final Finder link = find.text('存在未收录的目录');
+    expect(pathText, findsOneWidget);
+    expect(link, findsOneWidget);
+
+    // 左边缘与上面的路径齐平 —— 用 TextButton 时会被它自带的内边距顶进去 6 像素。
+    expect(
+      tester.getTopLeft(link).dx,
+      tester.getTopLeft(pathText).dx,
+      reason: '提示文字要与同一行上面的路径左对齐',
+    );
+
+    // 同色：路径那行是 `SelectableText`，提示文字与它用同一档次级灰。
+    // `find.text` 命中的是它内部的 `EditableText`，往上找一层拿 `SelectableText`。
+    final SelectableText path = tester.widget<SelectableText>(
+      find.ancestor(of: pathText, matching: find.byType(SelectableText)),
+    );
+    expect(path.style!.color, AppTheme.textSecondary);
+    expect(
+      tester.widget<Text>(link).style!.color,
+      path.style!.color,
+      reason: '提示文字要与上面的路径用同一档次级灰',
+    );
+
+    // 可点：悬停变手型，而且不留按钮那层底色 (鼠标停上去整行背景不该亮)。
+    final Finder cursorRegion = find.ancestor(
+      of: link,
+      matching: find.byType(MouseRegion),
+    );
+    expect(cursorRegion, findsWidgets);
+    expect(
+      tester
+          .widgetList<MouseRegion>(cursorRegion)
+          .map((MouseRegion region) => region.cursor)
+          .toList(),
+      contains(SystemMouseCursors.click),
+    );
+    expect(
+      find.ancestor(of: link, matching: find.byType(TextButton)),
+      findsNothing,
+      reason: '提示不该是 TextButton，否则会带上悬停底色与内边距',
+    );
+
+    final TestPointer mouse = TestPointer(1, PointerDeviceKind.mouse);
+    final Offset center = tester.getCenter(link);
+    await tester.sendEventToBinding(mouse.hover(center));
+    await tester.pumpAndSettle();
+    expect(find.text('存在未收录的目录'), findsOneWidget);
   });
 
   testWidgets('样本封顶时弹窗说明还有多少没列出', (tester) async {
@@ -137,7 +195,7 @@ void main() {
     ]);
 
     await pumpScreen(tester, state, const SettingsScreen());
-    await tester.tap(find.text('另有 202 个目录含视频但没有 Thumbs 文件夹，未收录'));
+    await tester.tap(find.text('存在未收录的目录'));
     await tester.pumpAndSettle();
     expect(find.textContaining('其余 2 个未列出'), findsOneWidget);
   });
