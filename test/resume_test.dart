@@ -1,12 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/resume_point.dart';
+import 'package:local_media_center/screens/detail_screen.dart';
+import 'package:local_media_center/screens/home/continue_watching.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/settings_store.dart';
@@ -14,6 +17,7 @@ import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/focusable_card.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
 
 import 'test_helpers.dart';
@@ -384,6 +388,125 @@ void main() {
         playLog.single.episodes.map((dynamic e) => e.fileName).toList(),
         <String>['古立特 [01].mp4'],
       );
+    });
+  });
+
+  group('继续观看', () {
+    /// 两条记录：一条是这个库里的作品，一条指向已经不在库里的作品 (系列 id 找不到)。
+    AppSettings twoRecords() => AppSettings(
+      libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+      hasCompletedFirstRun: true,
+      recent: <RecentPlay>[
+        RecentPlay(
+          episodePath: episodePath(avcDir, '古立特 [01].mp4'),
+          episodeLabel: '第 01 集',
+          title: '古立特',
+          seriesKey: '2018|古立特',
+          playedAt: DateTime(2026, 1, 2),
+        ),
+        RecentPlay(
+          episodePath: r'D:\别的作品\别的作品 [01].mkv',
+          episodeLabel: '第 01 集',
+          title: '别的作品',
+          seriesKey: '2020|别的作品',
+          playedAt: DateTime(2026, 1, 1),
+        ),
+      ],
+    );
+
+    testWidgets('小叉只在悬停时出现，点它只拿掉这一条记录、不打开详情页', (WidgetTester tester) async {
+      // 悬停高亮被 `FocusManager.highlightMode` 门控，测试环境初始是 touch
+      // (见 `FocusableCard` 与 AGENTS.md)：不钉住这一档，小叉在测试里根本不会出现。
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+
+      final AppState state = await bootState(settings: twoRecords());
+      await pumpApp(tester, state);
+
+      final Finder cards = find.descendant(
+        of: find.byType(ContinueWatching),
+        matching: find.byType(FocusableCard),
+      );
+      expect(cards, findsNWidgets(2));
+      expect(find.byIcon(Icons.close_rounded), findsNothing, reason: '常态下不画小叉');
+
+      final TestGesture mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(tester.getCenter(cards.first));
+      await tester.pumpAndSettle();
+
+      final Finder remove = find.descendant(
+        of: cards.first,
+        matching: find.byIcon(Icons.close_rounded),
+      );
+      expect(remove, findsOneWidget, reason: '鼠标停在这张卡上才露出小叉');
+      expect(
+        find.byIcon(Icons.close_rounded),
+        findsOneWidget,
+        reason: '旁边那张卡不长叉',
+      );
+
+      // 真按下这一颗小叉 (鼠标)：它自己吃掉这次点击，别冒泡成「打开这部作品」。
+      await mouse.down(tester.getCenter(remove));
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        state.player.recentPlays.map((RecentPlay r) => r.seriesKey).toList(),
+        <String>['2020|别的作品'],
+        reason: '只删掉被点的那一条',
+      );
+      expect(find.byType(DetailScreen), findsNothing, reason: '点小叉不该顺手打开详情页');
+      expect(cards, findsOneWidget, reason: '删掉的那张卡从横条上消失');
+    });
+
+    testWidgets('库已经不在了的记录 (那张卡点不开) 也能单独删掉', (WidgetTester tester) async {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+
+      final AppState state = await bootState(settings: twoRecords());
+      await pumpApp(tester, state);
+
+      final Finder cards = find.descendant(
+        of: find.byType(ContinueWatching),
+        matching: find.byType(FocusableCard),
+      );
+      final TestGesture mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      // 第二张卡指向的作品已经不在库里：卡片既点不开也不亮，小叉必须照样露面，
+      // 否则这条记录只能靠「清空记录」整锅端掉。
+      await mouse.moveTo(tester.getCenter(cards.at(1)));
+      await tester.pumpAndSettle();
+
+      final Finder remove = find.descendant(
+        of: cards.at(1),
+        matching: find.byIcon(Icons.close_rounded),
+      );
+      expect(remove, findsOneWidget);
+
+      await mouse.down(tester.getCenter(remove));
+      await mouse.up();
+      await tester.pumpAndSettle();
+
+      expect(
+        state.player.recentPlays.map((RecentPlay r) => r.seriesKey).toList(),
+        <String>['2018|古立特'],
+      );
+      expect(find.byType(DetailScreen), findsNothing);
     });
   });
 }

@@ -306,6 +306,23 @@ class PlayerController extends ChangeNotifier {
     );
   }
 
+  /// 删掉一条「继续观看」记录 (卡片右上角悬停出现的小叉)；同样不等落盘。
+  ///
+  /// 按记录的身份删 (见 [RecentPlay.dedupeKey])：一部作品只会有一条记录，所以删掉
+  /// 这一条就等于把这部作品从「继续观看」里拿下来，海报墙与续播兜底同时跟着变。
+  void removeRecent(RecentPlay entry) {
+    final String key = entry.dedupeKey;
+    unawaited(
+      _settings.update(
+        (AppSettings current) => current.copyWith(
+          recent: List<RecentPlay>.unmodifiable(
+            current.recent.where((RecentPlay item) => item.dedupeKey != key),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// 这部作品该从哪一集接着看；完全没有记录时返回 null (从头开始)。
   ///
   /// 先看 mpv 的 watch_later：它记的是「真的播过哪个文件」，连播 (「播放全部」) 时
