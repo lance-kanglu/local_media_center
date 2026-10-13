@@ -108,6 +108,10 @@ class DetailHero extends StatelessWidget {
                     for (final MediaTag tag in credits)
                       TagChip.of(
                         tag,
+                        // 换到另一部作品时列表整体换掉，没有 key 的话 Element 按序号
+                        // 复用，「正在悬停」的状态会落到新列表的同一槽位上 (见
+                        // `_KnowledgeChip` 那条同样的坑)。
+                        key: ValueKey<String>('hero-credit-${tag.text}'),
                         onTap: () => searchTagInWall(context, tag.text),
                       ),
                   ],
@@ -198,6 +202,7 @@ class DetailHero extends StatelessWidget {
                     for (final MediaTag tag in technical)
                       TagChip.of(
                         tag,
+                        key: ValueKey<String>('hero-technical-${tag.text}'),
                         onTap: () => searchTagInWall(context, tag.text),
                       ),
                   ],

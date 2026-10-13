@@ -317,6 +317,13 @@ class _TagPool extends StatelessWidget {
                             children: <Widget>[
                               for (final String entry in entries)
                                 _KnowledgeChip(
+                                  // 每枚标签要有稳定的身份：栏里的列表会因为归类
+                                  // 增删而整体挪位，没有 key 时 Element 按序号复用，
+                                  // 「正在悬停」这类状态就会跟着槽位落到旁边那枚标签
+                                  // 身上 (拖走一枚后，紧跟其后的那枚一直亮着)。
+                                  key: ValueKey<String>(
+                                    'tag-chip-${bucket.name}-$entry',
+                                  ),
                                   text: entry,
                                   seenInScan: _seen(entry),
                                   onTap: () => searchTagInWall(context, entry),
@@ -383,6 +390,7 @@ class _TagPool extends StatelessWidget {
 /// 想用键盘归类就在目标栏里手动输入名字再添加。这是产品决定，不是漏了焦点环。
 class _KnowledgeChip extends StatefulWidget {
   const _KnowledgeChip({
+    super.key,
     required this.text,
     required this.onTap,
     this.seenInScan = true,

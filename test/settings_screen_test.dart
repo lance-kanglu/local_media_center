@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/app_info.dart';
@@ -975,6 +976,101 @@ void main() {
     expect(poolHeight('group'), kTagPoolHeight);
     expect(poolHeight('studio'), kTagPoolHeight, reason: '空栏也要与满栏一样高');
   });
+
+  testWidgets('标签知识：拖动归类后，挪进空位的那枚标签不会接着亮着', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync(recursive: true);
+    // 三枚都在「未知」栏。拖走第一枚后，后面两枚会往左挪一个槽位 —— 没有 key 时
+    // Element 按序号复用，第二枚会白穿着第一枚「正在悬停」的状态接着亮 (v1.31 用户报的)。
+    _writeEntry(library, '[2018.10] 作品甲 [CheeseAni]');
+    _writeEntry(library, '[2018.10] 作品乙 [DMG]');
+    _writeEntry(library, '[2018.10] 作品丙 [NUT]');
+
+    final AppState state = testAppState(
+      store: InMemorySettingsStore(
+        AppSettings(
+          libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+          hasCompletedFirstRun: true,
+        ),
+      ),
+      mpvExecutable: null,
+    );
+    await state.bootstrap();
+    await pumpAt(tester, state, const SettingsScreen());
+
+    await _dragChip(tester, from: 'unknown', tag: 'CheeseAni', to: 'studio');
+    expect(
+      state.config.settings.tagKnowledge.studios,
+      contains('CheeseAni'),
+      reason: '先确认这一拖真的归类成功了',
+    );
+
+    // 指针已经抬起，三栏里不该有任何一枚标签还挂着悬停 / 拖动的高亮。
+    expect(_highlightedChips(tester), isEmpty);
+  });
+}
+
+/// 找出仍然画着高亮的标签胶囊 (底色与描边的 alpha 抬到悬停那一档)。
+///
+/// 标签胶囊的常态是底色 0.12 / 描边 0.3，悬停与拖动时抬到 0.22 / 0.75
+/// (见 `settings_tag_knowledge.dart` 里的 `_TagPill`)。
+List<String> _highlightedChips(WidgetTester tester) {
+  final List<String> stuck = <String>[];
+  for (final String pool in <String>['unknown', 'studio', 'group']) {
+    final Finder poolFinder = find.byKey(ValueKey<String>('tag-pool-$pool'));
+    for (final Element element
+        in tester
+            .elementList(
+              find.descendant(
+                of: poolFinder,
+                matching: find.byType(AnimatedContainer),
+              ),
+            )
+            .where(_isTagPill)) {
+      final BoxDecoration decoration =
+          (element.widget as AnimatedContainer).decoration! as BoxDecoration;
+      final double colorAlpha = decoration.color!.a;
+      final double borderAlpha = ((decoration.border! as Border).top.color).a;
+      if (colorAlpha > 0.13 || borderAlpha > 0.35) {
+        stuck.add('$pool/${_chipText(element)}');
+      }
+    }
+  }
+  return stuck;
+}
+
+/// 标签胶囊：`Wrap` 里那个画底色与 1 像素描边的 `AnimatedContainer`。
+bool _isTagPill(Element element) {
+  final Widget widget = element.widget;
+  if (widget is! AnimatedContainer) {
+    return false;
+  }
+  final Decoration? decoration = widget.decoration;
+  if (decoration is! BoxDecoration) {
+    return false;
+  }
+  final BoxBorder? border = decoration.border;
+  return border is Border && border.top.width == 1;
+}
+
+/// 从 Element 子树里读这枚胶囊的标签名。
+String _chipText(Element pill) {
+  String found = '';
+  void walk(Element element) {
+    if (found.isNotEmpty) {
+      return;
+    }
+    final Widget widget = element.widget;
+    if (widget is Text && widget.data != null) {
+      found = widget.data!;
+      return;
+    }
+    element.visitChildren(walk);
+  }
+
+  walk(pill);
+  return found;
 }
 
 /// 取某一栏里某个标签的字色 —— 「当前扫描里没有」的灰度标记就落在它身上。
@@ -1082,6 +1178,9 @@ void _writeEntry(Directory library, String folderName) {
 
 /// 把某一栏里的标签拖到另一栏。鼠标是精确指针，拖动超过 1 像素即成立，
 /// 这里先横向挪一段让拖拽识别器赢下手势竞争，再落到目标栏的中心。
+///
+/// 指针必须是**鼠标** (`PointerDeviceKind.mouse`)：标签胶囊的悬停态挂在
+/// `MouseRegion` 上，触摸指针根本不进鼠标跟踪，用触摸拖就测不出「拖完还亮着」。
 Future<void> _dragChip(
   WidgetTester tester, {
   required String from,
@@ -1098,6 +1197,7 @@ Future<void> _dragChip(
 
   final TestGesture gesture = await tester.startGesture(
     tester.getCenter(source),
+    kind: PointerDeviceKind.mouse,
   );
   await tester.pump(const Duration(milliseconds: 60));
   await gesture.moveBy(const Offset(30, 0));
