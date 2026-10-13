@@ -23,6 +23,8 @@ flutter run -d windows                   # 开发调试
 ```
 
 > **注意：** 跑测试一律优先用 `python utils/test.py` 而不是裸 `flutter test`，原因见「测试稳定性」；它同时保证日志是 UTF-8 (别改回 PowerShell，理由见「测试稳定性」末尾)。
+>
+> **注意：改完代码只跑受影响的套件，别一上来就 `python utils/test.py` 全量。** 本机 `flutter_tester.exe` 会随机崩 (上游 [flutter/flutter#92428](https://github.com/flutter/flutter/issues/92428)，与项目代码无关)：全量跑时几乎每轮都有套件连挂三轮，而且**每轮换一个套件**。脚本一旦打印 **「挂点每轮漂移，形态与环境抖动一致」**，就是它已经判完抖动了 —— **停手，不要再跑一轮**，那只是再掷一次骰子；要确认就**单独**跑那一个套件 (能过即放过)，判据与成本见「测试稳定性」。
 
 ## 项目结构
 
@@ -103,18 +105,20 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 
 ### 测试稳定性：上游运行器抖动
 
-`flutter_tester.exe` 在 Windows 上随机 access violation (退出码 `-1073741819`，上游 [flutter/flutter#92428](https://github.com/flutter/flutter/issues/92428)，Flutter 2.x 起长期存在)。**与项目代码无关**，判别依据：
+**先记住这一条，别用全量测试当门禁**：改完代码只跑**受影响的套件** (`flutter test test/xxx_test.dart`)；全量 `python utils/test.py` 是批次收尾的一次性动作。`flutter_tester.exe` 在 Windows 上随机 access violation (退出码 `-1073741819`，上游 [flutter/flutter#92428](https://github.com/flutter/flutter/issues/92428)，Flutter 2.x 起长期存在)，**与项目代码无关**：全量跑几乎每轮都有套件连挂三轮，而且**每轮换一个套件** (实测一个批次里 `detail_cover_flow` → `settings_naming` → `resume` → `settings_screen` 轮着来，每个单跑都全绿)。脚本重试耗尽时会打印 **「挂点每轮漂移，形态与环境抖动一致」** —— **看到这句话就停手**：它已经把该判的判完了，再跑一轮只是再掷一次骰子，不会拿到新信息；要确认只有一条路，把那个套件**单独**跑一次 (`python utils/test.py test/xxx_test.dart`，或裸 `flutter test`)，能过即放过。
+
+脚本自己用的判别依据 (人工判断也认这套)：
 
 - 失败一律是 `did not complete`、`Connection closed before test suite loaded` 或 exit 79 `No tests were found`；
 - 日志里**没有** `Expected:` / `Actual:`；
 - 挂点每轮漂移 (同一套件这轮第 3 条挂、下轮第 11 条挂)，且从挂点起整个 isolate 的后续用例全部连坐；
 - **全量串行跑时连挂、但该套件单独跑能过**的，是同一抖动的另一形态 (实测 `test/keyboard_navigation_test.dart`：全量跑三轮连挂，单独跑第 2 轮全绿)，按抖动论；
 - 事后残留 `flutter_tester.exe` 进程；
-- 真回归则一定有 `Expected:` / `Actual:` 断言差异。
+- 真回归则一定有 `Expected:` / `Actual:` 断言差异 —— **只有这一条值得改代码**，别的都放过。
 
-处理方式已自动化：`python utils/test.py` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。人工判断也认上面这套判据：**个别失败项后来单跑能过即可放过，不要据此回滚或改代码**。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency`，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
+处理方式已自动化：`python utils/test.py` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency`，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
 
-**这个包装脚本是 Python 而不是 PowerShell (v1.28 换的)，别再改回去**：pwsh 7 在 Windows 上按**控制台代码页** (本机 GBK) 写重定向 / 管道输出，实测同一个 `flutter test` 输出，`pwsh -File utils/test.ps1 > log.txt` 落盘的是 GBK 字节 (`== flutter test (\xb5\xda 1/3 \xb4\xce) ...`)，按 UTF-8 读它的父进程 (AI coding 工具、CI) 看到的是乱码；Python 侧 `sys.stdout.reconfigure(encoding='utf-8')` 一次就够 (落盘 `\xe7\xac\xac 1/3 \xe6\xac\xa1`)，子进程输出也按 UTF-8 解。PowerShell 的坑与实测矩阵见 `powershell-windows-pitfalls` 技能；脚本行为与旧版逐条对齐 (判据、三轮重试、逐套件策略、`--concurrency=1`、taskkill 清残留)，唯一的额外要求是本机有 `python` (≥3.8，只用标准库)。
+**这个包装脚本是 Python 而不是 PowerShell (v1.28 换的)，别再改回去**：pwsh 7 在 Windows 上按**控制台代码页** (本机 GBK) 写重定向 / 管道输出，按 UTF-8 读它的父进程 (AI coding 工具、CI) 拿到的是乱码；Python 侧 `sys.stdout.reconfigure(encoding='utf-8')` 一次就够。PowerShell 的坑与实测矩阵见 `powershell-windows-pitfalls` 技能；脚本行为与旧版逐条对齐 (判据、三轮重试、逐套件策略、`--concurrency=1`、taskkill 清残留)，唯一的额外要求是本机有 `python` (≥3.8，只用标准库)。
 
 ## 打包分发 (utils 三脚本)
 

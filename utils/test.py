@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
 """单元 / widget 测试的包装脚本 (原 `utils/test.ps1` 的 Python 版)。
 
-背景：本机 `flutter test` 有相当高的运行器抖动概率 —— flutter_tester.exe 会随机
-access violation (退出码 -1073741819，上游 flutter/flutter#92428)，现象是失败一律
-`did not complete`、日志里没有 Expected: / Actual:、挂点每轮漂移、事后残留
+**先看这条**：日常改动用 `flutter test test/xxx_test.dart` 只跑**受影响的套件**，
+别一上来就跑全量。本机 `flutter test` 有相当高的运行器抖动概率 —— flutter_tester.exe
+会随机 access violation (退出码 -1073741819，上游 flutter/flutter#92428)，现象是失败
+一律 `did not complete`、日志里没有 Expected: / Actual:、挂点每轮漂移、事后残留
 flutter_tester 进程，偶发加载阶段的 `Connection closed before test suite loaded`
 与 exit 79 (No tests were found)。这与项目代码无关，重跑即可。
+
+**打印出「挂点每轮漂移，形态与环境抖动一致」就是判完了，不要再跑一轮** —— 全量跑时
+几乎每轮都有套件连挂三轮，而且每轮换一个套件 (实测一个批次里 detail_cover_flow →
+settings_naming → resume → settings_screen 轮着来，每个单独跑都全绿)；再跑一轮只是
+再掷一次骰子。要确认就把那一个套件单独跑一次 (本脚本接单套件参数)，能过即放过。
 
 本脚本把上述判别依据自动化：跑之前先清掉残留的 flutter_tester；失败时若输出符合
 抖动特征 (含特征串、且没有真正的断言差异)，自动重跑；重跑耗尽仍然失败才判真回归。
@@ -212,7 +218,9 @@ def report_exhausted(per_attempt: list[list[str]]) -> None:
         print(f'== 挂点每轮都固定在「{fixed}」：优先怀疑真实悬挂 —— widget 测试里')
         print('   有不被等待的真实异步文件 I/O (跑挂了且日志无报错)，不是环境抖动。')
     else:
-        print('== 挂点每轮漂移，形态与环境抖动一致；若反复如此，可稍后再试或重启机器。')
+        print('== 挂点每轮漂移，形态与环境抖动一致 (上游 flutter_tester bug，与项目代码无关)。')
+        print('   到此为止，不要再跑一轮 —— 换来的只是再掷一次骰子；要确认就把上面那个')
+        print('   套件单独跑一次 (python utils/test.py test/xxx_test.dart)，能过即放过。')
 
 
 def run_with_retry(arguments: list[str], label: str) -> bool:
