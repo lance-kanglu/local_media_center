@@ -56,7 +56,7 @@ class FocusableCard extends StatefulWidget {
 
   final FocusableCardBuilder builder;
 
-  /// Enter 的动作；与 [onSpace] 都为空时卡片不可聚焦。
+  /// Enter 的动作；[onActivate] / [onSpace] / [onToggle] 三者都为空时卡片不可聚焦。
   final VoidCallback? onActivate;
 
   /// 空格的动作，为空时与 [onActivate] 相同。
@@ -136,7 +136,9 @@ class _FocusableCardState extends State<FocusableCard> {
     final VoidCallback? activate = widget.onActivate;
     final VoidCallback? space = widget.onSpace ?? activate;
     final VoidCallback? toggle = widget.onToggle;
-    final bool enabled = activate != null || space != null;
+    // 有开关动作也要能聚焦：点不开的卡片 (如僵尸播放记录) 靠 E 键干活，
+    // 此时 Enter / 空格的意图为空，按下不做事。
+    final bool enabled = activate != null || space != null || toggle != null;
     // 焦点环与悬停一起交给 builder：焦点环只在键盘模式下画。
     final bool showFocus = _focused && _keyboardHighlight;
 

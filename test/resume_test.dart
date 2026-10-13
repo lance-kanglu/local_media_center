@@ -17,6 +17,7 @@ import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/focus_ring.dart';
 import 'package:local_media_center/widgets/focusable_card.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
 
@@ -521,6 +522,130 @@ void main() {
         <String>['2018|古立特'],
       );
       expect(find.byType(DetailScreen), findsNothing);
+    });
+
+    testWidgets('键盘：焦点在卡上按 E 露出小叉并把焦点送上去，再按 E 收回', (WidgetTester tester) async {
+      // 焦点环只在键盘高亮模式下画 (FocusableCard 与小叉同一套门控，见 AGENTS.md)，
+      // 不钉住 traditional 连焦点环的断言都测不到。
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+
+      final AppState state = await bootState(settings: twoRecords());
+      await pumpApp(tester, state);
+
+      final Finder cards = find.descendant(
+        of: find.byType(ContinueWatching),
+        matching: find.byType(FocusableCard),
+      );
+      Finder cardBody(int index) => find
+          .descendant(
+            of: cards.at(index),
+            matching: find.byType(GestureDetector),
+          )
+          .first;
+
+      Focus.of(tester.element(cardBody(0))).requestFocus();
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.close_rounded), findsNothing, reason: '常态下不画小叉');
+      expect(find.byType(FocusRing), findsOneWidget, reason: '焦点环跟着卡片');
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+
+      final Finder remove = find.descendant(
+        of: cards.at(0),
+        matching: find.byIcon(Icons.close_rounded),
+      );
+      expect(remove, findsOneWidget, reason: '按 E 露出小叉');
+      expect(
+        Focus.of(tester.element(remove)).hasPrimaryFocus,
+        isTrue,
+        reason: '焦点送到小叉上',
+      );
+      expect(
+        Focus.of(tester.element(cardBody(0))).hasPrimaryFocus,
+        isFalse,
+        reason: '卡片让出焦点',
+      );
+      // 焦点只有一种表达：环从小卡片本体挪到小叉上，树里始终只有一圈。
+      // (FocusRing 与小叉的图标是 Stack 兄弟，所以按卡片子树数环。)
+      expect(
+        find.descendant(of: cards.at(0), matching: find.byType(FocusRing)),
+        findsOneWidget,
+      );
+      expect(find.byType(FocusRing), findsNWidgets(1));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byIcon(Icons.close_rounded),
+        findsNothing,
+        reason: '再按 E 小叉收回',
+      );
+      expect(
+        Focus.of(tester.element(cardBody(0))).hasPrimaryFocus,
+        isTrue,
+        reason: '焦点回到记录本身',
+      );
+      expect(state.player.recentPlays, hasLength(2), reason: 'E 只是接送焦点，不删记录');
+    });
+
+    testWidgets('键盘：小叉聚焦时按回车 / 空格删除这一条', (WidgetTester tester) async {
+      FocusManager.instance.highlightStrategy =
+          FocusHighlightStrategy.alwaysTraditional;
+      addTearDown(
+        () => FocusManager.instance.highlightStrategy =
+            FocusHighlightStrategy.automatic,
+      );
+
+      final AppState state = await bootState(settings: twoRecords());
+      await pumpApp(tester, state);
+
+      final Finder cards = find.descendant(
+        of: find.byType(ContinueWatching),
+        matching: find.byType(FocusableCard),
+      );
+      Finder cardBody(int index) => find
+          .descendant(
+            of: cards.at(index),
+            matching: find.byType(GestureDetector),
+          )
+          .first;
+
+      // 第一张卡点得开：回车必须只删记录，不许泡成卡片的「打开这部作品」。
+      Focus.of(tester.element(cardBody(0))).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+
+      expect(
+        state.player.recentPlays.map((RecentPlay r) => r.seriesKey).toList(),
+        <String>['2020|别的作品'],
+        reason: '只删掉被点的那一条',
+      );
+      expect(find.byType(DetailScreen), findsNothing, reason: '回车是删，不是打开详情页');
+      expect(cards, findsOneWidget);
+
+      // 第二张是僵尸记录 (库已不在，点不开)：只有开关动作也要能聚焦，
+      // 否则键盘这条删除通道对它不存在，又落回「清空记录」整锅端。
+      final Finder zombieBody = cardBody(0);
+      Focus.of(tester.element(zombieBody)).requestFocus();
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyE);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
+      await tester.pumpAndSettle();
+
+      expect(state.player.recentPlays, isEmpty);
+      expect(find.byType(DetailScreen), findsNothing);
+      expect(find.byIcon(Icons.close_rounded), findsNothing);
     });
   });
 }
