@@ -205,9 +205,10 @@ class _LibraryRow extends StatelessWidget {
 
 /// 媒体库行里「存在未收录的目录」那行提示，点开列出样本路径。
 ///
-/// 刻意不用 `TextButton`：按钮自带的底色 / 悬停高亮与内边距会让这行看着浮在
-/// 媒体库行之外，左侧也要往里缩 6 像素，与上面的名字、路径对不齐。这里就是一段
-/// **与上面路径同色**的普通文字 (同属次级说明)，靠悬停变手型表示可点。
+/// 看着是一行文字，骨子里是 `TextButton`：没有底色与悬停高亮，内边距为零，
+/// 左缘与上面的名字、路径齐平 (按钮自带的 6 像素内边距会把它顶进去 6 像素)。
+/// 不用裸 `GestureDetector` 就是为了键盘：Tab 走得到它、Enter 打得开弹窗。
+/// 文字用琥珀金 `AppTheme.accent`，一眼看出可点。
 class _SkippedDirsLink extends StatelessWidget {
   const _SkippedDirsLink({required this.count, required this.samples});
 
@@ -220,16 +221,21 @@ class _SkippedDirsLink extends StatelessWidget {
   Widget build(BuildContext context) {
     return Align(
       alignment: Alignment.centerLeft,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: () => _showSkippedDirsDialog(context),
-          child: const Text(
-            '存在未收录的目录',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
-          ),
+      child: TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: AppTheme.accent,
+          overlayColor: Colors.transparent,
+          padding: EdgeInsets.zero,
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          alignment: Alignment.centerLeft,
+        ),
+        onPressed: () => _showSkippedDirsDialog(context),
+        child: const Text(
+          '存在未收录的目录',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 11.5),
         ),
       ),
     );

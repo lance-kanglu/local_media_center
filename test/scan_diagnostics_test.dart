@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/home_screen.dart';
@@ -121,7 +122,7 @@ void main() {
     expect(find.textContaining('其余'), findsNothing);
   });
 
-  testWidgets('未收录提示是一行普通文字：与上面的路径左对齐、同色、悬停变手型', (tester) async {
+  testWidgets('未收录提示与路径左对齐、文字是琥珀金，键盘能打开弹窗', (tester) async {
     final AppState state = await bootState(<LibraryConfig>[
       LibraryConfig(path: mixedLibrary.path),
     ]);
@@ -130,46 +131,46 @@ void main() {
 
     final Finder pathText = find.text(mixedLibrary.path);
     final Finder link = find.text('存在未收录的目录');
+    final Finder button = find.ancestor(
+      of: link,
+      matching: find.byType(TextButton),
+    );
     expect(pathText, findsOneWidget);
     expect(link, findsOneWidget);
+    expect(button, findsOneWidget, reason: '提示要是一个能聚焦的 TextButton');
 
-    // 左边缘与上面的路径齐平 —— 用 TextButton 时会被它自带的内边距顶进去 6 像素。
+    // 左边缘与上面的路径齐平 —— 内边距不为零时会被按钮自己顶进去 6 像素。
     expect(
       tester.getTopLeft(link).dx,
       tester.getTopLeft(pathText).dx,
       reason: '提示文字要与同一行上面的路径左对齐',
     );
 
-    // 同色：路径那行是 `SelectableText`，提示文字与它用同一档次级灰。
-    // `find.text` 命中的是它内部的 `EditableText`，往上找一层拿 `SelectableText`。
-    final SelectableText path = tester.widget<SelectableText>(
-      find.ancestor(of: pathText, matching: find.byType(SelectableText)),
-    );
-    expect(path.style!.color, AppTheme.textSecondary);
+    // 文字是琥珀金，量的是画出来的颜色：ButtonStyle 的前景色经
+    // `Material.textStyle` 落到子级文字上。
     expect(
-      tester.widget<Text>(link).style!.color,
-      path.style!.color,
-      reason: '提示文字要与上面的路径用同一档次级灰',
+      DefaultTextStyle.of(tester.element(link)).style.color,
+      AppTheme.accent,
+      reason: '提示文字要画成琥珀金',
     );
 
-    // 可点：悬停变手型。
-    final Finder cursorRegion = find.ancestor(
-      of: link,
-      matching: find.byType(MouseRegion),
-    );
-    expect(cursorRegion, findsWidgets);
-    expect(
-      tester
-          .widgetList<MouseRegion>(cursorRegion)
-          .map((MouseRegion region) => region.cursor)
-          .toList(),
-      contains(SystemMouseCursors.click),
-    );
-    expect(
-      find.ancestor(of: link, matching: find.byType(TextButton)),
-      findsNothing,
-      reason: '提示不该是 TextButton，否则会带上悬停底色与内边距',
-    );
+    // 骨子里是 TextButton，看着仍是一行文字：没有底色，也不留悬停高亮。
+    final ButtonStyle style = tester.widget<TextButton>(button).style!;
+    expect(style.backgroundColor, isNull);
+    expect(style.overlayColor!.resolve(<WidgetState>{}), Colors.transparent);
+
+    // 键盘可达：Tab 走得到它 (裸 GestureDetector 做不到这一点)，Enter 打开弹窗。
+    final FocusNode buttonFocus = Focus.of(tester.element(link));
+    bool reached = false;
+    for (int i = 0; i < 60 && !reached; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pump();
+      reached = buttonFocus.hasFocus;
+    }
+    expect(reached, isTrue, reason: 'Tab 应当能走到这行提示');
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text('未收录的目录'), findsOneWidget);
   });
 
   testWidgets('样本封顶时弹窗说明还有多少没列出', (tester) async {
