@@ -2,6 +2,13 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.35
+
+**修复重复标签让详情页红屏，并把「未收录的目录」提示改回键盘可达** (代码审核)：
+
+- **同名标签撞 key**：同一个方括号在目录名里出现两次 (`[TRIGGER] 作品 [TRIGGER]`) 会解析出两枚同名标签，而详情页胶囊的 key 取自标签名，同一段里两枚于是共用一份 key —— debug 直接断言 `Duplicate keys found`、详情页红屏，release 下 assert 被裁掉，退回按槽位复用 Element。拼标签行时按名字去重，同名标签只画一枚 (`test/detail_hero_test.dart` 守着)；
+- **未收录提示** (用户要求)：v1.34 把它从 `TextButton` 换成裸 `GestureDetector`，看着干净了，代价是掉出 Tab 序 —— 键盘用户打不开弹窗。改回 `TextButton` 但样子不变 (无底色、无悬停高亮、内边距为零，左缘仍与名字 / 路径齐平)，文字改琥珀金 `AppTheme.accent`；用例 (`test/scan_diagnostics_test.dart`) 量「左缘齐平、画出来的文字是琥珀金、Tab + Enter 打开弹窗」，撤掉修复时它报 `Found 0 widgets with type "TextButton"`。
+
 ### v1.34
 
 **修复「标签知识」拖拽归类后标签持续处于高亮状态，并把「未收录目录」的提示收干净** (用户报告)：
