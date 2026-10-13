@@ -235,23 +235,20 @@ class _RecentCardState extends State<_RecentCard> {
 
 /// 卡片右上角那颗「拿掉这一条」的小叉。
 ///
-/// 常态是次级灰 (它只是「这一条可以单独拿掉」的提示)，鼠标压到它身上才变红 ——
-/// 这套配色里红只有一处来源 [AppTheme.errorColor]，含义是「这么按会丢东西」，
-/// 与出错图标 / 原因文字共用同一支，别再手写一个十六进制。
+/// **它一露面就是红的，没有「先灰、压上去再红」那一档**：鼠标都是直奔右上角来的，
+/// 小叉弹出来时指针往往已经落在它身上了 —— 分两档会先闪一帧灰再变红，指针在它
+/// 边界上抖一下还会灰红灰红地跳 (实测：直奔右上角时第 0 帧灰、第 1 帧红)。
+/// 它只在卡片被悬停时出现，所以「红」本身就已经表达了「这么按会丢东西」。
+///
+/// 这套配色里红只有一处来源 [AppTheme.errorColor]，与出错图标 / 原因文字共用同一支，
+/// 别再手写一个十六进制。
 ///
 /// 点击必须由它自己吃掉，别冒泡成「打开这部作品」：它与卡片本体在同一场指针竞技
 /// 里，内层 [GestureDetector] 先到先得 (与 `TagChip` 的小叉同一条)。
-class _RemoveRecent extends StatefulWidget {
+class _RemoveRecent extends StatelessWidget {
   const _RemoveRecent({required this.onTap});
 
   final VoidCallback onTap;
-
-  @override
-  State<_RemoveRecent> createState() => _RemoveRecentState();
-}
-
-class _RemoveRecentState extends State<_RemoveRecent> {
-  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -259,25 +256,20 @@ class _RemoveRecentState extends State<_RemoveRecent> {
       message: '从「继续观看」里移除',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 130),
+          onTap: onTap,
+          child: Container(
             width: 20,
             height: 20,
             decoration: BoxDecoration(
-              color: _hovered
-                  ? AppTheme.errorColor.withValues(alpha: 0.2)
-                  : AppTheme.surfaceHover,
+              color: AppTheme.errorColor.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
-            child: Icon(
+            child: const Icon(
               Icons.close_rounded,
               size: 13,
-              color: _hovered ? AppTheme.errorColor : AppTheme.textSecondary,
+              color: AppTheme.errorColor,
             ),
           ),
         ),

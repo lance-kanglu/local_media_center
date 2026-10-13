@@ -439,29 +439,32 @@ void main() {
       );
       await mouse.addPointer(location: Offset.zero);
       addTearDown(mouse.removePointer);
-      await mouse.moveTo(tester.getCenter(cards.first));
-      await tester.pumpAndSettle();
+      // 真实的鼠标路径：直奔右上角那颗叉，不先经过卡片中心 —— 小叉弹出来时指针
+      // 往往已经落在它身上了，所以它必须**一露面就是红的**。
+      await mouse.moveTo(
+        tester.getTopRight(cards.first) + const Offset(-13, 13),
+      );
 
       final Finder remove = find.descendant(
         of: cards.first,
         matching: find.byIcon(Icons.close_rounded),
       );
+      // 逐帧盯到小叉出现的那一帧为止，量到的必须是红的：分两档 (先灰、压上去再红)
+      // 时这一帧是 textSecondary，下一帧才变红 —— 那一下正是用户看到的闪烁。
+      Color? firstSeen;
+      for (int i = 0; i < 5 && firstSeen == null; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (remove.evaluate().isNotEmpty) {
+          firstSeen = tester.widget<Icon>(remove).color;
+        }
+      }
       expect(remove, findsOneWidget, reason: '鼠标停在这张卡上才露出小叉');
       expect(
         find.byIcon(Icons.close_rounded),
         findsOneWidget,
         reason: '旁边那张卡不长叉',
       );
-      expect(
-        tester.widget<Icon>(remove).color,
-        AppTheme.textSecondary,
-        reason: '鼠标还在卡片上时，小叉是次级灰的提示色',
-      );
-
-      // 鼠标压到小叉身上：它变红，说明这一按会丢东西 (红只有 AppTheme.errorColor 一处来源)。
-      await mouse.moveTo(tester.getCenter(remove));
-      await tester.pumpAndSettle();
-      expect(tester.widget<Icon>(remove).color, AppTheme.errorColor);
+      expect(firstSeen, AppTheme.errorColor, reason: '一露面就是红的，没有先灰一帧');
 
       // 真按下这一颗小叉 (鼠标)：它自己吃掉这次点击，别冒泡成「打开这部作品」。
       await mouse.down(tester.getCenter(remove));
