@@ -452,6 +452,16 @@ void main() {
         findsOneWidget,
         reason: '旁边那张卡不长叉',
       );
+      expect(
+        tester.widget<Icon>(remove).color,
+        AppTheme.textSecondary,
+        reason: '鼠标还在卡片上时，小叉是次级灰的提示色',
+      );
+
+      // 鼠标压到小叉身上：它变红，说明这一按会丢东西 (红只有 AppTheme.errorColor 一处来源)。
+      await mouse.moveTo(tester.getCenter(remove));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Icon>(remove).color, AppTheme.errorColor);
 
       // 真按下这一颗小叉 (鼠标)：它自己吃掉这次点击，别冒泡成「打开这部作品」。
       await mouse.down(tester.getCenter(remove));

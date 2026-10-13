@@ -235,12 +235,23 @@ class _RecentCardState extends State<_RecentCard> {
 
 /// 卡片右上角那颗「拿掉这一条」的小叉。
 ///
+/// 常态是次级灰 (它只是「这一条可以单独拿掉」的提示)，鼠标压到它身上才变红 ——
+/// 这套配色里红只有一处来源 [AppTheme.errorColor]，含义是「这么按会丢东西」，
+/// 与出错图标 / 原因文字共用同一支，别再手写一个十六进制。
+///
 /// 点击必须由它自己吃掉，别冒泡成「打开这部作品」：它与卡片本体在同一场指针竞技
 /// 里，内层 [GestureDetector] 先到先得 (与 `TagChip` 的小叉同一条)。
-class _RemoveRecent extends StatelessWidget {
+class _RemoveRecent extends StatefulWidget {
   const _RemoveRecent({required this.onTap});
 
   final VoidCallback onTap;
+
+  @override
+  State<_RemoveRecent> createState() => _RemoveRecentState();
+}
+
+class _RemoveRecentState extends State<_RemoveRecent> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -248,20 +259,25 @@ class _RemoveRecent extends StatelessWidget {
       message: '从「继续观看」里移除',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Container(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 130),
             width: 20,
             height: 20,
-            decoration: const BoxDecoration(
-              color: AppTheme.surfaceHover,
+            decoration: BoxDecoration(
+              color: _hovered
+                  ? AppTheme.errorColor.withValues(alpha: 0.2)
+                  : AppTheme.surfaceHover,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.close_rounded,
               size: 13,
-              color: AppTheme.textSecondary,
+              color: _hovered ? AppTheme.errorColor : AppTheme.textSecondary,
             ),
           ),
         ),
