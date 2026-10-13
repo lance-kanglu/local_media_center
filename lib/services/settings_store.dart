@@ -50,6 +50,18 @@ class RecentPlay {
 
   final DateTime playedAt;
 
+  /// 这条记录的身份：**一部作品只留一条**「继续观看」记录。
+  ///
+  /// 卡片上画的是作品标题、集名与封面，后两者都由续播点 (mpv 的 watch_later) 决定，
+  /// 同一部作品的第二条记录在首页上与第一条长得一模一样 —— 此前按「单集文件路径」
+  /// 去重，看完第 1 集再看第 2 集就会多出一张重复的卡 (同一个入口目录的多个版本
+  /// 各播一集也一样)。身份取系列 id，重扫后目录微调不至于多出一条。
+  ///
+  /// 系列 id 为空的旧记录退回文件路径 (大小写不敏感，与 watch_later 的归一化键同
+  /// 口径)，至少同一集不会留两条。
+  String get dedupeKey =>
+      seriesKey.isEmpty ? episodePath.toLowerCase() : seriesKey;
+
   Map<String, dynamic> toJson() => <String, dynamic>{
     'episodePath': episodePath,
     'episodeLabel': episodeLabel,
@@ -125,7 +137,7 @@ class AppSettings {
   /// `DandanplayProbe`)。
   final String dandanplayPath;
 
-  /// 最近的播放记录，最新的在最前。
+  /// 最近的播放记录，最新的在最前；一部作品只留一条 (见 [RecentPlay.dedupeKey])。
   final List<RecentPlay> recent;
 
   final SortMode sortMode;
@@ -208,13 +220,12 @@ class AppSettings {
   }
 
   AppSettings withRecent(RecentPlay entry) {
-    // 同一集不留两条：路径比较与 watch_later 的归一化键同口径 (大小写不敏感，
-    // Windows 路径不分大小写)，免得大小写不同就算成两集。
-    final String key = entry.episodePath.toLowerCase();
+    // 同一部作品不留两条：旧记录整条让位给新的 (身份见 [RecentPlay.dedupeKey])。
+    final String key = entry.dedupeKey;
     final List<RecentPlay> next = <RecentPlay>[
       entry,
       for (final RecentPlay item in recent)
-        if (item.episodePath.toLowerCase() != key) item,
+        if (item.dedupeKey != key) item,
     ];
     return copyWith(
       recent: List<RecentPlay>.unmodifiable(
@@ -265,6 +276,7 @@ class AppSettings {
     }
 
     final List<RecentPlay> recent = <RecentPlay>[];
+    final Set<String> recentKeys = <String>{};
     final Object? rawRecent = json['recent'];
     if (rawRecent is List) {
       for (final Object? item in rawRecent) {
@@ -272,7 +284,9 @@ class AppSettings {
           final RecentPlay? entry = RecentPlay.fromJson(
             Map<String, dynamic>.from(item),
           );
-          if (entry != null) {
+          // 旧配置里同一部作品可能已经攒了好几条 (列表是最新在前)，读取时收敛成
+          // 最新那一条 —— 只靠写入端去重的话，这些重复要等下次播放才会消失。
+          if (entry != null && recentKeys.add(entry.dedupeKey)) {
             recent.add(entry);
           }
         }

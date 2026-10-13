@@ -121,7 +121,7 @@ class PlayerController extends ChangeNotifier {
   /// 用户无从排查。走 [ _watchLaterSnapshot] 的同一份缓存，指纹没变时不重读文件。
   String? get watchLaterNotice => _noticeOf(_watchLaterSnapshot());
 
-  /// 最近的播放记录，最新的在最前。
+  /// 最近的播放记录，最新的在最前；**一部作品只有一条** (见 [RecentPlay.dedupeKey])。
   List<RecentPlay> get recentPlays => _settings.settings.recent;
 
   /// 探测当前选中的播放器。

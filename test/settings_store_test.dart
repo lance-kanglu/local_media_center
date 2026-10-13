@@ -395,13 +395,14 @@ void main() {
 
   test('播放记录去重并把最新一条放在最前，且不无上限增长', () {
     AppSettings settings = const AppSettings();
+    // 每一条都来自不同的作品，否则会被「一部作品一条」的去重吃掉 (见下一条用例)。
     for (int i = 0; i < AppSettings.maxRecent + 5; i++) {
       settings = settings.withRecent(
         RecentPlay(
           episodePath: 'p$i',
           episodeLabel: '第 $i 集',
           title: 't',
-          seriesKey: 'k',
+          seriesKey: 'k$i',
           playedAt: DateTime.fromMillisecondsSinceEpoch(i),
         ),
       );
@@ -409,13 +410,13 @@ void main() {
     expect(settings.recent.length, AppSettings.maxRecent);
     expect(settings.recent.first.episodePath, 'p${AppSettings.maxRecent + 4}');
 
-    // 重复播放同一集只保留最新一条。
+    // 同一部作品再播一次：旧那条整条去掉，只留最新一条 (位置也回到最前)。
     settings = settings.withRecent(
       RecentPlay(
         episodePath: 'p${AppSettings.maxRecent + 4}',
         episodeLabel: '第 1 集',
         title: 't',
-        seriesKey: 'k',
+        seriesKey: 'k${AppSettings.maxRecent + 4}',
         playedAt: DateTime.fromMillisecondsSinceEpoch(999),
       ),
     );
@@ -431,13 +432,15 @@ void main() {
   });
 
   test('播放记录按大小写不敏感去重，同一个文件不留两条', () {
+    // 系列 id 为空的旧记录退回文件路径当身份，大小写不同也算同一集
+    // (Windows 路径不分大小写，与 watch_later 的归一化键同口径)。
     AppSettings settings = const AppSettings();
     settings = settings.withRecent(
       RecentPlay(
         episodePath: r'D:\lib\片名 [01].mkv',
         episodeLabel: '第 01 集',
         title: 't',
-        seriesKey: 'k',
+        seriesKey: '',
         playedAt: DateTime.fromMillisecondsSinceEpoch(1),
       ),
     );
@@ -446,13 +449,82 @@ void main() {
         episodePath: r'd:\lib\片名 [01].MKV',
         episodeLabel: '第 01 集',
         title: 't',
-        seriesKey: 'k',
+        seriesKey: '',
         playedAt: DateTime.fromMillisecondsSinceEpoch(2),
       ),
     );
     expect(settings.recent, hasLength(1));
     expect(settings.recent.single.episodePath, r'd:\lib\片名 [01].MKV');
     expect(settings.recent.single.playedAt.millisecondsSinceEpoch, 2);
+  });
+
+  test('同一部作品只留一条记录：换一集播放不会多出一张一样的卡', () {
+    AppSettings settings = const AppSettings();
+    settings = settings.withRecent(
+      RecentPlay(
+        episodePath: r'D:\lib\古立特 [01].mkv',
+        episodeLabel: '第 01 集',
+        title: '古立特',
+        seriesKey: '2018|古立特',
+        playedAt: DateTime.fromMillisecondsSinceEpoch(1),
+      ),
+    );
+    settings = settings.withRecent(
+      RecentPlay(
+        episodePath: r'D:\lib\古立特 [02].mkv',
+        episodeLabel: '第 02 集',
+        title: '古立特',
+        seriesKey: '2018|古立特',
+        playedAt: DateTime.fromMillisecondsSinceEpoch(2),
+      ),
+    );
+
+    // 卡片上画的是作品标题、集名与封面，后两者都由续播点 (watch_later) 给出 ——
+    // 同一部作品的第二条记录在首页上与第一条长得一模一样。旧记录整条让位给新的，
+    // 而不是只按「单集文件路径」去重 (那样看两集就多出一张重复的卡)。
+    expect(settings.recent, hasLength(1));
+    expect(settings.recent.single.episodePath, r'D:\lib\古立特 [02].mkv');
+    expect(settings.recent.single.episodeLabel, '第 02 集');
+
+    // 别的作品照留，顺序仍是最新在前。
+    settings = settings.withRecent(
+      RecentPlay(
+        episodePath: r'D:\lib\86 -不存在的战区- [01].mkv',
+        episodeLabel: '第 01 集',
+        title: '86 -不存在的战区-',
+        seriesKey: '2021|86 -不存在的战区-',
+        playedAt: DateTime.fromMillisecondsSinceEpoch(3),
+      ),
+    );
+    expect(
+      settings.recent.map((RecentPlay r) => r.seriesKey).toList(),
+      <String>['2021|86 -不存在的战区-', '2018|古立特'],
+    );
+  });
+
+  test('旧配置里同一部作品攒下的重复记录，读取时收敛成最新那一条', () {
+    Map<String, dynamic> entry(String path, String label, int minutes) =>
+        <String, dynamic>{
+          'episodePath': path,
+          'episodeLabel': label,
+          'title': '古立特',
+          'seriesKey': '2018|古立特',
+          'playedAt': minutes * 60000,
+        };
+
+    // 列表约定最新在前 (见 [AppSettings.recent])：收敛后留着的应当是第一条。
+    final AppSettings settings = AppSettings.fromJson(<String, dynamic>{
+      'version': 9,
+      'recent': <Map<String, dynamic>>[
+        entry('古立特 [02].mkv', '第 02 集', 3),
+        entry('古立特 [01].mkv', '第 01 集', 2),
+        entry('古立特 [01].mkv', '第 01 集', 1),
+      ],
+    });
+
+    expect(settings.recent, hasLength(1));
+    expect(settings.recent.single.episodePath, '古立特 [02].mkv');
+    expect(settings.recent.single.episodeLabel, '第 02 集');
   });
 
   test('媒体库展示名优先用自定义名，否则取路径末段', () {
