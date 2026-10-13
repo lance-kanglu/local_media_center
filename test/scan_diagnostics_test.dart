@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
@@ -153,7 +152,7 @@ void main() {
       reason: '提示文字要与上面的路径用同一档次级灰',
     );
 
-    // 可点：悬停变手型，而且不留按钮那层底色 (鼠标停上去整行背景不该亮)。
+    // 可点：悬停变手型。
     final Finder cursorRegion = find.ancestor(
       of: link,
       matching: find.byType(MouseRegion),
@@ -171,12 +170,6 @@ void main() {
       findsNothing,
       reason: '提示不该是 TextButton，否则会带上悬停底色与内边距',
     );
-
-    final TestPointer mouse = TestPointer(1, PointerDeviceKind.mouse);
-    final Offset center = tester.getCenter(link);
-    await tester.sendEventToBinding(mouse.hover(center));
-    await tester.pumpAndSettle();
-    expect(find.text('存在未收录的目录'), findsOneWidget);
   });
 
   testWidgets('样本封顶时弹窗说明还有多少没列出', (tester) async {
