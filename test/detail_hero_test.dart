@@ -15,21 +15,23 @@ void main() {
   setUp(disableRealImageLoading);
   tearDown(enableRealImageLoading);
 
-  MediaEntry entryWith({List<String> subtitleDirs = const <String>[]}) =>
-      MediaEntry(
-        dirPath: 'D:/lib/作品',
-        meta: const MediaMeta(folderName: '作品', title: '作品'),
-        episodes: <MediaEpisode>[
-          MediaEpisode(
-            path: 'D:/lib/作品/作品 [01].mkv',
-            fileName: '作品 [01].mkv',
-            displayName: '作品 [01]',
-            number: '01',
-            numberValue: 1,
-          ),
-        ],
-        subtitleDirs: subtitleDirs,
-      );
+  MediaEntry entryWith({
+    List<String> subtitleDirs = const <String>[],
+    List<MediaTag> tags = const <MediaTag>[],
+  }) => MediaEntry(
+    dirPath: 'D:/lib/作品',
+    meta: MediaMeta(folderName: '作品', title: '作品', tags: tags),
+    episodes: <MediaEpisode>[
+      MediaEpisode(
+        path: 'D:/lib/作品/作品 [01].mkv',
+        fileName: '作品 [01].mkv',
+        displayName: '作品 [01]',
+        number: '01',
+        numberValue: 1,
+      ),
+    ],
+    subtitleDirs: subtitleDirs,
+  );
 
   Future<void> pumpHero(
     WidgetTester tester, {
@@ -84,5 +86,27 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.textContaining('外挂字幕'), findsOneWidget);
     expect(find.textContaining('集'), findsOneWidget);
+  });
+
+  testWidgets('同名标签只画一枚，两枚同名胶囊不会撞 key', (WidgetTester tester) async {
+    // 目录名里同一个方括号出现两次 ([TRIGGER] 作品 [TRIGGER]) 会解析出两枚
+    // 同名标签。胶囊的 key 是 hero-credit-<名字> / hero-technical-<名字>，
+    // 不去重的话 debug 直接断言 Duplicate keys found。
+    await pumpHero(
+      tester,
+      entry: entryWith(
+        tags: <MediaTag>[
+          const MediaTag(text: 'TRIGGER', kind: TagKind.studio),
+          const MediaTag(text: 'TRIGGER', kind: TagKind.studio),
+          const MediaTag(text: 'BDRip', kind: TagKind.spec),
+          const MediaTag(text: 'BDRip', kind: TagKind.spec),
+        ],
+      ),
+      size: const Size(900, 520),
+    );
+
+    expect(tester.takeException(), isNull, reason: '同名标签不该让 key 撞车');
+    expect(find.text('TRIGGER'), findsOneWidget);
+    expect(find.text('BDRip'), findsOneWidget);
   });
 }

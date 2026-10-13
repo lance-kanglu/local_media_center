@@ -59,18 +59,32 @@ class DetailHero extends StatelessWidget {
   /// 收藏 / 取消收藏整部作品；为空时不显示收藏按钮。
   final VoidCallback? onToggleFavorite;
 
+  /// 按标签名去重，保留先出现的那枚。
+  ///
+  /// 同一个方括号在目录名里出现两次 (`[TRIGGER] 作品 [TRIGGER]`) 会解析出两枚
+  /// 同名标签，两枚胶囊共用 `hero-credit-<名字>` 这份 key 会撞车：debug 直接
+  /// 断言 `Duplicate keys found`，release 下退回按槽位复用 Element。同名标签
+  /// 本来也不该画两遍。
+  static List<MediaTag> _uniqueTags(List<MediaTag> tags) {
+    final Set<String> seen = <String>{};
+    return <MediaTag>[
+      for (final MediaTag tag in tags)
+        if (seen.add(tag.text)) tag,
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final MediaMeta meta = entry.meta;
-    final List<MediaTag> credits = <MediaTag>[
+    final List<MediaTag> credits = _uniqueTags(<MediaTag>[
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.studio),
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.group),
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.unknown),
-    ];
-    final List<MediaTag> technical = <MediaTag>[
+    ]);
+    final List<MediaTag> technical = _uniqueTags(<MediaTag>[
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.spec),
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.language),
-    ];
+    ]);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
