@@ -99,14 +99,14 @@ class AddLibraryDialog extends StatelessWidget {
               _RowsLabel('其它方式'),
               _ChoiceRow(
                 icon: Icons.folder_open_rounded,
-                label: '用系统选择器选择. . .',
+                label: '用系统选择器选择',
                 onPressed: () =>
                     Navigator.of(context)
                         .pop(const AddLibraryRequest.systemPicker()),
               ),
               _ChoiceRow(
                 icon: Icons.keyboard_rounded,
-                label: '手动输入路径. . .',
+                label: '手动输入路径',
                 onPressed: () =>
                     Navigator.of(context)
                         .pop(const AddLibraryRequest.manualInput()),

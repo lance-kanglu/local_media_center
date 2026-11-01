@@ -196,12 +196,12 @@ void main() {
 
     testWidgets('系统选择器与手动输入各返回自己的种类', (tester) async {
       AddLibraryRequest? Function() result = await open(tester);
-      await tester.tap(find.text('用系统选择器选择. . .'));
+      await tester.tap(find.text('用系统选择器选择'));
       await tester.pumpAndSettle();
       expect(result()?.source, AddLibrarySource.systemPicker);
 
       result = await open(tester);
-      await tester.tap(find.text('手动输入路径. . .'));
+      await tester.tap(find.text('手动输入路径'));
       await tester.pumpAndSettle();
       expect(result()?.source, AddLibrarySource.manualInput);
     });
@@ -227,7 +227,7 @@ void main() {
       await open(tester);
       expect(find.text('快捷入口'), findsNothing);
       expect(find.text('其它方式'), findsOneWidget);
-      expect(find.text('用系统选择器选择. . .'), findsOneWidget);
+      expect(find.text('用系统选择器选择'), findsOneWidget);
     });
   });
 
@@ -330,7 +330,7 @@ void main() {
 
       await tester.tap(find.text('添加媒体库'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('用系统选择器选择. . .'));
+      await tester.tap(find.text('用系统选择器选择'));
       await tester.pumpAndSettle();
 
       expect(find.text('手动输入路径'), findsOneWidget);
@@ -346,7 +346,7 @@ void main() {
 
       await tester.tap(find.text('添加媒体库'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('手动输入路径. . .'));
+      await tester.tap(find.text('手动输入路径'));
       await tester.pumpAndSettle();
 
       expect(find.text('手动输入路径'), findsOneWidget);
@@ -369,7 +369,7 @@ void main() {
 
       await tester.tap(find.text('添加媒体库'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('用系统选择器选择. . .'));
+      await tester.tap(find.text('用系统选择器选择'));
       await tester.pumpAndSettle();
 
       expect(find.text('手动输入路径'), findsNothing);
