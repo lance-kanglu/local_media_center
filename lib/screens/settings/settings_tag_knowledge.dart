@@ -17,6 +17,17 @@ import 'settings_panel.dart';
 /// 内容超过这个高度时标签区自己滚动，不再把这一栏撑长。
 const double kTagPoolHeight = 232;
 
+/// 标签胶囊的 Tooltip 触发方式。
+///
+/// 触摸平台上 Tooltip 默认也吃长按，会和 `LongPressDraggable` 抢同一个手势，
+/// 结果标签拖不动、只弹提示；提示本来是给悬停截断名用的，触摸端关掉。
+@visibleForTesting
+TooltipTriggerMode tagTooltipTriggerMode() {
+  return AppPlatform.isAndroid
+      ? TooltipTriggerMode.manual
+      : TooltipTriggerMode.longPress;
+}
+
 /// 标签归类栏。
 enum _TagBucket {
   unknown('未知'),
@@ -428,6 +439,7 @@ class _KnowledgeChipState extends State<_KnowledgeChip> {
       child: _TagPill(text: widget.text, seenInScan: widget.seenInScan),
     );
     final Widget child = Tooltip(
+      triggerMode: tagTooltipTriggerMode(),
       // 窄栏里标签名会被省略号截断，悬停时给出完整的名字；不在库里的补一句说明。
       message: widget.seenInScan ? widget.text : '${widget.text}\n当前扫描里没有这个标签',
       child: MouseRegion(
