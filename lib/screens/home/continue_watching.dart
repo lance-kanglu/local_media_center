@@ -170,6 +170,23 @@ class _RecentCardState extends State<_RecentCard> {
     super.dispose();
   }
 
+  /// 小叉被长按 / E 唤出之后，点卡片外的任何地方都收回去。
+  ///
+  /// 触摸端原来的唯一收法是「再长按一次卡片」，而长按本来就不显眼：唤出小叉以后
+  /// 用户往往已经在看别处，直接点一下就点进了详情页 (或点了别的卡)，小叉还挂着。
+  /// 用 [TapRegion] 收这一下最省事 —— 它按「点在区域外」判定，不需要在整面墙上
+  /// 铺一层手势层去抢卡片的点击。
+  void _handleTapOutside(PointerDownEvent event) {
+    if (!_removeArmed) {
+      return;
+    }
+    setState(() => _removeArmed = false);
+    if (_removeFocused) {
+      // 焦点还给卡片：小叉这帧就下树了，留着焦点在已卸载的节点上没有意义。
+      _removeFocus.unfocus();
+    }
+  }
+
   /// E 键在卡片与小叉之间来回接送焦点：没唤出就唤出，已唤出就收回。
   ///
   /// 小叉自己不接 E (它只吃空格 / 回车)，E 泡到 [FocusableCard] 的开关意图落回
@@ -229,97 +246,102 @@ class _RecentCardState extends State<_RecentCard> {
         builder: (BuildContext context, bool hovered, bool focused) {
           // 焦点只由焦点环表达，卡片自身的底色与描边只跟着悬停走。
           final bool highlighted = enabled && hovered;
-          return Stack(
-            children: <Widget>[
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 130),
-                width: 208,
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: highlighted ? AppTheme.surfaceHigh : AppTheme.surface,
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(
+          return TapRegion(
+            onTapOutside: _handleTapOutside,
+            child: Stack(
+              children: <Widget>[
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 130),
+                  width: 208,
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
                     color: highlighted
-                        ? AppTheme.accent.withValues(alpha: 0.5)
-                        : AppTheme.divider,
+                        ? AppTheme.surfaceHigh
+                        : AppTheme.surface,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: highlighted
+                          ? AppTheme.accent.withValues(alpha: 0.5)
+                          : AppTheme.divider,
+                    ),
                   ),
-                ),
-                child: Row(
-                  children: <Widget>[
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(5),
-                      child: SizedBox(
-                        width: 38,
-                        height: 58,
-                        child: MediaImage(
-                          path: widget.coverPath,
-                          label: widget.entry.title,
-                          // 缩略图比海报更窄，横向封面这里也是右对齐，免得只看得到中间。
-                          alignment: AppTheme.coverAlignment(
-                            widget.coverAspectRatio,
+                  child: Row(
+                    children: <Widget>[
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(5),
+                        child: SizedBox(
+                          width: 38,
+                          height: 58,
+                          child: MediaImage(
+                            path: widget.coverPath,
+                            label: widget.entry.title,
+                            // 缩略图比海报更窄，横向封面这里也是右对齐，免得只看得到中间。
+                            alignment: AppTheme.coverAlignment(
+                              widget.coverAspectRatio,
+                            ),
+                            cacheWidth: AppTheme.recentThumbCacheWidth,
                           ),
-                          cacheWidth: AppTheme.recentThumbCacheWidth,
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: <Widget>[
-                          Text(
-                            widget.entry.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              height: 1.3,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: <Widget>[
+                            Text(
+                              widget.entry.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                height: 1.3,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 5),
-                          Text(
-                            widget.episodeLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppTheme.accent,
-                              height: 1.2,
+                            const SizedBox(height: 5),
+                            Text(
+                              widget.episodeLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppTheme.accent,
+                                height: 1.2,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ),
-              // 条件子项各给固定的 key：它们在 Stack 的 children 列表里时有时无，
-              // 没 key 的话增删会让后面的孩子换槽位、被当成新控件重建 —— 小叉的
-              // 焦点状态会在焦点刚送上去的那一刻被整个换新 (FocusRing 与小叉叠环、
-              // 环消失都是这么来的)。
-              if (focused && !_removeFocused)
-                Positioned.fill(
-                  key: const ValueKey<String>('recent-focus-ring'),
-                  child: FocusRing(radius: 8),
-                ),
-              // 小叉露面的两条理由：悬停这张卡，或按 E 唤出 (见 [_removeArmed])。
-              // 常态下这条横条与以前一模一样，露出后才有「这一条可以单独拿掉」的
-              // 余地 (清空记录在标题行上，管的是全部)。
-              if (onRemove != null && (_hovered || _removeArmed))
-                Positioned(
-                  key: const ValueKey<String>('recent-remove'),
-                  top: 3,
-                  right: 3,
-                  child: _RemoveRecent(
-                    focusNode: _removeFocus,
-                    armed: _removeArmed,
-                    onTap: onRemove,
-                    onFocusChanged: _handleRemoveFocusChanged,
+                    ],
                   ),
                 ),
-            ],
+                // 条件子项各给固定的 key：它们在 Stack 的 children 列表里时有时无，
+                // 没 key 的话增删会让后面的孩子换槽位、被当成新控件重建 —— 小叉的
+                // 焦点状态会在焦点刚送上去的那一刻被整个换新 (FocusRing 与小叉叠环、
+                // 环消失都是这么来的)。
+                if (focused && !_removeFocused)
+                  Positioned.fill(
+                    key: const ValueKey<String>('recent-focus-ring'),
+                    child: FocusRing(radius: 8),
+                  ),
+                // 小叉露面的两条理由：悬停这张卡，或按 E 唤出 (见 [_removeArmed])。
+                // 常态下这条横条与以前一模一样，露出后才有「这一条可以单独拿掉」的
+                // 余地 (清空记录在标题行上，管的是全部)。
+                if (onRemove != null && (_hovered || _removeArmed))
+                  Positioned(
+                    key: const ValueKey<String>('recent-remove'),
+                    top: 3,
+                    right: 3,
+                    child: _RemoveRecent(
+                      focusNode: _removeFocus,
+                      armed: _removeArmed,
+                      onTap: onRemove,
+                      onFocusChanged: _handleRemoveFocusChanged,
+                    ),
+                  ),
+              ],
+            ),
           );
         },
       ),

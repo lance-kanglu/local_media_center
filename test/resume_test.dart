@@ -482,6 +482,34 @@ void main() {
       expect(cards, findsOneWidget, reason: '删掉的那张卡从横条上消失');
     });
 
+    testWidgets('触摸端长按唤出的小叉，点卡片外的任何地方就收回去', (WidgetTester tester) async {
+      // 触摸端没有悬停：长按唤出小叉之后，原来的唯一收法是「再长按一次卡片」，
+      // 而长按不显眼 —— 用户这时往往已经在看别处，一拍空白处小叉还挂着。
+      final AppState state = await bootState(settings: twoRecords());
+      await pumpApp(tester, state);
+
+      final Finder cards = find.descendant(
+        of: find.byType(ContinueWatching),
+        matching: find.byType(FocusableCard),
+      );
+      expect(find.byIcon(Icons.close_rounded), findsNothing, reason: '常态下不画小叉');
+
+      await tester.longPress(cards.first);
+      await tester.pumpAndSettle();
+      expect(
+        find.byIcon(Icons.close_rounded),
+        findsOneWidget,
+        reason: '长按唤出小叉',
+      );
+
+      // 横条上靠右的空白处：不在任何一张卡的范围内，也不是小叉。
+      await tester.tapAt(tester.getTopLeft(cards.last) + const Offset(420, 20));
+      await tester.pumpAndSettle();
+
+      expect(find.byIcon(Icons.close_rounded), findsNothing, reason: '点空白处收回');
+      expect(state.player.recentPlays, hasLength(2), reason: '收回不是删除，两条记录都还在');
+    });
+
     testWidgets('库已经不在了的记录 (那张卡点不开) 也能单独删掉', (WidgetTester tester) async {
       FocusManager.instance.highlightStrategy =
           FocusHighlightStrategy.alwaysTraditional;
