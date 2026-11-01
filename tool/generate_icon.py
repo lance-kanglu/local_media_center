@@ -27,9 +27,9 @@ ANDROID_DENSITIES = {
     "xxxhdpi": (192, 432),
 }
 
-# 自适应图标的前景内容要落在安全区里 (108dp 画布中央 66dp)。0.52 时
-# 金色图形约 56dp，四周留出约 5dp 余量，圆形 / squircle 遮罩下不会显得太满。
-FOREGROUND_SCALE = 0.52
+# 自适应图标的前景内容要落在安全区里 (108dp 画布中央 66dp)。启动器通常只
+# 展示中间 72dp，0.42 时金色图形约 45dp，在桌面图标里约占 63%，不会显得塞满。
+FOREGROUND_SCALE = 0.42
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "icon_windows.png")
