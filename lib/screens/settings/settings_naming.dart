@@ -4,6 +4,7 @@ import '../../models/naming_rules.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/control_text_field.dart';
 import '../../widgets/control_slot.dart';
 import 'settings_dropdown.dart';
 import 'settings_panel.dart';
@@ -219,6 +220,16 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
             children: <Widget>[
               ControlSlot(
                 child: FilledButton(
+                  // 这一颗旁边没有描边按钮，不需要主题的「实心色块内缩 1 像素」
+                  // 补偿：让它和「添加」的描边外框一样高。混合行 (实心 + 描边)
+                  // 仍走主题的 _InsetRoundedRectangleBorder。
+                  style: const ButtonStyle(
+                    shape: WidgetStatePropertyAll<OutlinedBorder>(
+                      RoundedRectangleBorder(
+                        borderRadius: BorderRadius.all(Radius.circular(8)),
+                      ),
+                    ),
+                  ),
                   onPressed: () => _apply(state),
                   child: const Text(
                     '应用',
@@ -253,11 +264,10 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
         ),
         const SizedBox(width: 10),
         Expanded(
-          child: TextField(
-            key: key,
+          child: ControlTextField(
+            fieldKey: key,
             controller: controller,
             maxLines: maxLines,
-            style: const TextStyle(fontSize: 13),
             decoration: InputDecoration(hintText: hint),
           ),
         ),

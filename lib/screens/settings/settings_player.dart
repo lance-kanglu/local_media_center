@@ -8,6 +8,7 @@ import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_platform.dart';
+import '../../widgets/control_text_field.dart';
 import '../../widgets/control_slot.dart';
 import '../../widgets/picker_actions.dart';
 import 'settings_dropdown.dart';
@@ -151,10 +152,9 @@ class _PlayerSectionState extends State<PlayerSection> {
         Row(
           children: <Widget>[
             Expanded(
-              child: TextField(
-                key: const ValueKey<String>('mpv-path-input'),
+              child: ControlTextField(
+                fieldKey: const ValueKey<String>('mpv-path-input'),
                 controller: _mpvController,
-                style: const TextStyle(fontSize: 13),
                 decoration: const InputDecoration(
                   hintText: r'例如 C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
                 ),
@@ -270,11 +270,10 @@ class _PlayerSectionState extends State<PlayerSection> {
             // 输入框吃掉剩下的宽度 (右边留给「应用」)，于是这一行的「应用」右缘与
             // 上面那一行最后的「应用」右缘齐平。
             Expanded(
-              child: TextField(
-                key: const ValueKey<String>('subtitle-folder-input'),
+              child: ControlTextField(
+                fieldKey: const ValueKey<String>('subtitle-folder-input'),
                 controller: _subtitleFolderController,
                 enabled: settings.autoLoadSubtitles,
-                style: const TextStyle(fontSize: 13),
                 decoration: InputDecoration(
                   hintText: AppSettings.defaultSubtitleFolderName,
                   isDense: true,
@@ -329,10 +328,9 @@ class _PlayerSectionState extends State<PlayerSection> {
         Row(
           children: <Widget>[
             Expanded(
-              child: TextField(
-                key: const ValueKey<String>('dandanplay-path-input'),
+              child: ControlTextField(
+                fieldKey: const ValueKey<String>('dandanplay-path-input'),
                 controller: _dandanplayController,
-                style: const TextStyle(fontSize: 13),
                 decoration: const InputDecoration(
                   hintText: r'留空即自动识别，例如 C:\dandanplay-x64\dandanplay.exe',
                 ),

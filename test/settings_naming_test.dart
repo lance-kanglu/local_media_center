@@ -167,7 +167,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 2) 外观：控件由 `InputDecorator` 画出来 (surfaceHigh 底 + divider 描边 + 8 圆角 +
-    //    上下各 12 的内边距)，与上面六行的输入框同高。裸 `DropdownButton` 会长到 48
+    //    上下各 8 的内边距)，与上面六行的输入框同高。裸 `DropdownButton` 会长到 48
     //    (DropdownMenuItem 自带 48 的最小高度)，底下还压着一条 1 像素的 #BDBDBD
     //    浅灰下划线 —— 那条线正是靠 DropdownButtonHideUnderline 关掉的。
     expect(

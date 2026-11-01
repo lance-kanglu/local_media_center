@@ -6,6 +6,7 @@ import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_platform.dart';
 import '../../utils/tag_search.dart';
+import '../../widgets/control_text_field.dart';
 import '../../widgets/control_slot.dart';
 import '../../widgets/picker_actions.dart';
 import 'settings_panel.dart';
@@ -354,11 +355,10 @@ class _TagPool extends StatelessWidget {
           Row(
             children: <Widget>[
               Expanded(
-                child: TextField(
-                  key: inputKey,
+                child: ControlTextField(
+                  fieldKey: inputKey,
                   controller: controller,
                   enabled: enabled,
-                  style: const TextStyle(fontSize: 13),
                   decoration: const InputDecoration(hintText: '输入名称'),
                   onSubmitted: enabled ? onAdded : null,
                 ),

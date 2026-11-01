@@ -1,3 +1,5 @@
+import '../../widgets/control_text_field.dart';
+
 import 'package:flutter/material.dart';
 
 import '../../models/media_library.dart';
@@ -161,10 +163,9 @@ class _SearchField extends StatelessWidget {
     return SizedBox(
       width: 250,
       height: AppTheme.controlHeight,
-      child: TextField(
+      child: ControlTextField(
         controller: controller,
         onChanged: state.catalog.setQuery,
-        style: const TextStyle(fontSize: 13),
         decoration: InputDecoration(
           hintText: '搜索标题 / 标签 / 文件名',
           contentPadding: const EdgeInsets.symmetric(

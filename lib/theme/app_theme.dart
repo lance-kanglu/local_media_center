@@ -138,6 +138,13 @@ class AppTheme {
   /// 字数一多就会被裁。
   static const double controlHeight = 36;
 
+  /// 输入框文字的行高固定为 20：配合 inputDecorationTheme 的上下各 8 内边距，
+  /// 输入框正好是 [controlHeight] (36)，不会随字体自带的行高忽高忽低。
+  static const TextStyle inputTextStyle = TextStyle(
+    fontSize: 13,
+    height: 20 / 13,
+  );
+
   /// 海报圆角。
   static const double posterRadius = 10;
 
@@ -379,10 +386,12 @@ class AppTheme {
         filled: true,
         fillColor: surfaceHigh,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 12,
-          vertical: 12,
-        ),
+        // HarmonyOS Sans 在 13 号下的行高约 20；纵向内边距留 8 正好凑到 36，
+        // 12 会把输入框撑到 44，旁边的按钮 (ControlSlot 36) 就矮一截。
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        // 测试字体行高只有 13，光靠 contentPadding 会得到 29；钉住下限保证
+        // 输入框在任何字体下都是 AppTheme.controlHeight。
+        constraints: const BoxConstraints(minHeight: controlHeight),
         hintStyle: fontBase.copyWith(color: textSecondary, fontSize: 13),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(8),
