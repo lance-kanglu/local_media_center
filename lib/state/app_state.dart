@@ -135,16 +135,26 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// 从系统设置回到前台时调用：权限从无到有就补一轮扫描。
+  /// 从后台回到前台时调用：权限从无到有就补一轮扫描，并结算待确认的播放记录。
   ///
   /// 用户在「所有文件访问」的开关页里点完回来，应用拿不到任何回调，只能靠
   /// 生命周期事件重新检查一次。
   Future<void> onResumed() async {
+    // 回到前台 = 播放器没起来 (「打开方式」被取消)：丢掉待写的播放记录。
+    player.noteAppForeground();
     final bool before = storage.granted;
     await storage.refresh();
     if (!before && storage.granted && config.settings.libraries.isNotEmpty) {
       await library.rescan();
     }
+  }
+
+  /// 应用退到后台时调用 (hidden / paused)。
+  ///
+  /// Android 上「交给系统播放」之后只有这里能证明播放器真的盖了上来 —— 播放记录
+  /// 在此时才落盘，见 `PlaybackConfirmation`。反复进出后台时是幂等的。
+  Future<void> onBackground() async {
+    await player.noteAppBackground();
   }
 
   /// 移除媒体库并立即扫描。

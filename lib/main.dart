@@ -79,11 +79,22 @@ class _LocalMediaCenterAppState extends State<LocalMediaCenterApp>
     super.dispose();
   }
 
-  /// 从系统设置里开完「所有文件访问」回来时要重新检查，并补一轮扫描。
+  /// 生命周期分发：回前台重新检查权限，退到后台结算待确认的播放记录。
+  ///
+  /// Android 上「交给系统播放」会先弹「打开方式」：取消时只会 inactive → resumed，
+  /// 选中播放器才会 inactive → hidden/paused。播放记录靠这个差别决定写不写
+  /// (见 `PlaybackConfirmation`)。
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) {
-      unawaited(_state.onResumed());
+    switch (state) {
+      case AppLifecycleState.resumed:
+        unawaited(_state.onResumed());
+      case AppLifecycleState.hidden:
+      case AppLifecycleState.paused:
+        unawaited(_state.onBackground());
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
     }
   }
 

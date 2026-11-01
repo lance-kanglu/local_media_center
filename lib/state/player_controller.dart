@@ -8,6 +8,7 @@ import '../models/player_kind.dart';
 import '../models/resume_point.dart';
 import '../services/dandanplay_launcher.dart';
 import '../services/mpv_launcher.dart';
+import '../services/playback_confirmation.dart';
 import '../services/player_launcher.dart';
 import '../services/settings_store.dart';
 import '../services/watch_later_store.dart';
@@ -27,7 +28,9 @@ class PlayerController extends ChangeNotifier {
     MpvConsoleCheckHandler? consoleCheckHandler,
     DandanplayProbeHandler? dandanplayProbeHandler,
     WatchLaterStore? watchLater,
+    PlaybackConfirmation? playbackConfirmation,
   }) : _playHandler = playHandler ?? PlayerLauncher.play,
+       _confirmation = playbackConfirmation ?? PlaybackConfirmation(),
        _detectHandler =
            detectHandler ??
            ((String preferred) => MpvLauncher.detect(preferred: preferred)),
@@ -53,6 +56,9 @@ class PlayerController extends ChangeNotifier {
 
   /// mpv 的续播记录，用来回答「上次看到第几集」。
   final WatchLaterStore _watchLater;
+
+  /// Android 上「交给系统播放」的播放记录确认门 (见 [PlaybackConfirmation])。
+  final PlaybackConfirmation _confirmation;
 
   /// 解析过的续播快照与它对应的目录指纹，见 [_watchLaterSnapshot]。
   WatchLaterSnapshot? _watchLaterSnapshotCache;
@@ -276,7 +282,7 @@ class PlayerController extends ChangeNotifier {
         (MediaEpisode episode) => episode.path == result.firstPlayedPath,
         orElse: () => episodes.first,
       );
-      await _settings.update(
+      Future<void> record() => _settings.update(
         (AppSettings current) => current.withRecent(
           RecentPlay(
             episodePath: started.path,
@@ -287,9 +293,23 @@ class PlayerController extends ChangeNotifier {
           ),
         ),
       );
+      // Android 上「交给系统」只保证 Intent 发出去了：系统可能先弹「打开方式」，
+      // 用户取消时也算成功。那条路要等应用真的退到后台才算播了 (见
+      // [PlaybackConfirmation])；mpv / 弹弹 play 直接把进程拉起来，不必等。
+      if (AppPlatform.isAndroid) {
+        await _confirmation.expect(record);
+      } else {
+        await record();
+      }
     }
     return result;
   }
+
+  /// 应用退到后台 (hidden / paused)：确认「交给系统播放」确实发生了。
+  Future<void> noteAppBackground() => _confirmation.enteredBackground();
+
+  /// 应用回到前台：没等到后台就回来的，说明选择器被取消，丢掉待写的记录。
+  void noteAppForeground() => _confirmation.returnedToForeground();
 
   /// 从续播点接着看：把该集及其之后的集数一起交给播放器。
   ///
@@ -461,6 +481,13 @@ class PlayerController extends ChangeNotifier {
     }
     return '有 $unreadable 个 mpv 续播条目解读不了 (mpv 写下的格式本程序认不出)，'
         '相关作品改按应用内的播放记录续播';
+  }
+
+  @override
+  void dispose() {
+    // 关掉时还没确认的记录直接丢掉：没落盘就是没记，宁缺毋滥。
+    _confirmation.dispose();
+    super.dispose();
   }
 
   /// 找出这些集数所属的入口目录，用来取该目录的外挂字幕搜索路径。

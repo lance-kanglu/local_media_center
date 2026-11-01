@@ -12,6 +12,7 @@ import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/player_controller.dart';
+import 'package:local_media_center/utils/app_platform.dart';
 import 'package:local_media_center/state/settings_controller.dart';
 
 import 'test_helpers.dart';
@@ -125,6 +126,95 @@ void main() {
     final RecentPlay recent = config.settings.recent.single;
     expect(recent.episodePath, second);
     expect(recent.episodeLabel, episodes[1].label);
+  });
+
+  group('Android 交给系统播放：记录要等应用真的退到后台', () {
+    /// Android 的 ACTION_VIEW 只保证 Intent 发出去了：系统先弹「打开方式」，
+    /// 用户取消时壳也返回成功。真机 (TB371FC) 上逐条记过生命周期 —— 弹出选择器
+    /// 只有 inactive、取消直接 resumed；选中播放器才是 inactive → hidden → paused。
+    late PlayerController player;
+    late SettingsController config;
+
+    setUp(() async {
+      AppPlatform.debugSetAndroid(true);
+      final InMemorySettingsStore store = InMemorySettingsStore(
+        const AppSettings(playerKind: PlayerKind.system),
+      );
+      config = SettingsController(store: store);
+      await config.load();
+      player = PlayerController(
+        config,
+        playHandler: (PlayRequest request) async =>
+            PlayResult.success(null, request.episodes.length),
+        detectHandler: (String preferred) async => null,
+        consoleCheckHandler: (String path) async => false,
+        watchLater: WatchLaterStore(
+          settingsStore: SettingsStore(overrideDirectory: sandbox),
+        ),
+      );
+      await player.detect();
+    });
+
+    tearDown(() {
+      AppPlatform.debugSetAndroid(null);
+      player.dispose();
+    });
+
+    Future<List<MediaEpisode>> playOne() async {
+      final List<MediaEpisode> episodes = <MediaEpisode>[
+        episodeOf(videoFile('片名 [01].mp4')),
+      ];
+      final PlayResult result = await player.play(seriesOf(episodes), episodes);
+      expect(result.ok, isTrue);
+      return episodes;
+    }
+
+    test('刚发起播放时先不写记录 (选择器可能被取消)', () async {
+      await playOne();
+      expect(config.settings.recent, isEmpty);
+      expect(player.recentPlays, isEmpty);
+    });
+
+    test('选择器被取消 (直接回到前台) 时不写记录', () async {
+      await playOne();
+      player.noteAppForeground();
+      expect(config.settings.recent, isEmpty, reason: '没播就不该有「继续观看」');
+    });
+
+    test('应用退到后台 (播放器真的起来了) 才落盘', () async {
+      final List<MediaEpisode> episodes = await playOne();
+      await player.noteAppBackground();
+      final RecentPlay recent = config.settings.recent.single;
+      expect(recent.episodePath, episodes.single.path);
+      expect(recent.title, '片名');
+    });
+
+    test('回复晚于 paused 时立刻落盘，不留一条永远等不到确认的记录', () async {
+      // 播放器起得比平台通道的回复还快：play() 返回前应用已经在后台。
+      await player.noteAppBackground();
+      await playOne();
+      expect(config.settings.recent, hasLength(1));
+    });
+
+    test('回到前台后再进后台不会把丢弃的记录捡回来', () async {
+      await playOne();
+      player.noteAppForeground();
+      await player.noteAppBackground();
+      expect(config.settings.recent, isEmpty);
+    });
+  });
+
+  test('其它平台 (mpv / 弹弹 play) 起播后立即写记录', () async {
+    AppPlatform.debugSetAndroid(false);
+    addTearDown(() => AppPlatform.debugSetAndroid(null));
+    final List<PlayRequest> played = <PlayRequest>[];
+    final env = await makePlayer(playLog: played);
+    final List<MediaEpisode> episodes = <MediaEpisode>[
+      episodeOf(videoFile('片名 [01].mp4')),
+    ];
+
+    await env.player.play(seriesOf(episodes), episodes);
+    expect(env.player.recentPlays, hasLength(1));
   });
 
   test('默认播放器是 mpv，探测到的路径进了播放请求', () async {
