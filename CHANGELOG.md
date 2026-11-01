@@ -2,6 +2,15 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.38.3
+
+**详情页操作按钮统一为桌面的 32 高** (用户报告)：
+
+- **现象**：Android 详情页「播放全部 / 复制路径 / 收藏」这一排比 Windows 高 16 像素 (48 vs 32)。
+- **root cause**：Android 默认 `standard` 密度 + `MaterialTapTargetSize.padded`，按钮外框被撑到 48；Windows 是 `compact` + `shrinkWrap`，只有 32。详情页这一排没有套 `ControlSlot`，于是直接跟着平台差异走。
+- **修复**：这一排的 `Wrap` 局部套一层 `Theme`，把 `visualDensity` 与 `materialTapTargetSize` 钉成桌面那档；实心与描边按钮同高，设置页的 36 高输入框 / 按钮不受影响。
+- **验证**：`test/detail_hero_test.dart` 断言播放按钮与复制按钮同高且小于 40；Android 真机截图和 Windows 端一致。
+
 ### v1.38.2
 
 **统一输入框、添加按钮与应用按钮的高度** (用户报告)：
