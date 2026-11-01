@@ -57,7 +57,15 @@ Android 移植的后续工作。当前基线是 **v1.37** (commit `246a095`，ta
 - [x] 「继续观看」长按唤出小叉后，点空白处收起 (现在只能再长按一次)。
 - [x] `integration_test` 真机冒烟：自定义入口预置 config，跑墙 → 详情 → 播放 Intent。
 - [ ] Android 15/16 的 edge-to-edge 与 `targetSdk 36` 行为 (当前只在 Android 14 上验过)。
-- [ ] release 签名与 `--split-per-abi` (决策是暂缓，等要分发时再做)。
+- [x] release 签名与 `--split-per-abi` (决策是暂缓，等要分发时再做) —— 体积与 release/debug 的启动对照已实测，取舍不变。
+
+## 第三组实测记录 (2026-11-01, TB371FC / Android 14)
+
+- **预测性返回**：开 `enableOnBackInvokedCallback` 后，详情页左缘右滑回墙、海报墙左缘右滑回桌面、返回键照常回墙；刻意不接 `PredictiveBackPageTransitionsBuilder` (会把几何动画带回页面转场，与性能不变量冲突)。
+- **小叉收回**：长按「继续观看」卡片 → 小叉出现；点海报墙空白处 → 小叉消失、记录仍在。
+- **真机冒烟**：`flutter test integration_test/android_smoke_test.dart -d HA20V1TT` 1 条通过 (首次 Gradle 编译 196 s，之后安装 6 s)。注意它会把 `app-debug.apk` 换成测试入口包并在收尾卸载应用 —— 之后要重新 `flutter build apk --debug` 安装并重授「所有文件访问」。
+- **release 对照** (同一台机、同一个 500 入口的库)：冷启动 `am start -W` TotalTime **326 / 333 / 385 ms** (debug 1454 ms)；500 入口冷扫 **2451 ms** (debug 2473 ms) —— 扫描是 I/O + isolate 主导，AOT 没带来差别；整墙 PSS 约 **302 MB** (debug 338 MB)；启动画面深色段 debug 约 1.4 s、release 约 0.3 s。
+- **APK 体积**：debug 全 ABI **171.1 MB**；release 全 ABI **67.2 MB**；`--split-per-abi` 的 arm64 **33.3 MB** / armv7 30.7 MB / x86_64 34.8 MB。
 
 ## 明确不做
 

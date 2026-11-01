@@ -26,6 +26,11 @@ import 'package:local_media_center/widgets/poster_card.dart';
 /// 与 `test/` 里的 widget 测试的区别在于**真的跑在设备上**：真实 isolate 扫描、
 /// 真实文件系统、真实字体与渲染。播放这一环换成记录用的替身 —— 冒烟不该把 VLC
 /// 拉起来盖住应用 (那样后续断言也就没法做了)；这里断言的是「请求构造对了」。
+///
+/// **跑完之后 `build/app/outputs/flutter-apk/app-debug.apk` 会被换成测试入口包**
+/// (命令用这个测试当 entrypoint 编译)，而且 `flutter test` 收尾会卸载应用 ——
+/// 想在设备上接着手测，先 `flutter build apk --debug` 再装一次，并把
+/// 「所有文件访问」重新授权 (卸载会带走进度、收藏与 appop)。
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
