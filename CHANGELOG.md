@@ -2,6 +2,17 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.37
+
+**移植到 Android 真机 (TB371FC / Android 14)** (用户要求)：
+
+- **同一个 Flutter 工程加 Android 壳**：界面、扫描、解析、缓存全部复用，平台边界收在 `PlatformBridge` / `StorageAccess` / `PlayerKind.available` 三处。配置目录改从 `Context.filesDir` 取 —— 不这么走会退到临时目录，重启即丢；
+- **播放只有「系统默认」一档**：`FileProvider` 产出 `content://` 再发 `ACTION_VIEW`，一次只起播第一集；Android 上跳过 `watch_later` 探测，续播点退回 `RecentPlay` (只到集，没有集内进度)；
+- **全盘访问是前置条件**：未授权时首页显示授权引导页 (`StoragePermissionPane`) 而不是空墙，从系统设置回来由 `AppState.onResumed` 重查并补扫。选目录走 SAF，把 `DocumentsContract` 的 tree id 换算成 `/storage/...` 真实路径；
+- **触摸与排版**：锁横屏 + 沉浸式全屏；「继续观看」长按卡片唤出小叉 (命中区 36)；标签改 `LongPressDraggable`，并关掉触摸端 Tooltip 的长按 (它会和拖拽抢手势)；详情页隐藏「打开目录」；字体改 Roboto + Noto CJK 回退链，系统字号缩放夹在 1.2；
+- **拼音排序**：`tool/generate_pinyin_table.py` 生成 20992 码点 / 410 音节的表 (约 65 KB Dart 源码)，`TextCollator` 在 Android 上按音节比较；Windows 仍走 `CompareStringEx`；
+- **实测**：真机 3 部作品扫描 561 ms，缓存复用后 83~182 ms；15 部作品的海报墙滚动帧间隔中位 8.3 ms (120 Hz)，126 帧无一超过 16.7 ms；SAF 选目录换算出的路径与手写一致，VLC 正常播放 `content://` 视频；debug APK 含 3 个 ABI 约 163 MiB。
+
 ### v1.36
 
 **「继续观看」按作品去重，并给卡片配上单独删除 (悬停小叉 + 键盘)** (用户要求 + 代码审核)：

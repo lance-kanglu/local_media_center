@@ -4,9 +4,9 @@
 
 ## 项目速览
 
-Flutter Windows 桌面应用：扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集。播放交给用户在「设置 → 播放器」里选的那一档 (mpv / 弹弹 play / 系统默认)，元数据全部由目录名与文件名推断，**不做任何刮削**。
+Flutter Windows 桌面 / Android 平板应用：扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集。播放交给用户在「设置 → 播放器」里选的那一档 (Windows 上是 mpv / 弹弹 play / 系统默认，Android 上只有系统默认)，元数据全部由目录名与文件名推断，**不做任何刮削**。
 
-**运行时零第三方依赖**是项目的明确取舍：只用 Flutter SDK 与 `dart:io` / `dart:ffi` 标准库，平台能力自建 (选择器在 `windows/runner` 里用 C++ 调 `IFileOpenDialog`，中文排序 FFI 调 `CompareStringEx`，PE 头解析手写)。引入任何 pub 依赖前先想清楚是否值得打破这条。
+**运行时零第三方依赖**是项目的明确取舍：只用 Flutter SDK 与 `dart:io` / `dart:ffi` 标准库，平台能力自建 (选择器在 `windows/runner` 里用 C++ 调 `IFileOpenDialog`，中文排序 FFI 调 `CompareStringEx`，PE 头解析手写；Android 侧的通道在 `MainActivity.kt`，拼音排序表由脚本生成)。引入任何 pub 依赖前先想清楚是否值得打破这条。
 
 ## 常用命令
 
@@ -18,6 +18,8 @@ python utils/test.py           # 跑测试 (见下文「测试」)
 flutter test test/xxx_test.dart          # 单跑某个套件 (也可能碰上抖动)
 flutter test test_integration/mpv_launch_test.dart   # 真实拉起 mpv 的端到端用例
 flutter build windows --release          # 构建产物在 build\windows\x64\runner\Release\
+flutter build apk --debug                # Android 调试包 (真机)
+flutter run -d <设备序列号>               # Android 真机调试
 pwsh -File utils/smoke_shell.ps1         # C++ 壳冒烟 (原生单测 + 真进程全屏切换)
 flutter run -d windows                   # 开发调试
 ```
@@ -52,6 +54,8 @@ lib/
     system_player_launcher.dart # 「系统默认」：把文件交给系统 (只带起播那一集)
     shell_open.dart          # 交给系统打开的 Dart 侧，壳实现在 runner/shell_open.cpp
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
+    platform_bridge.dart     # Android 平台通道：filesDir / 全盘访问 / SAF / ACTION_VIEW
+    storage_access.dart      # 「所有文件访问」状态 (Android 11+)；其它平台恒为已授权
     settings_store.dart      # config.json 原子写入 + 备份恢复
     scan_cache.dart          # 扫描结果缓存 (scan_cache.json)：启动先出墙，
                              #   后台重扫刷新；指纹失效见 LibraryController
@@ -66,8 +70,12 @@ lib/
                              #   (config / library / catalog / player)，界面直接找
                              #   对应控制器，别再往门面上加转发
   theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
+  utils/app_platform.dart    # 平台判定 (测试可 debugSetAndroid 覆盖)
+  utils/app_paths.dart       # 应用数据目录：Android 取 Context.filesDir
+  utils/pinyin_collator.dart # Android 拼音排序；表在 pinyin_table.dart (脚本生成，别手改)
   screens/
     home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页
+                                    #   权限缺失时用 storage_permission_pane.dart 占位
     detail_screen.dart + detail/    # 详情页：背景 / 主视觉 / 版本 / 选集
     settings_screen.dart + settings/  # 设置页：媒体库 / 播放器 / 标签知识 / 命名规则 / 扫描规则
                              #   + 顶栏的「关于」对话框 (settings_about_dialog.dart)
@@ -78,10 +86,13 @@ test_integration/            # 真实拉起 mpv 的端到端用例，不进 flut
 tool/
   transition_profile.dart    # 转场性能测量台 (profile 模式跑)
   scroll_profile.dart        # 滚动性能测量台 (profile 模式跑)
-  generate_icon.py           # icon_windows.png → windows 多尺寸 .ico
+  generate_icon.py           # icon_windows.png → Windows .ico + Android mipmap / 自适应图标
+  generate_pinyin_table.py   # 生成 Android 排序用的拼音表 (uv + pypinyin)
 utils/                       # build / drop / install / smoke_shell 是 PowerShell
                              #   (编译打包与 C++ 壳冒烟)；test.py 是 Python ——
                              #   测试包装脚本，理由见「测试稳定性」
+android/                     # Android 壳：Manifest / 图标 / MainActivity 里的平台通道
+                             #   (filesDir、全盘访问、SAF 选目录、FileProvider + ACTION_VIEW)
 windows/runner/              # C++ 壳：窗口、全屏、--windowed、folder_picker 与
                              #   shell_open (交给系统打开) 两条方法通道
 windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式无框架测试
@@ -98,6 +109,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - 扫描走同步通道 `LibraryScanner.scanWithoutIsolate` (即 `scanSync`)；
 - 图片解码由 `debugSkipMediaImageLoading` 关闭；
 - mpv 探测 / 控制台检查 / 播放动作 / 弹弹 play 探测 (真实现跑 `reg.exe`) 全部经 `AppState` 构造参数注入替身；
+- 存储权限状态注入已授权的 `StorageAccess` (`testAppState` 默认已注入)；Android 平台覆盖的用例不要真的发 `local_media_center/platform` 通道，FakeAsync 里等不到回复会让整个套件 `did not complete`；
 - 扫描缓存注入 `NullScanCacheStore` / `InMemoryScanCacheStore`（`FileScanCacheStore` 是真实异步文件 I/O）；
 - **悬停 / 聚焦类的用例要在 `setUp` 里钉住高亮模式**：`FocusableActionDetector` 的悬停回调被 `FocusManager.highlightMode` 门控 —— 桌面端 (Windows) 初始是 `traditional`，鼠标一停上去就亮；测试环境按 android 解析、初始是 `touch`，而且一旦有过指针按下就更回不去，**悬停回调根本不会触发**。写 `FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional` 才测的是真机那一档 (`test/detail_episodes_test.dart` / `test/detail_cover_flow_test.dart` 都这么做)；不钉住的话，悬停相关的断言测的是一个真机上不存在的状态 (v1.17 踩过：悬停换封面的用例一直是「没换」)。
 
@@ -120,7 +132,20 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 
 **这个包装脚本是 Python 而不是 PowerShell (v1.28 换的)，别再改回去**：pwsh 7 在 Windows 上按**控制台代码页** (本机 GBK) 写重定向 / 管道输出，按 UTF-8 读它的父进程 (AI coding 工具、CI) 拿到的是乱码；Python 侧 `sys.stdout.reconfigure(encoding='utf-8')` 一次就够。PowerShell 的坑与实测矩阵见 `powershell-windows-pitfalls` 技能；脚本行为与旧版逐条对齐 (判据、三轮重试、逐套件策略、`--concurrency=1`、taskkill 清残留)，唯一的额外要求是本机有 `python` (≥3.8，只用标准库)。
 
-## 打包分发 (utils 三脚本)
+## Android 端 (平台边界)
+
+同一个工程带 `android/` 壳：Android 11+、锁横屏、沉浸式全屏。界面、扫描、解析、缓存与 Windows 共用，改平台相关代码前看这几条：
+
+- **平台判定只走 `AppPlatform`** (`utils/app_platform.dart`)，业务代码里别散落 `Platform.isAndroid`；测试用 `debugSetAndroid(true/false)` 覆盖。`main.dart` 的启动分支是例外 (只在真机跑)。
+- **播放**：Android 只有 `PlayerKind.system` (`PlayerKind.available` 是唯一来源)，配置里的 mpv / 弹弹 play 在读取时夹到 `system`。`ShellOpen` → `PlatformBridge.openFile` → Kotlin `FileProvider` + `ACTION_VIEW`；一次只起播一集，**没有集内进度**。别在 Android 上复活 `watch_later` (`PlayerController._watchLaterSnapshot` 里有提前返回)。
+- **配置目录**：只认 `AppPaths.dataDirectory` (壳给的 `Context.filesDir`)。`resolveAppDataDirectory()` 的 `%APPDATA%` 分支只服务 Windows；Android 上读环境变量会落到临时目录，重启即丢。
+- **全盘访问**：扫描前 `StorageAccess` 必须已授权；未授权时首页显示 `StoragePermissionPane`，不许退化成「没有找到海报入口」。从系统设置回来靠 `AppState.onResumed` 重查并补扫。
+- **选目录**：`FolderPicker.pickFolder` 在 Android 上走 SAF，Kotlin 把 tree URI 换算成 `/storage/...` 真实路径；换算不出来返回 `unmappable_path`。`file_paths.xml` 用 `<root-path>` 是为了覆盖 SD 卡，读权限只随单次 Intent 下发。
+- **触摸替代悬停**：任何「悬停才出现」的操作在 Android 上都要有长按或常驻入口 (继续观看的小叉 = 长按卡片；标签归类 = 长按后拖)。`Tooltip` 触摸端会吃长按、与 `LongPressDraggable` 抢手势，用 `tagTooltipTriggerMode()` 关掉。
+- **字体与排序**：Android 主字体 Roboto，汉字仍走 `fontFamilyFallback`；`TextCollator` 在 Android 上走 `PinyinCollator`，表由 `tool/generate_pinyin_table.py` 生成，**别手改 `pinyin_table.dart`**。Windows 的 `CompareStringEx` 路径不动。
+- **构建**：`flutter build apk --debug`，产物在 `build/app/outputs/flutter-apk/`。`android/app/build.gradle.kts` 刻意不写 `ndkVersion` (没有原生代码)；Flutter 3.47 + AGP 9.1 会强制装 NDK 28.2，若 `sdkmanager` 报 `Package ... not found`，用新版 CLI 的包路径分隔符 `ndk/28.2.13676358` (不是 `;`)。
+
+## 打包分发 (Windows，utils 三脚本)
 
 `utils\` 下三个 PowerShell 脚本串起 **编译 → 打包 → 安装** 链路：
 
@@ -199,13 +224,7 @@ pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 
   引擎入口的桩经 `windows\runner_tests\shim\flutter_windows.h` 提供：真头文件把入口声明成 `dllimport`，调用点走 `__imp_` 导入桩，普通定义接不上 (实测 LNK2019，`FLUTTER_DESKTOP_LIBRARY` 转发也不行) —— shim 只声明壳用到的两个入口 (`FlutterDesktopGetDpiForMonitor` / `FlutterDesktopResyncOutputStreams`)、普通链接，测试里给桩并把 DPI 钉在 96，尺度相关断言才有确定值。cmake 不在 `Path`，脚本按 vswhere 定位 VS 自带的那份。选择器的 `IFileOpenDialog` 要人对着对话框点，不进冒烟 (Dart 侧已有 `folder_picker_test.dart`)；真进程冒烟会在屏幕上闪出应用窗口几秒，属预期。
 
-- **应用图标**：源是仓库根目录的 `icon_windows.png` (256 × 256)，替换后跑：
-
-  ```bash
-  uv run --with pillow --no-project python tool/generate_icon.py
-  ```
-
-  脚本把它降采样成多尺寸 `windows\runner\resources\app_icon.ico`，构建时由 `Runner.rc` 嵌进可执行文件。
+- **应用图标**：源是仓库根目录的 `icon_windows.png` (256 × 256)，替换后跑 `uv run --with pillow --no-project python tool/generate_icon.py`。脚本同时产出 Windows 的多尺寸 `.ico` 与 Android 的 `mipmap-*/ic_launcher*.png`、自适应图标 (`mipmap-anydpi-v26/`：前景只留金色图形，背景色是 `ic_launcher_background`)。
 
 ## 性能不变量 (有测试守着)
 
