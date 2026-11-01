@@ -12,7 +12,7 @@ import 'platform_bridge.dart';
 class StorageAccess extends ChangeNotifier {
   StorageAccess({
     Future<bool> Function()? hasAccess,
-    Future<void> Function()? request,
+    Future<bool> Function()? request,
   }) : _hasAccess = hasAccess ?? _defaultHasAccess,
        _request = request ?? _defaultRequest;
 
@@ -29,21 +29,23 @@ class StorageAccess extends ChangeNotifier {
     }
   }
 
-  static Future<void> _defaultRequest() async {
+  /// 打开系统的开关页；返回有没有真的打开 (见 [PlatformBridge.requestAllFilesAccess])。
+  static Future<bool> _defaultRequest() async {
     if (!AppPlatform.isAndroid) {
-      return;
+      return true;
     }
     try {
-      await PlatformBridge.requestAllFilesAccess();
+      return await PlatformBridge.requestAllFilesAccess();
     } on MissingPluginException {
-      // 测试环境没有原生侧。
+      // 测试环境没有原生侧：当作已打开，界面不必再教用户去哪里找。
+      return true;
     } on PlatformException {
-      // 打不开设置页时界面保持原状，用户还可以手动去系统设置里开。
+      return false;
     }
   }
 
   final Future<bool> Function() _hasAccess;
-  final Future<void> Function() _request;
+  final Future<bool> Function() _request;
 
   bool _granted = true;
   bool _checked = false;
@@ -66,8 +68,12 @@ class StorageAccess extends ChangeNotifier {
   }
 
   /// 打开系统设置页，等用户回来后再 [refresh] 一次。
-  Future<void> request() async {
-    await _request();
+  ///
+  /// 返回值是「系统里有没有真的打开某个页面」：false 表示这个 ROM 两个标准
+  /// Intent 都不认，界面要改成教用户手动去找 (见 `openAllFilesAccessSettings`)。
+  Future<bool> request() async {
+    final bool opened = await _request();
     await refresh();
+    return opened;
   }
 }

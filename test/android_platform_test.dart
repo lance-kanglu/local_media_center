@@ -5,7 +5,14 @@ import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/services/folder_picker.dart';
 import 'package:local_media_center/services/platform_bridge.dart';
 import 'package:local_media_center/services/settings_store.dart';
+import 'package:local_media_center/screens/home/storage_permission_pane.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
+import 'package:local_media_center/state/app_scope.dart';
+import 'package:local_media_center/state/app_state.dart';
+import 'package:local_media_center/theme/app_theme.dart';
+
+import 'test_helpers.dart';
+
 import 'package:local_media_center/services/shell_open.dart';
 import 'package:local_media_center/services/storage_access.dart';
 import 'package:local_media_center/utils/app_paths.dart';
@@ -174,6 +181,65 @@ void main() {
       await access.request();
       expect(access.granted, isTrue);
       expect(notifications, 2);
+    });
+
+    test('设置页打不开时返回 false，权限状态不变', () async {
+      // 国产 ROM 上三个 Intent 都可能没人接：这时「去开启」什么都不会发生，
+      // 界面要据此改成教用户手动去找，所以 request 得把结果带回来。
+      final StorageAccess access = StorageAccess(
+        hasAccess: () async => false,
+        request: () async => false,
+      );
+      await access.refresh();
+
+      expect(await access.request(), isFalse);
+      expect(access.granted, isFalse);
+    });
+  });
+
+  group('权限引导', () {
+    Future<AppState> pumpPane(
+      WidgetTester tester, {
+      required Future<bool> Function() request,
+    }) async {
+      final AppState state = testAppState(
+        storageAccess: StorageAccess(
+          hasAccess: () async => false,
+          request: request,
+        ),
+      );
+      await state.config.load();
+      await state.storage.refresh();
+      await tester.pumpWidget(
+        AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const Scaffold(body: StoragePermissionPane()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return state;
+    }
+
+    testWidgets('系统里没有直达入口时，说明手动去找的路径', (tester) async {
+      await pumpPane(tester, request: () async => false);
+
+      await tester.tap(find.text('去开启'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('系统里没有直达入口'), findsOneWidget);
+      expect(find.textContaining('所有文件访问'), findsWidgets);
+    });
+
+    testWidgets('设置页能打开时不弹这段说明', (tester) async {
+      await pumpPane(tester, request: () async => true);
+
+      await tester.tap(find.text('去开启'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('系统里没有直达入口'), findsNothing);
     });
   });
 }

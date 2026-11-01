@@ -8,6 +8,7 @@ import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/scan_cache.dart';
+import 'package:local_media_center/services/storage_access.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_state.dart';
 
@@ -233,6 +234,42 @@ void main() {
     expect(error, contains('目录不存在 1 个'));
     expect(error, contains('D:/media/锁着的'), reason: '要给一个能照着找的样本');
     expect(state.library.unreadableDirCountOf('D:/media'), 2);
+  });
+
+  test('没拿到「所有文件访问」时不扫描，授权后回来补扫', () async {
+    // 未授权时扫一轮只会把每个库都记成「权限不足」，还会用一份 0 入口的结果
+    // 覆盖扫描缓存 —— 等用户在系统设置里开完回来再扫。
+    bool granted = false;
+    int scans = 0;
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/media')],
+        hasCompletedFirstRun: true,
+      ),
+      storageAccess: StorageAccess(
+        hasAccess: () async => granted,
+        request: () async => granted = true,
+      ),
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async {
+            scans++;
+            return emptyReport();
+          },
+    );
+
+    await state.bootstrap();
+    expect(scans, 0, reason: '未授权时不扫');
+    expect(state.storage.granted, isFalse);
+
+    granted = true;
+    await state.onResumed();
+    expect(scans, 1, reason: '授权后回到前台补扫一轮');
   });
 
   test('把 Android 系统目录填成媒体库时直接拦住，不留一个 0 入口的库', () async {

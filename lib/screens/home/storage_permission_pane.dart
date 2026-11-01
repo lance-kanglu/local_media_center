@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../state/app_scope.dart';
-import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/storage_access_actions.dart';
 
 /// 没有「所有文件访问」权限时占住海报墙位置的引导面板。
 ///
@@ -13,7 +12,6 @@ class StoragePermissionPane extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = AppScope.of(context);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
@@ -45,11 +43,7 @@ class StoragePermissionPane extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 18),
-              FilledButton.icon(
-                onPressed: state.storage.request,
-                icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                label: const Text('去开启'),
-              ),
+              const OpenAllFilesAccessPrimaryButton(),
             ],
           ),
         ),

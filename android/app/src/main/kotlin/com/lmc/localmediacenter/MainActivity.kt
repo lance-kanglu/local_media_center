@@ -37,10 +37,9 @@ class MainActivity : FlutterActivity() {
         when (call.method) {
             "getDataDirectory" -> result.success(filesDir.absolutePath)
             "hasAllFilesAccess" -> result.success(Environment.isExternalStorageManager())
-            "requestAllFilesAccess" -> {
-                openAllFilesAccessSettings()
-                result.success(null)
-            }
+            // 返回「系统里有没有真的打开某个页面」：国产 ROM 三个 Intent 都可能没人接，
+            // Dart 侧据此从「送你去设置」改成「教你自己去找」。
+            "requestAllFilesAccess" -> result.success(openAllFilesAccessSettings())
             "getStorageRoots" -> result.success(storageRoots())
             "openFile" -> openFile(call.argument("path"), call.argument("mime"), result)
             "pickFolder" -> pickFolder(result)
@@ -49,21 +48,33 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /// 系统里「所有文件访问」的开关页。部分 ROM 没有 app 级入口，退回总开关页。
-    private fun openAllFilesAccessSettings() {
-        val appIntent = Intent(
-            Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-            Uri.parse("package:$packageName"),
+    /// 系统里「所有文件访问」的开关页，返回有没有真的打开。
+    ///
+    /// 依次试三个入口：应用级的「所有文件访问」页、全局的「所有文件访问」页、
+    /// 应用详情页。国产 ROM 常把这项权限收进自家权限管家 (有的连全局页都没有)，
+    /// 三个都打不开时返回 false，由 Dart 侧让用户手动去找 —— 点了「去开启」却
+    /// 什么都不发生，比给一段说明更像是按钮坏了。
+    private fun openAllFilesAccessSettings(): Boolean {
+        val intents = listOf(
+            Intent(
+                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                Uri.parse("package:$packageName"),
+            ),
+            Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION),
+            Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName"),
+            ),
         )
-        try {
-            startActivity(appIntent)
-        } catch (error: ActivityNotFoundException) {
+        for (intent in intents) {
             try {
-                startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-            } catch (_: ActivityNotFoundException) {
-                // 连总开关都没有的 ROM 上只能让用户自己去设置里找。
+                startActivity(intent)
+                return true
+            } catch (_: Exception) {
+                // SecurityException / ActivityNotFoundException 都往下一档退。
             }
         }
+        return false
     }
 
     /// 内部存储与各外置存储的根目录，给「添加媒体库」的快捷入口用。

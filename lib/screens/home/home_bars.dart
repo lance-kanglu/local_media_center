@@ -4,6 +4,7 @@ import '../../models/media_library.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/storage_access_actions.dart';
 import '../../widgets/focus_ring.dart';
 import '../../widgets/focusable_card.dart';
 import '../../widgets/picker_actions.dart';
@@ -75,7 +76,6 @@ class StoragePermissionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final AppState state = AppScope.of(context);
     return Container(
       padding: const EdgeInsets.fromLTRB(kPagePadding, 8, kPagePadding, 8),
       decoration: const BoxDecoration(
@@ -98,11 +98,7 @@ class StoragePermissionBar extends StatelessWidget {
               style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
             ),
           ),
-          TextButton.icon(
-            onPressed: state.storage.request,
-            icon: const Icon(Icons.open_in_new_rounded, size: 15),
-            label: const Text('去开启'),
-          ),
+          const OpenAllFilesAccessButton(),
         ],
       ),
     );

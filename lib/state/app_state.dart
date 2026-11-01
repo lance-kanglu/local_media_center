@@ -123,7 +123,9 @@ class AppState extends ChangeNotifier {
     _booting = false;
     notifyListeners();
 
-    if (config.settings.libraries.isNotEmpty) {
+    // 没拿到「所有文件访问」时不扫：这一轮只会把每个库都记成「权限不足」，
+    // 还会用一份 0 入口的结果覆盖掉扫描缓存。授权后回来由 [onResumed] 补扫。
+    if (storage.granted && config.settings.libraries.isNotEmpty) {
       await library.rescan();
     }
 

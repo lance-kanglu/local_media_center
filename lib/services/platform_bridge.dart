@@ -24,8 +24,12 @@ class PlatformBridge {
   }
 
   /// 打开系统的「所有文件访问」开关页；用户回来之后由调用方重新检查。
-  static Future<void> requestAllFilesAccess() {
-    return channel.invokeMethod<void>('requestAllFilesAccess');
+  ///
+  /// 返回系统里有没有真的打开某个页面：国产 ROM 常把这项权限收进自家权限管家，
+  /// 两个标准 Intent (应用级 / 全局级) 都可能没人接，壳会再退一步试图打开应用详情页。
+  /// 全都打不开时返回 false，界面据此给出「手动去找」的说明，而不是让按钮看着失灵。
+  static Future<bool> requestAllFilesAccess() async {
+    return await channel.invokeMethod<bool>('requestAllFilesAccess') ?? false;
   }
 
   /// 内部存储与各外置存储的根目录。

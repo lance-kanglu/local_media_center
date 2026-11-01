@@ -12,6 +12,7 @@ import '../state/app_state.dart';
 import '../utils/app_platform.dart';
 import 'add_library_dialog.dart';
 import 'manual_path_dialog.dart';
+import 'storage_access_actions.dart';
 
 /// 弹出文件夹选择器，把标签知识名单导出到所选文件夹下的
 /// [tagKnowledgeExportFileName]。
@@ -132,40 +133,8 @@ Future<void> importTagKnowledge(BuildContext context) async {
 ///
 /// Android 11+ 读共享存储必须有这枚特殊权限，而它只能在系统设置里开、没有运行时
 /// 弹窗。其它平台恒为已授权，这里直接放行。
-Future<bool> ensureStorageAccess(BuildContext context, AppState state) async {
-  await state.storage.refresh();
-  if (state.storage.granted) {
-    return true;
-  }
-  if (!context.mounted) {
-    return false;
-  }
-  final bool? go = await showDialog<bool>(
-    context: context,
-    builder: (BuildContext dialogContext) => AlertDialog(
-      title: const Text('需要「所有文件访问」', style: TextStyle(fontSize: 17)),
-      content: const Text(
-        '媒体库在共享存储里。Android 11 起要先开启「所有文件访问」，'
-        '本程序才能扫描目录、把视频交给播放器。\n\n'
-        '点「去开启」后在系统设置里打开开关，返回应用会自动重新检查。',
-        style: TextStyle(fontSize: 13, height: 1.7),
-      ),
-      actions: <Widget>[
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('取消'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text('去开启'),
-        ),
-      ],
-    ),
-  );
-  if (go == true) {
-    await state.storage.request();
-  }
-  return state.storage.granted;
+Future<bool> ensureStorageAccess(BuildContext context, AppState state) {
+  return ensureAllFilesAccess(context, state);
 }
 
 /// 添加一个媒体库：Android 先给「快捷入口 / 系统选择器 / 手动输入」三条路，
