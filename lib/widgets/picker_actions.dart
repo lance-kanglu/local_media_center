@@ -2,12 +2,15 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../models/media_library.dart';
 import '../models/tag_knowledge.dart';
 import '../services/folder_picker.dart';
+import '../services/platform_bridge.dart';
 import '../services/tag_knowledge_transfer.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import '../utils/app_platform.dart';
+import 'add_library_dialog.dart';
 import 'manual_path_dialog.dart';
 
 /// 弹出文件夹选择器，把标签知识名单导出到所选文件夹下的
@@ -165,7 +168,8 @@ Future<bool> ensureStorageAccess(BuildContext context, AppState state) async {
   return state.storage.granted;
 }
 
-/// 弹出文件夹选择器并把选中的文件夹加入媒体库。
+/// 添加一个媒体库：Android 先给「快捷入口 / 系统选择器 / 手动输入」三条路，
+/// 其它平台直接弹原生文件夹选择器。
 Future<void> pickAndAddLibrary(BuildContext context) async {
   final AppState state = AppScope.read(context);
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -179,6 +183,40 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
   final String? initial = state.library.libraries.isEmpty
       ? null
       : state.library.libraries.first.path;
+
+  if (AppPlatform.isAndroid) {
+    // 块存储的根目录已经在壳里备好 (`getStorageRoots`)，点一下就加，比在 SAF 里
+    // 从根目录逐层点到目标快得多。
+    final List<String> roots = await _storageRoots();
+    if (!context.mounted) {
+      return;
+    }
+    final AddLibraryRequest? request = await showAddLibraryDialog(
+      context,
+      roots: roots,
+      existingPaths: <String>[
+        for (final LibraryConfig library in state.library.libraries)
+          library.path,
+      ],
+    );
+    if (request == null || !context.mounted) {
+      return;
+    }
+    switch (request.source) {
+      case AddLibrarySource.directory:
+        await _addLibrary(context, state, messenger, request.path!);
+        return;
+      case AddLibrarySource.manualInput:
+        await _addManually(context, state, messenger);
+        return;
+      case AddLibrarySource.systemPicker:
+        break; // 往下走 SAF
+    }
+  }
+
+  if (!context.mounted) {
+    return;
+  }
   final PickerResult result = await _withPickerHint(
     context,
     () => FolderPicker.pickFolder(title: '选择媒体库文件夹', initialDirectory: initial),
@@ -193,12 +231,47 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
     await _manualPathFallback(context, state, messenger, result);
     return;
   }
+  await _addLibrary(context, state, messenger, result.path!);
+}
 
-  final String? error = await state.library.addLibrary(result.path!);
+/// 存储根目录清单；通道不可用时退回空表 (快捷入口整块不出现，其它两条路照常)。
+Future<List<String>> _storageRoots() async {
+  try {
+    return await PlatformBridge.storageRoots();
+  } catch (_) {
+    return const <String>[];
+  }
+}
+
+/// 添加一个已知路径并给出结果提示。
+Future<void> _addLibrary(
+  BuildContext context,
+  AppState state,
+  ScaffoldMessengerState messenger,
+  String path,
+) async {
+  final String? error = await state.library.addLibrary(path);
   if (error != null) {
     messenger.showSnackBar(SnackBar(content: Text(error)));
-  } else {
-    messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：${result.path}')));
+    return;
+  }
+  messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：$path')));
+}
+
+/// 让用户手动输入路径并添加。[reason] 是「为什么走到这一步」的一句话。
+Future<void> _addManually(
+  BuildContext context,
+  AppState state,
+  ScaffoldMessengerState messenger, {
+  String? reason,
+}) async {
+  final String? added = await showManualPathDialog(
+    context,
+    reason: reason,
+    submit: state.library.addLibrary,
+  );
+  if (added != null && context.mounted) {
+    messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：$added')));
   }
 }
 
@@ -223,15 +296,8 @@ Future<void> _manualPathFallback(
   if (!context.mounted) {
     return;
   }
-  final String? added = await showManualPathDialog(
-    context,
-    // 不预填上一个媒体库的路径：填成已存在的库只会换来一句「已经在列表里」。
-    reason: result.error,
-    submit: state.library.addLibrary,
-  );
-  if (added != null && context.mounted) {
-    messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：$added')));
-  }
+  // 不预填上一个媒体库的路径：填成已存在的库只会换来一句「已经在列表里」。
+  await _addManually(context, state, messenger, reason: result.error);
 }
 
 /// 弹出文件选择器挑一个 mpv 可执行文件。

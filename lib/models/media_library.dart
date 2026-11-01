@@ -328,13 +328,17 @@ class ScanReport {
     (int sum, LibraryScanResult r) => sum + r.reusedEntryCount,
   );
 
-  /// 除封面外，判断媒体库路径是否可用。目录检查走异步 I/O，不阻塞 UI 线程。
-  static Future<String?> validateLibraryPath(String path) async {
+  /// 判断媒体库路径能不能用：空串与「目录不存在」各给一句话，可用时返回 null。
+  ///
+  /// 只做一次同步 `stat`。异步版本 (`await dir.exists()`) 会让「添加媒体库」这条
+  /// 链路在 widget 测试的 FakeAsync 区里永远等不到结果 (见 `test/test_helpers.dart`
+  /// 顶部的硬约束)，而本地路径的一次 stat 不值得为它付这个代价 —— 端到端用例
+  /// 因此能覆盖「点快捷入口 → 真的加进媒体库」。
+  static String? validateLibraryPath(String path) {
     if (path.trim().isEmpty) {
       return '路径不能为空';
     }
-    final Directory dir = Directory(path);
-    if (!await dir.exists()) {
+    if (!Directory(path).existsSync()) {
       return '目录不存在';
     }
     return null;
