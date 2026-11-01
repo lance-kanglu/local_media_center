@@ -12,7 +12,10 @@ Future<void> showAppAboutDialog(BuildContext context) {
     builder: (BuildContext context) => AlertDialog(
       title: const Text('关于', style: TextStyle(fontSize: 17)),
       content: SelectableText(
-        '${AppInfo.name}\n版本 ${AppInfo.versionLabel}',
+        '${AppInfo.name}\n'
+        '版本 ${AppInfo.versionLabel}\n\n'
+        '字体：HarmonyOS Sans (C) Huawei Device Co., Ltd.\n'
+        '字体许可见随应用附带的 LICENSE-HarmonyOS-Sans.txt。',
         style: const TextStyle(fontSize: 13, height: 1.7),
       ),
       actions: <Widget>[

@@ -2,7 +2,7 @@ name: local_media_center
 description: "本地媒体中心：以海报墙浏览本地媒体库，播放交给 mpv，元数据由目录名推断。"
 publish_to: 'none'
 
-version: 1.37.0+38
+version: 1.38.0+39
 
 environment:
   sdk: ^3.13.4
@@ -20,3 +20,13 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # 双端统一字体：HarmonyOS Sans SC 是可变字体 (wght 40~900)，一个文件覆盖
+  # 拉丁与简体汉字；必须先保留原文件不改，许可见 assets/fonts 里的 LICENSE。
+  fonts:
+    - family: HarmonyOS Sans SC
+      fonts:
+        - asset: assets/fonts/HarmonyOS_Sans_SC.ttf
+
+  assets:
+    - assets/fonts/LICENSE-HarmonyOS-Sans.txt
