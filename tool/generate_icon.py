@@ -27,8 +27,9 @@ ANDROID_DENSITIES = {
     "xxxhdpi": (192, 432),
 }
 
-# 自适应图标的前景内容要落在安全区里 (108dp 画布中央 66dp)，留一点余量取 0.60。
-FOREGROUND_SCALE = 0.60
+# 自适应图标的前景内容要落在安全区里 (108dp 画布中央 66dp)。0.52 时
+# 金色图形约 56dp，四周留出约 5dp 余量，圆形 / squircle 遮罩下不会显得太满。
+FOREGROUND_SCALE = 0.52
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = os.path.join(ROOT, "icon_windows.png")
@@ -74,8 +75,16 @@ def write_android(source: Image.Image) -> None:
 
         canvas = Image.new("RGBA", (foreground_size, foreground_size), (0, 0, 0, 0))
         side = max(1, round(foreground_size * FOREGROUND_SCALE))
-        scaled = glyph.copy()
-        scaled.thumbnail((side, side), Image.Resampling.LANCZOS)
+        # 不能用 thumbnail：它不会放大小图，xxxhdpi 下前景会停在源图原尺寸，
+        # 各密度的占比就不一致了。这里显式按最长边缩放到 side。
+        ratio = min(side / glyph.width, side / glyph.height)
+        scaled = glyph.resize(
+            (
+                max(1, round(glyph.width * ratio)),
+                max(1, round(glyph.height * ratio)),
+            ),
+            Image.Resampling.LANCZOS,
+        )
         canvas.alpha_composite(
             scaled,
             (
