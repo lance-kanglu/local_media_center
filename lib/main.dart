@@ -10,6 +10,7 @@ import 'state/app_state.dart';
 import 'theme/app_theme.dart';
 import 'utils/app_paths.dart';
 import 'utils/app_platform.dart';
+import 'widgets/app_ui_scale.dart';
 import 'widgets/back_navigation.dart';
 
 /// 本地媒体中心：以海报墙浏览本地媒体库，播放交给系统里注册的播放器。
@@ -109,7 +110,7 @@ class _LocalMediaCenterAppState extends State<LocalMediaCenterApp>
               child: content,
             );
           }
-          return content;
+          return AppUiScale(child: content);
         },
       ),
     );
