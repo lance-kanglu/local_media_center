@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/home_screen.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
+import 'package:local_media_center/services/library_scanner.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -171,6 +172,39 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(find.text('未收录的目录'), findsOneWidget);
+  });
+
+  testWidgets('读不了的目录：首页说清类别，设置页在行里给出数量', (tester) async {
+    // Windows 上造不出 EACCES (要改 ACL、还会污染临时目录)，用列举替身抛一个
+    // EACCES —— 判据只看 osError 码，与真机上的异常同一套，见
+    // library_scanner_test.dart 的「不可读目录的诊断」。
+    final Directory locked = Directory(
+      '${mixedLibrary.path}${Platform.pathSeparator}锁着的',
+    )..createSync();
+    final List<FileSystemEntity> Function(Directory) fallback =
+        LibraryScanner.listDirectory;
+    LibraryScanner.debugSetDirectoryLister((Directory dir) {
+      if (dir.path == locked.path) {
+        throw FileSystemException(
+          'Cannot open directory',
+          dir.path,
+          OSError('Permission denied', 13),
+        );
+      }
+      return fallback(dir);
+    });
+    addTearDown(() => LibraryScanner.debugSetDirectoryLister(null));
+
+    final AppState state = await bootState(<LibraryConfig>[
+      LibraryConfig(path: mixedLibrary.path),
+    ]);
+    expect(state.library.scanError, contains('权限不足'));
+
+    await pumpScreen(tester, state, const HomeScreen());
+    expect(find.textContaining('个目录读不了'), findsOneWidget);
+
+    await pumpScreen(tester, state, const SettingsScreen());
+    expect(find.textContaining('个海报入口 · 1 个目录读不了'), findsWidgets);
   });
 
   testWidgets('样本封顶时弹窗说明还有多少没列出', (tester) async {

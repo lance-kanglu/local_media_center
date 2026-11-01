@@ -492,4 +492,150 @@ void main() {
       expect(report.libraries.single.entries.single.folderName, 'Android');
     });
   });
+
+  group('不可读目录的诊断', () {
+    /// 「一个入口都没有」要说得清是哪一类：权限不足要去开权限，目录不存在是路径
+    /// 写错，其它是 I/O 问题 (例如被别的进程锁着)。Windows 上造不出 EACCES
+    /// (要改 ACL、还会污染临时目录)，所以这里用
+    /// [LibraryScanner.debugSetDirectoryLister] 换一个按路径抛
+    /// `FileSystemException` 的列举函数 —— 判据只看 `osError` 的码，与真实异常
+    /// 同一套。
+    ///
+    /// 这些用例走 [LibraryScanner.scanSync]：`scan` 把活儿送进独立 isolate，
+    /// 隔离线程拿不到这里换上的替身。
+    setUp(() => LibraryScanner.debugSetDirectoryLister(null));
+
+    tearDown(() => LibraryScanner.debugSetDirectoryLister(null));
+
+    /// 让名字以 [suffix] 结尾的目录列举时抛 `code` 号错误。
+    void failListing(String suffix, int code) {
+      final List<FileSystemEntity> Function(Directory) fallback =
+          LibraryScanner.listDirectory;
+      LibraryScanner.debugSetDirectoryLister((Directory dir) {
+        if (dir.path.endsWith(suffix)) {
+          throw FileSystemException(
+            'Cannot open directory',
+            dir.path,
+            OSError('Permission denied', code),
+          );
+        }
+        return fallback(dir);
+      });
+    }
+
+    ScanReport scanLibrary(String path) {
+      return LibraryScanner.scanSync(<LibraryConfig>[
+        LibraryConfig(path: path),
+      ]);
+    }
+
+    test('子目录读不了时继续扫，并记下类别与路径', () async {
+      writeFile('部分可读/可读作品/Thumbs/Cover.jpg');
+      writeFile('部分可读/可读作品/可读作品 [01].mp4');
+      Directory(
+        '${root.path}${Platform.pathSeparator}部分可读'
+        '${Platform.pathSeparator}锁着的',
+      ).createSync(recursive: true);
+      failListing('锁着的', 13);
+
+      final LibraryScanResult result = scanLibrary(
+        '${root.path}${Platform.pathSeparator}部分可读',
+      ).libraries.single;
+
+      expect(result.ok, isTrue, reason: '一个子目录读不了不该让整库失败');
+      expect(result.entries.single.folderName, '可读作品');
+      expect(result.unreadableDirCount, 1);
+      expect(result.unreadableDirs.single.kind, ScanIssueKind.permissionDenied);
+      expect(result.unreadableDirs.single.path, endsWith('锁着的'));
+    });
+
+    test('库根读不了时整库失败，并说清是权限不足', () {
+      final String library = '${root.path}${Platform.pathSeparator}锁库';
+      Directory(library).createSync();
+      failListing('锁库', 13);
+
+      final LibraryScanResult result = scanLibrary(library).libraries.single;
+
+      expect(result.ok, isFalse);
+      expect(result.error, contains('权限不足'));
+      expect(result.unreadableDirCount, 0, reason: '库根算整库失败，不是「部分读不了」');
+    });
+
+    test('其它 I/O 错误把原始信息带出来', () {
+      final String library = '${root.path}${Platform.pathSeparator}怪库';
+      Directory(library).createSync();
+      failListing('怪库', 32);
+
+      final LibraryScanResult result = scanLibrary(library).libraries.single;
+
+      expect(result.ok, isFalse);
+      expect(result.error, contains('读不了这个目录'));
+    });
+
+    test('Thumbs 读不了时封面为空，但入口照常收录', () {
+      writeFile('坏封面/作品/Thumbs/Cover.jpg');
+      writeFile('坏封面/作品/作品 [01].mp4');
+      failListing('Thumbs', 13);
+
+      final LibraryScanResult result = scanLibrary(
+        '${root.path}${Platform.pathSeparator}坏封面',
+      ).libraries.single;
+
+      final MediaEntry entry = result.entries.single;
+      expect(entry.covers, isEmpty);
+      expect(entry.episodes.length, 1);
+      expect(result.unreadableDirs.single.kind, ScanIssueKind.permissionDenied);
+    });
+
+    test('读不了的样本封顶但计数给全', () {
+      final int total = LibraryScanner.maxUnreadableDirSamples + 5;
+      for (int i = 1; i <= total; i++) {
+        Directory(
+          '${root.path}${Platform.pathSeparator}坏库'
+          '${Platform.pathSeparator}坏 $i',
+        ).createSync(recursive: true);
+      }
+      final List<FileSystemEntity> Function(Directory) fallback =
+          LibraryScanner.listDirectory;
+      LibraryScanner.debugSetDirectoryLister((Directory dir) {
+        if (baseNameOf(dir.path).startsWith('坏 ')) {
+          throw FileSystemException(
+            'Cannot open directory',
+            dir.path,
+            OSError('Permission denied', 13),
+          );
+        }
+        return fallback(dir);
+      });
+
+      final LibraryScanResult result = scanLibrary(
+        '${root.path}${Platform.pathSeparator}坏库',
+      ).libraries.single;
+
+      expect(result.unreadableDirCount, total);
+      expect(
+        result.unreadableDirs.length,
+        LibraryScanner.maxUnreadableDirSamples,
+      );
+    });
+
+    test('错误码归类：权限 / 不存在 / 其它', () {
+      // POSIX (Android) 的 EPERM 1、EACCES 13 与 Windows 的 ERROR_ACCESS_DENIED 5
+      expect(ScanIssueKind.fromOsErrorCode(1), ScanIssueKind.permissionDenied);
+      expect(ScanIssueKind.fromOsErrorCode(13), ScanIssueKind.permissionDenied);
+      expect(ScanIssueKind.fromOsErrorCode(5), ScanIssueKind.permissionDenied);
+      // ENOENT 2 与 Windows 的 ERROR_PATH_NOT_FOUND 3
+      expect(ScanIssueKind.fromOsErrorCode(2), ScanIssueKind.notFound);
+      expect(ScanIssueKind.fromOsErrorCode(3), ScanIssueKind.notFound);
+      // 共享冲突、没有 osError 的错误都归「其它」
+      expect(ScanIssueKind.fromOsErrorCode(32), ScanIssueKind.other);
+      expect(ScanIssueKind.fromOsErrorCode(null), ScanIssueKind.other);
+      expect(
+        ScanIssueKind.fromException(
+          const FileSystemException('x', '/a', OSError('denied', 13)),
+        ),
+        ScanIssueKind.permissionDenied,
+      );
+    });
+  });
 }

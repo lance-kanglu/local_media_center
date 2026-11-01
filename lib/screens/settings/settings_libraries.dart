@@ -48,6 +48,9 @@ class LibrariesSection extends StatelessWidget {
                 skippedVideoDirCount: state.library.skippedVideoDirCountOf(
                   libraries[i].path,
                 ),
+                unreadableDirCount: state.library.unreadableDirCountOf(
+                  libraries[i].path,
+                ),
                 skippedVideoDirs: state.library.skippedVideoDirsOf(
                   libraries[i].path,
                 ),
@@ -65,6 +68,7 @@ class _LibraryRow extends StatelessWidget {
     required this.entryCount,
     required this.skippedVideoDirCount,
     required this.skippedVideoDirs,
+    required this.unreadableDirCount,
   });
 
   final LibraryConfig library;
@@ -76,6 +80,10 @@ class _LibraryRow extends StatelessWidget {
 
   /// 上述目录的路径样本 (数量给全，路径封顶)，见 [LibraryScanResult.skippedVideoDirs]。
   final List<String> skippedVideoDirs;
+
+  /// 扫描途中读不了的目录数：结果可能不完整，在这行里顺带说一句
+  /// (完整说明在首页的状态条里，见 `LibraryController.scanError`)。
+  final int unreadableDirCount;
 
   @override
   Widget build(BuildContext context) {
@@ -112,7 +120,7 @@ class _LibraryRow extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Text(
-                    error ?? '$entryCount 个海报入口',
+                    error ?? _countText(),
                     style: TextStyle(
                       fontSize: 11.5,
                       color: error == null
@@ -156,6 +164,14 @@ class _LibraryRow extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// 「N 个海报入口」；读不了的目录数顺带在后缀里说一句。
+  String _countText() {
+    if (unreadableDirCount == 0) {
+      return '$entryCount 个海报入口';
+    }
+    return '$entryCount 个海报入口 · $unreadableDirCount 个目录读不了';
   }
 
   static String? _errorOf(AppState state, String path) {

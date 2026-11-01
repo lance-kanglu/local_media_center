@@ -188,6 +188,53 @@ void main() {
     expect(state.library.unknownTags.toSet(), <String>{'TRIGGER', '新标签'});
   });
 
+  test('扫描结果里有读不了的目录时，scanError 说清类别、数量与样本', () async {
+    // 「扫完了但有目录进不去」与整库失败是两码事：墙上有东西，但结果不完整。
+    // 类别决定用户该去开权限还是改路径，所以不能只给一句「扫描出错」。
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/media')],
+        hasCompletedFirstRun: true,
+      ),
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async => const ScanReport(
+            libraries: <LibraryScanResult>[
+              LibraryScanResult(
+                library: LibraryConfig(path: 'D:/media'),
+                entries: <MediaEntry>[],
+                scannedDirectories: 5,
+                unreadableDirCount: 2,
+                unreadableDirs: <ScanIssue>[
+                  ScanIssue(
+                    path: 'D:/media/锁着的',
+                    kind: ScanIssueKind.permissionDenied,
+                  ),
+                  ScanIssue(path: 'D:/media/也没了', kind: ScanIssueKind.notFound),
+                ],
+              ),
+            ],
+            elapsed: Duration.zero,
+          ),
+    );
+
+    await state.config.load();
+    await state.library.rescan();
+
+    final String? error = state.library.scanError;
+    expect(error, isNotNull);
+    expect(error!, contains('2 个目录读不了'));
+    expect(error, contains('权限不足 1 个'));
+    expect(error, contains('目录不存在 1 个'));
+    expect(error, contains('D:/media/锁着的'), reason: '要给一个能照着找的样本');
+    expect(state.library.unreadableDirCountOf('D:/media'), 2);
+  });
+
   test('把 Android 系统目录填成媒体库时直接拦住，不留一个 0 入口的库', () async {
     // `Android/data`、`Android/obb` 在 Android 11+ 上读不了，扫出来只会是空墙。
     // 拦住不必等文件系统：判据在路径文本上 (见 LibraryScanner.isSystemDirectoryPath)。

@@ -82,6 +82,20 @@ class LibraryController extends ChangeNotifier {
     return 0;
   }
 
+  /// 某个媒体库扫描途中读不了的目录数 (0 表示没有)。
+  int unreadableDirCountOf(String libraryPath) {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return 0;
+    }
+    for (final LibraryScanResult result in report.libraries) {
+      if (result.library.path == libraryPath) {
+        return result.unreadableDirCount;
+      }
+    }
+    return 0;
+  }
+
   /// 某个媒体库「含视频但没有 Thumbs」的目录样本 (供设置页弹窗列出)。
   List<String> skippedVideoDirsOf(String libraryPath) {
     final ScanReport? report = _report;
@@ -206,10 +220,17 @@ class LibraryController extends ChangeNotifier {
       // 自己吞掉并打日志)。指纹用开扫时的快照。
       await _cache.save(contextAtStart, report);
 
-      final List<String> failures = <String>[
-        for (final LibraryScanResult result in report.libraries)
-          if (!result.ok) '${result.library.displayName}：${result.error}',
-      ];
+      final List<String> failures = <String>[];
+      for (final LibraryScanResult result in report.libraries) {
+        if (!result.ok) {
+          failures.add('${result.library.displayName}：${result.error}');
+          continue;
+        }
+        final String? unreadable = _unreadableSummary(result);
+        if (unreadable != null) {
+          failures.add('${result.library.displayName}：$unreadable');
+        }
+      }
       _scanError = failures.isEmpty ? null : failures.join('；');
     } on Object catch (error) {
       _scanError = '扫描失败：$error';
@@ -396,6 +417,33 @@ class LibraryController extends ChangeNotifier {
     _tagIndexReport = report;
     _tagIndexCache = result;
     return result;
+  }
+
+  /// 「有目录读不了」的说明：类别 + 数量 + 一个样本路径。
+  ///
+  /// 读不了的目录会让结果不完整 (那个目录里的入口不会出现在墙上)，所以即使
+  /// 整库不是完全失败也要说一声；类别决定用户该去开权限还是改路径。
+  static String? _unreadableSummary(LibraryScanResult result) {
+    if (result.unreadableDirCount == 0) {
+      return null;
+    }
+    final Map<ScanIssueKind, int> byKind = <ScanIssueKind, int>{};
+    for (final ScanIssue issue in result.unreadableDirs) {
+      byKind[issue.kind] = (byKind[issue.kind] ?? 0) + 1;
+    }
+    // 样本封顶时各类之和会小于总数，提示「其余未列出」而不是编一个假的分布。
+    final bool truncated =
+        result.unreadableDirs.length < result.unreadableDirCount;
+    final String kinds = <String>[
+      for (final MapEntry<ScanIssueKind, int> entry in byKind.entries)
+        '${entry.key.label} ${entry.value} 个',
+      if (truncated)
+        '其余 ${result.unreadableDirCount - result.unreadableDirs.length} 个未列出',
+    ].join('、');
+    final String sample = result.unreadableDirs.isEmpty
+        ? ''
+        : '，例如 ${result.unreadableDirs.first.path}';
+    return '扫描时有 ${result.unreadableDirCount} 个目录读不了 ($kinds)$sample，结果可能不完整';
   }
 
   static String _normalizePath(String path) {

@@ -618,7 +618,7 @@ void main() {
   });
 
   testWidgets('扫描出错时首页挂红色警示条并写明原因', (WidgetTester tester) async {
-    // 库路径指向不存在的目录，真实扫描器会给出「目录不存在或不可访问」。
+    // 库路径指向不存在的目录，真实扫描器会给出「目录不存在」。
     final AppState state = await bootState(
       tester,
       settings: AppSettings(
@@ -637,7 +637,7 @@ void main() {
       ),
     );
     expect(bar.color, AppTheme.errorColor, reason: '出错 = 红');
-    expect(bar.message, contains('目录不存在或不可访问'));
+    expect(bar.message, contains('目录不存在'));
   });
 
   testWidgets('旧配置里的标签名单被清空时给出提示，并把迁移结果落盘', (WidgetTester tester) async {

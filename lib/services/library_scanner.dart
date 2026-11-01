@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:flutter/foundation.dart';
+
 import '../models/media_cover.dart';
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
@@ -22,6 +24,8 @@ class _LibraryScanPayload {
     this.error,
     this.skippedVideoDirCount = 0,
     this.skippedVideoDirs = const <String>[],
+    this.unreadableDirCount = 0,
+    this.unreadableDirs = const <ScanIssue>[],
     this.entryFingerprints = const <String, String>{},
     this.reusedEntryCount = 0,
   });
@@ -34,6 +38,11 @@ class _LibraryScanPayload {
   /// [LibraryScanner.maxSkippedVideoDirSamples] 个)，见 [LibraryScanResult]。
   final int skippedVideoDirCount;
   final List<String> skippedVideoDirs;
+
+  /// 扫描途中读不了的目录：总数与样本 (含类别，封顶
+  /// [LibraryScanner.maxUnreadableDirSamples] 个)，见 [LibraryScanResult]。
+  final int unreadableDirCount;
+  final List<ScanIssue> unreadableDirs;
 
   /// 每个入口的指纹 (目录路径 → 指纹)，见 [LibraryScanResult.entryFingerprints]。
   final Map<String, String> entryFingerprints;
@@ -80,6 +89,31 @@ class LibraryScanner {
   /// 数量本身永远给全；超过上限后不再记路径，界面只提示「其余 N 个未列出」，
   /// 免得一个堆满散装视频的库把诊断信息撑成一份目录清单。
   static const int maxSkippedVideoDirSamples = 200;
+
+  /// 「读不了的目录」最多留几个样本，理由同上。
+  static const int maxUnreadableDirSamples = 200;
+
+  /// 目录列举的唯一入口。
+  ///
+  /// 生产路径就是 `Directory.listSync(followLinks: false)`。抽出这一层是为了测试：
+  /// 「有目录但读不了」在 Windows 上得改 ACL 才造得出来 (还会污染临时目录)，
+  /// 而「读不了要分类说清楚」正是这批逻辑的要点 —— 测试用
+  /// [debugSetDirectoryLister] 换成一个按路径抛 `FileSystemException` 的实现，
+  /// 就能确定性验证 EACCES / ENOENT / 其它三档的走向。
+  static List<FileSystemEntity> Function(Directory directory) listDirectory =
+      _defaultListDirectory;
+
+  /// 测试用：替换 [listDirectory]；传 null 恢复默认。
+  @visibleForTesting
+  static void debugSetDirectoryLister(
+    List<FileSystemEntity> Function(Directory directory)? lister,
+  ) {
+    listDirectory = lister ?? _defaultListDirectory;
+  }
+
+  static List<FileSystemEntity> _defaultListDirectory(Directory directory) {
+    return directory.listSync(followLinks: false);
+  }
 
   /// 入口目录内部再下探的层数。
   static const int episodeSubLevels = 1;
@@ -338,6 +372,8 @@ class LibraryScanner {
       scannedDirectories: raw.scannedDirectories,
       skippedVideoDirCount: raw.skippedVideoDirCount,
       skippedVideoDirs: List<String>.unmodifiable(raw.skippedVideoDirs),
+      unreadableDirCount: raw.unreadableDirCount,
+      unreadableDirs: List<ScanIssue>.unmodifiable(raw.unreadableDirs),
       entryFingerprints: Map<String, String>.unmodifiable(
         raw.entryFingerprints,
       ),
@@ -355,10 +391,12 @@ class LibraryScanner {
     final Directory root = Directory(library.path);
 
     if (!root.existsSync()) {
+      // 存在性与可读性分开说：不存在是路径写错，存在但列不出来是权限问题
+      // (见下面 walk 里对库根的 FileSystemException 处理)。
       return const _LibraryScanPayload(
         entries: <MediaEntry>[],
         scannedDirectories: 0,
-        error: '目录不存在或不可访问',
+        error: '目录不存在',
       );
     }
 
@@ -396,6 +434,17 @@ class LibraryScanner {
       );
     }
 
+    final ScanIssue? rootIssue = context.rootIssue;
+    if (rootIssue != null) {
+      // 库根自己都列不出来：整库等于 0 个入口，必须说清是哪一类 (权限不足 /
+      // 目录不存在 / 其它)，否则用户只看到一面空墙。
+      return _LibraryScanPayload(
+        entries: entries,
+        scannedDirectories: context.scannedDirectories,
+        error: _describeRootIssue(rootIssue),
+      );
+    }
+
     // 目录名按系统排序规则排，保证扫描结果顺序稳定。
     entries.sort(
       (MediaEntry a, MediaEntry b) =>
@@ -406,9 +455,23 @@ class LibraryScanner {
       scannedDirectories: context.scannedDirectories,
       skippedVideoDirCount: context.skippedVideoDirCount,
       skippedVideoDirs: context.skippedVideoDirs,
+      unreadableDirCount: context.unreadableDirCount,
+      unreadableDirs: context.unreadableDirs,
       entryFingerprints: context.entryFingerprints,
       reusedEntryCount: context.reusedEntryCount,
     );
+  }
+
+  /// 库根目录读不了时给用户看的一句话。
+  static String _describeRootIssue(ScanIssue issue) {
+    switch (issue.kind) {
+      case ScanIssueKind.permissionDenied:
+        return '权限不足，读不了这个目录';
+      case ScanIssueKind.notFound:
+        return '目录不存在';
+      case ScanIssueKind.other:
+        return '读不了这个目录：${issue.message ?? '未知错误'}';
+    }
   }
 
   /// 入口目录的指纹：解析语义范围内全部文件的 `(相对路径, 大小, 修改时间)`
@@ -440,7 +503,7 @@ class LibraryScanner {
 
     final List<FileSystemEntity> children;
     try {
-      children = entryDir.listSync(followLinks: false);
+      children = listDirectory(entryDir);
     } on FileSystemException {
       parts.sort();
       return _fnv1a64(parts.join('\n'));
@@ -463,7 +526,7 @@ class LibraryScanner {
     // 下探一层：与 [_collectMedia] 同一深度，更深的文件解析时不读。
     for (final Directory sub in subDirectories) {
       try {
-        for (final FileSystemEntity child in sub.listSync(followLinks: false)) {
+        for (final FileSystemEntity child in listDirectory(sub)) {
           if (child is File) {
             _addFingerprintFile(child, rootLength, parts);
           }
@@ -475,9 +538,7 @@ class LibraryScanner {
     // Thumbs 直下的封面：与 [_findCovers] 同一范围 (它只列一层)。
     if (thumbsDir != null) {
       try {
-        for (final FileSystemEntity child in thumbsDir.listSync(
-          followLinks: false,
-        )) {
+        for (final FileSystemEntity child in listDirectory(thumbsDir)) {
           if (child is File) {
             _addFingerprintFile(child, rootLength, parts);
           }
@@ -553,6 +614,29 @@ class _ScanContext {
   /// 指纹命中、直接复用旧解析结果的入口数。
   int reusedEntryCount = 0;
 
+  /// 扫描途中读不了的目录：数量给全，样本封顶。
+  int unreadableDirCount = 0;
+  final List<ScanIssue> unreadableDirs = <ScanIssue>[];
+
+  /// 库根目录自己读不了时的那一条 (walk 的 `depth == 0` 抛异常)；null 表示
+  /// 根目录读得动。整库都没扫到与「扫完了但有几个子目录进不去」是两码事。
+  ScanIssue? rootIssue;
+
+  /// 记一条「这个目录读不了」。数量永远给全，路径只留样本。
+  void _noteUnreadable(String path, FileSystemException error) {
+    unreadableDirCount++;
+    if (unreadableDirs.length >= LibraryScanner.maxUnreadableDirSamples) {
+      return;
+    }
+    unreadableDirs.add(
+      ScanIssue(
+        path: path,
+        kind: ScanIssueKind.fromException(error),
+        message: error.osError?.message ?? error.message,
+      ),
+    );
+  }
+
   /// 递归遍历目录，命中海报入口即收集并停止深入。
   void walk(Directory dir, int depth, List<MediaEntry> out) {
     if (depth > LibraryScanner.maxDepth) {
@@ -562,8 +646,19 @@ class _ScanContext {
 
     final List<FileSystemEntity> children;
     try {
-      children = dir.listSync(followLinks: false);
-    } on FileSystemException {
+      children = LibraryScanner.listDirectory(dir);
+    } on FileSystemException catch (error) {
+      // 读不了不等于扫不动：子目录抛异常只记一笔继续扫，库根抛异常才整库失败 ——
+      // 后者是「0 个入口」唯一需要解释的场景。
+      if (depth == 0) {
+        rootIssue = ScanIssue(
+          path: dir.path,
+          kind: ScanIssueKind.fromException(error),
+          message: error.osError?.message ?? error.message,
+        );
+      } else {
+        _noteUnreadable(dir.path, error);
+      }
       return;
     }
 
@@ -652,8 +747,9 @@ class _ScanContext {
     void visit(Directory dir, int level) {
       final List<FileSystemEntity> children;
       try {
-        children = dir.listSync(followLinks: false);
-      } on FileSystemException {
+        children = LibraryScanner.listDirectory(dir);
+      } on FileSystemException catch (error) {
+        _noteUnreadable(dir.path, error);
         return;
       }
 
@@ -721,8 +817,9 @@ class _ScanContext {
   List<MediaCover> _findCovers(Directory thumbs) {
     final List<FileSystemEntity> children;
     try {
-      children = thumbs.listSync(followLinks: false);
-    } on FileSystemException {
+      children = LibraryScanner.listDirectory(thumbs);
+    } on FileSystemException catch (error) {
+      _noteUnreadable(thumbs.path, error);
       return const <MediaCover>[];
     }
 

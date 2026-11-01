@@ -68,6 +68,13 @@ void main() {
         scannedDirectories: 12,
         skippedVideoDirCount: 2,
         skippedVideoDirs: <String>[r'D:\media\散装', r'D:\media\另一处'],
+        unreadableDirCount: 1,
+        unreadableDirs: const <ScanIssue>[
+          ScanIssue(
+            path: r'D:\media\锁着的',
+            kind: ScanIssueKind.permissionDenied,
+          ),
+        ],
       ),
       const LibraryScanResult(
         library: LibraryConfig(path: r'E:\备份'),
@@ -108,6 +115,15 @@ void main() {
         '八尺大人',
       );
       expect(loaded.libraries.first.skippedVideoDirCount, 2);
+      expect(loaded.libraries.first.unreadableDirCount, 1);
+      expect(
+        loaded.libraries.first.unreadableDirs.single.kind,
+        ScanIssueKind.permissionDenied,
+      );
+      expect(
+        loaded.libraries.first.unreadableDirs.single.path,
+        r'D:\media\锁着的',
+      );
       expect(loaded.libraries[1].error, '目录不存在或不可访问');
     });
 

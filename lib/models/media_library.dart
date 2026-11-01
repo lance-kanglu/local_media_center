@@ -91,6 +91,94 @@ String baseNameOf(String path) {
   return index < 0 ? trimmed : trimmed.substring(index + 1);
 }
 
+/// 扫描时「目录读不了」的类别。
+///
+/// 光有「0 个入口」说不清问题：目录不存在是路径写错，权限不足要去开「所有文件
+/// 访问」，共享冲突是别的进程锁着 —— 三种的处理办法完全不同，所以分类一路带到
+/// 界面 (`LibraryController.scanError` 与设置页的媒体库行)。
+enum ScanIssueKind {
+  permissionDenied('权限不足'),
+  notFound('目录不存在'),
+  other('其它错误');
+
+  const ScanIssueKind(this.label);
+
+  /// 面向用户的中文说明。
+  final String label;
+
+  /// 从 `FileSystemException` 里的 OS 错误码归类。
+  ///
+  /// 同一类错误两端码不同：POSIX (Android) 的 `EPERM` 1 与 `EACCES` 13、
+  /// Windows 的 `ERROR_ACCESS_DENIED` 5 都是「权限不足」；`ENOENT` 2 与
+  /// Windows 的 `ERROR_PATH_NOT_FOUND` 3 是「不存在」；其余 (共享冲突、路径过长、
+  /// `ENOTDIR`) 归「其它」。
+  static ScanIssueKind fromOsErrorCode(int? code) {
+    switch (code) {
+      case 1: // EPERM
+      case 5: // ERROR_ACCESS_DENIED
+      case 13: // EACCES
+        return ScanIssueKind.permissionDenied;
+      case 2: // ENOENT / ERROR_FILE_NOT_FOUND
+      case 3: // ERROR_PATH_NOT_FOUND
+        return ScanIssueKind.notFound;
+      default:
+        return ScanIssueKind.other;
+    }
+  }
+
+  static ScanIssueKind fromException(FileSystemException error) {
+    return fromOsErrorCode(error.osError?.errorCode);
+  }
+
+  /// 缓存里读到未知名字时退回 [other]，不让旧缓存拖崩整次扫描。
+  static ScanIssueKind fromName(String? name) {
+    for (final ScanIssueKind kind in ScanIssueKind.values) {
+      if (kind.name == name) {
+        return kind;
+      }
+    }
+    return ScanIssueKind.other;
+  }
+}
+
+/// 一个读不了的目录：路径 + 类别 (+ 原始错误信息，供「其它」这一类解释)。
+@immutable
+class ScanIssue {
+  const ScanIssue({required this.path, required this.kind, this.message});
+
+  final String path;
+
+  final ScanIssueKind kind;
+
+  /// 原始错误信息；目录能定位到具体原因时才有。
+  final String? message;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'path': path,
+    'kind': kind.name,
+    if (message != null) 'message': message,
+  };
+
+  static ScanIssue? fromJson(Object? raw) {
+    if (raw is! Map) {
+      return null;
+    }
+    final Object? path = raw['path'];
+    if (path is! String || path.isEmpty) {
+      return null;
+    }
+    final Object? message = raw['message'];
+    return ScanIssue(
+      path: path,
+      kind: ScanIssueKind.fromName(raw['kind'] as String?),
+      message: message is String ? message : null,
+    );
+  }
+
+  @override
+  String toString() => 'ScanIssue(${kind.label}, $path)';
+}
+
 /// 单个媒体库的扫描结果。
 @immutable
 class LibraryScanResult {
@@ -101,6 +189,8 @@ class LibraryScanResult {
     this.scannedDirectories = 0,
     this.skippedVideoDirCount = 0,
     this.skippedVideoDirs = const <String>[],
+    this.unreadableDirCount = 0,
+    this.unreadableDirs = const <ScanIssue>[],
     this.entryFingerprints = const <String, String>{},
     this.reusedEntryCount = 0,
   });
@@ -122,6 +212,15 @@ class LibraryScanResult {
   /// 超出时只保证 [skippedVideoDirCount] 准确。
   final List<String> skippedVideoDirs;
 
+  /// 扫描途中读不了 (被拒 / 消失 / 其它 I/O 错误) 的目录数。
+  ///
+  /// 库根读不了不算在这里 —— 那是 [error]，整库都没扫到。这里是「扫是扫完了，
+  /// 但有几个目录进不去」，结果可能不完整。
+  final int unreadableDirCount;
+
+  /// 上述目录的样本 (含类别)，封顶 [LibraryScanner.maxUnreadableDirSamples] 个。
+  final List<ScanIssue> unreadableDirs;
+
   /// 每个入口的指纹 (入口目录路径 → 指纹)，随结果落缓存：下次扫描指纹没变的
   /// 入口直接复用旧解析结果，见 `LibraryScanner.fingerprintOf`。
   final Map<String, String> entryFingerprints;
@@ -140,6 +239,10 @@ class LibraryScanResult {
     'scannedDirectories': scannedDirectories,
     'skippedVideoDirCount': skippedVideoDirCount,
     'skippedVideoDirs': List<String>.from(skippedVideoDirs),
+    'unreadableDirCount': unreadableDirCount,
+    'unreadableDirs': <Map<String, dynamic>>[
+      for (final ScanIssue issue in unreadableDirs) issue.toJson(),
+    ],
     'entryFingerprints': Map<String, String>.from(entryFingerprints),
   };
 
@@ -182,6 +285,12 @@ class LibraryScanResult {
             in (json['skippedVideoDirs'] as List?) ?? const <Object?>[])
           if (item is String) item,
       ],
+      unreadableDirCount: (json['unreadableDirCount'] as num?)?.toInt() ?? 0,
+      unreadableDirs: <ScanIssue>[
+        for (final Object? item
+            in (json['unreadableDirs'] as List?) ?? const <Object?>[])
+          if (ScanIssue.fromJson(item) case final ScanIssue issue) issue,
+      ],
       entryFingerprints: fingerprints,
     );
   }
@@ -189,7 +298,8 @@ class LibraryScanResult {
   @override
   String toString() =>
       'LibraryScanResult(${library.displayName}, ${entries.length} entries, '
-      'skipped=$skippedVideoDirCount, error=$error)';
+      'skipped=$skippedVideoDirCount, unreadable=$unreadableDirCount, '
+      'error=$error)';
 }
 
 /// 一次全量扫描的汇总结果。
