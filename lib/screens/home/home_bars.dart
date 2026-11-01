@@ -100,7 +100,7 @@ class StoragePermissionBar extends StatelessWidget {
           ),
           TextButton.icon(
             onPressed: state.storage.request,
-            icon: const Icon(Icons.settings_outlined, size: 15),
+            icon: const Icon(Icons.open_in_new_rounded, size: 15),
             label: const Text('去开启'),
           ),
         ],

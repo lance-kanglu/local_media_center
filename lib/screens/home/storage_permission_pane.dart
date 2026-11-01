@@ -47,7 +47,7 @@ class StoragePermissionPane extends StatelessWidget {
               const SizedBox(height: 18),
               FilledButton.icon(
                 onPressed: state.storage.request,
-                icon: const Icon(Icons.settings_outlined, size: 18),
+                icon: const Icon(Icons.open_in_new_rounded, size: 18),
                 label: const Text('去开启'),
               ),
             ],
