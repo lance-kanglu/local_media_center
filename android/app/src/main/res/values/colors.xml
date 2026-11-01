@@ -2,4 +2,6 @@
 <resources>
     <!-- 与 AppTheme.background 同一个值：启动时不要先闪一帧白底。 -->
     <color name="app_background">#0A0C10</color>
+    <!-- 自适应图标的底色：与 icon_windows.png 的黑色圆角底一致。 -->
+    <color name="ic_launcher_background">#000000</color>
 </resources>

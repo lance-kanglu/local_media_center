@@ -7,6 +7,7 @@ import 'detail_screen.dart';
 import 'home/home_bars.dart';
 import 'home/home_top_bar.dart';
 import 'home/poster_wall.dart';
+import 'home/storage_permission_pane.dart';
 import 'home/welcome_pane.dart';
 
 /// 海报墙首页。
@@ -73,14 +74,18 @@ class _HomeScreenState extends State<HomeScreen> {
               color: AppTheme.textSecondary,
               message: state.player.watchLaterNotice!,
             ),
-          if (!state.library.scanning && state.library.emptyWallHint != null)
+          if (state.storage.granted &&
+              !state.library.scanning &&
+              state.library.emptyWallHint != null)
             NoticeBar(
               icon: Icons.info_outline_rounded,
               color: AppTheme.textSecondary,
               message: state.library.emptyWallHint!,
             ),
           Expanded(
-            child: hasLibraries ? const PosterWall() : const WelcomePane(),
+            child: !state.storage.granted
+                ? const StoragePermissionPane()
+                : (hasLibraries ? const PosterWall() : const WelcomePane()),
           ),
         ],
       ),

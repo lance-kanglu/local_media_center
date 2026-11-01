@@ -111,7 +111,7 @@ class PlayerController extends ChangeNotifier {
         }
         return '没找到弹弹 play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
       case PlayerKind.system:
-        return '播放时把视频文件交给系统，由默认关联的程序打开';
+        return '播放时把视频文件交给系统里注册的播放器打开';
     }
   }
 
