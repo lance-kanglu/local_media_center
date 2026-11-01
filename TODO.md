@@ -10,10 +10,10 @@ Android 移植的后续工作。当前基线是 **v1.37** (commit `246a095`，ta
 
 ## P0 本机媒体收口 (内部存储)
 
-- [x] **扫描根目录的跳过表**：把 `/storage/emulated/0` 直接作为媒体库时，跳过 `Android/data`、`Android/obb`、`.thumbnails`、`lost+found` 等不可读或不该进的目录。现在 `LibraryScanner._shouldSkipDirectory` 没有 Android 专属条目，可能白扫或报权限错误。
+- [x] **扫描根目录的跳过表**：把 `/storage/emulated/0` 直接作为媒体库时，跳过 `Android/data`、`Android/obb`、`.thumbnails`、`lost+found` 等不可读或不该进的目录。判据分两层：名字表 (回收站一类) 与位置规则 (`isSystemDirectoryPath`，只认共享存储根下的 `Android/`)。
 - [x] **不可读目录不静默变空墙**：扫描中遇到 `FileSystemException` 时区分「权限不足」「目录不存在」「其它」，至少让 `LibraryController.scanError` 说清是哪一类，不能只得到 0 个入口。
-- [x] **SAF 换算失败的兜底**：`treeUriToPath` 返回 `unmappable_path` 时，现在只弹一句错误。补「手动输入路径」对话框，或做一个应用内目录浏览器。
-- [x] **快捷入口接 UI**：`PlatformBridge.storageRoots()` 已经有通道 (内部存储 + 各外置卷根目录)，但界面没用。加到「添加媒体库」流程里，减少在 SAF 里逐层点。
+- [x] **SAF 换算失败的兜底**：`treeUriToPath` 返回 `unmappable_path` 时补了「手动输入路径」对话框 (路径校验在框内闭环)，没有做应用内目录浏览器。
+- [x] **快捷入口接 UI**：`PlatformBridge.storageRoots()` (内部存储 + 各外置卷根目录) 接进了「添加媒体库」第一步的对话框，减少在 SAF 里逐层点。
 - [x] **大库压测**：用 500 ~ 2000 个入口的内部存储库，记录扫描耗时、内存峰值、封面解码表现；扫描中切页面不卡死。
 - [ ] **权限边界**：撤销权限后重启、只给部分授权、国产 ROM 的入口差异；恢复权限后自动补扫是否稳定。
 - [ ] **冷启动检查**：Android 12+ splash 到首帧的时长与观感，启动底色是否还闪白。
