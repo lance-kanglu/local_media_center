@@ -11,6 +11,7 @@ import '../services/mpv_launcher.dart';
 import '../services/player_launcher.dart';
 import '../services/settings_store.dart';
 import '../services/watch_later_store.dart';
+import '../utils/app_platform.dart';
 import 'settings_controller.dart';
 
 /// 播放调度：探测当前选中的播放器、把播放请求交给它，并把播放写进「继续观看」。
@@ -138,6 +139,12 @@ class PlayerController extends ChangeNotifier {
     _mpvExecutable = null;
     _mpvConsoleBuild = false;
     _dandanplayProbe = null;
+    // Android 只有「交给系统」一档，没有可探测的外部程序；探测只会白跑
+    // `where` / `reg` 两条必然失败的命令。
+    if (AppPlatform.isAndroid) {
+      notifyListeners();
+      return;
+    }
     switch (settings.playerKind) {
       case PlayerKind.mpv:
         final String? executable = await _detectHandler(settings.mpvPath);
@@ -169,6 +176,9 @@ class PlayerController extends ChangeNotifier {
 
   /// 换播放器；换完按新播放器重新探测一遍。
   Future<void> setPlayerKind(PlayerKind value) async {
+    if (!PlayerKind.available.contains(value)) {
+      return;
+    }
     if (_settings.settings.playerKind == value) {
       return;
     }
@@ -427,6 +437,11 @@ class PlayerController extends ChangeNotifier {
   /// 「看完第 7 集退出，回来点续播」那条路径必须拿到新数据的地方。海报墙每张卡
   /// 的 [resumePointFor] 与首页的 [watchLaterNotice] 共用这一份缓存。
   WatchLaterSnapshot _watchLaterSnapshot() {
+    // Android 上没有 mpv，watch_later 目录永远是空的：别再为它做一次
+    // listSync + statSync，续播直接走应用自己的播放记录。
+    if (AppPlatform.isAndroid) {
+      return const WatchLaterSnapshot();
+    }
     final String signature = _watchLater.signatureSync();
     final WatchLaterSnapshot? cached = _watchLaterSnapshotCache;
     if (cached != null && signature == _watchLaterSignature) {

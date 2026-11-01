@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 媒体库可能在内部存储，也可能在 SD 卡，统一按根路径映射；授权只随单次
+     ACTION_VIEW 的 FLAG_GRANT_READ_URI_PERMISSION 下发，不对外暴露目录列表。 -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <root-path name="root" path="." />
+</paths>

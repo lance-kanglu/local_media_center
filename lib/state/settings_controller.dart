@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/player_kind.dart';
 import '../services/settings_store.dart';
 
 /// 配置的落盘通道：持有当前 [AppSettings]，把修改串成队列依次写入磁盘。
@@ -25,7 +26,7 @@ class SettingsController extends ChangeNotifier {
   /// 读取配置。损坏恢复等意外情况记进 [configNotice]。
   Future<void> load() async {
     final SettingsLoadResult loaded = await _store.load();
-    _settings = loaded.settings;
+    _settings = _normalize(loaded.settings);
     if (loaded.hasNotice) {
       _configNotice = loaded.notice;
     }
@@ -42,6 +43,18 @@ class SettingsController extends ChangeNotifier {
     _settings = mutate(_settings);
     notifyListeners();
     await _persist();
+  }
+
+  /// 把配置收进当前平台支持的档位。
+  ///
+  /// `AppSettings` 的默认值写死是 mpv (Windows 的升级路径)，Android 上第一次
+  /// 启动没有配置文件时也会读到它；不在这里收一次，播放会一直停在
+  /// 「未找到 mpv」。配置里存的是别的平台的档位时同样按平台回落。
+  static AppSettings _normalize(AppSettings settings) {
+    if (PlayerKind.available.contains(settings.playerKind)) {
+      return settings;
+    }
+    return settings.copyWith(playerKind: PlayerKind.fallback);
   }
 
   /// 把保存动作串成队列，避免两次写入交叠出半个 JSON；

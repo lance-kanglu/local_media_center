@@ -5,6 +5,7 @@ import '../services/mpv_launcher.dart';
 import '../services/player_launcher.dart';
 import '../services/scan_cache.dart';
 import '../services/settings_store.dart';
+import '../services/storage_access.dart';
 import '../services/video_fingerprint.dart';
 import '../services/watch_later_store.dart';
 import 'catalog_controller.dart';
@@ -32,8 +33,10 @@ class AppState extends ChangeNotifier {
     WatchLaterStore? watchLaterStore,
     ScanCacheStore? cacheStore,
     VideoFingerprintHandler? fingerprintHandler,
+    StorageAccess? storageAccess,
   }) {
     final SettingsController config = SettingsController(store: store);
+    final StorageAccess storage = storageAccess ?? StorageAccess();
     final LibraryController library = LibraryController(
       config,
       scanHandler: scanHandler,
@@ -52,6 +55,7 @@ class AppState extends ChangeNotifier {
         watchLater: watchLaterStore,
       ),
       WatchedController(config, fingerprint: fingerprintHandler),
+      storage,
     );
   }
 
@@ -61,6 +65,7 @@ class AppState extends ChangeNotifier {
     this.catalog,
     this.player,
     this.watched,
+    this.storage,
   ) {
     for (final ChangeNotifier controller in <ChangeNotifier>[
       config,
@@ -68,6 +73,7 @@ class AppState extends ChangeNotifier {
       catalog,
       player,
       watched,
+      storage,
     ]) {
       controller.addListener(notifyListeners);
     }
@@ -88,6 +94,9 @@ class AppState extends ChangeNotifier {
   /// 标记域：分集的「已看完」标记 (纯用户行为，与续播无关)。
   final WatchedController watched;
 
+  /// 存储域：Android 的「所有文件访问」权限状态；其它平台恒为已授权。
+  final StorageAccess storage;
+
   bool _booting = true;
 
   /// 启动编排 (读配置 / 探测播放器) 还没跑完。扫描不算在内：墙先出来，扫描随后刷新。
@@ -105,6 +114,9 @@ class AppState extends ChangeNotifier {
     // 先把上次选中的媒体库与排序方式接回来，再扫描 —— 首次画出来的墙就是用户
     // 上次离开时的样子，不会先闪一下「全部媒体库」再切成某个库。
     catalog.restoreStoredSelection();
+    // 权限状态要在扫描之前知道：没拿到「所有文件访问」时扫描只会报一串
+    // Permission denied，界面先按未授权处理并引导用户去开。
+    await storage.refresh();
     // 缓存里的墙先上屏，扫描在下面慢慢刷：首帧不用等全量遍历。
     await library.loadCache();
     await player.detect();
@@ -118,6 +130,18 @@ class AppState extends ChangeNotifier {
     final String target = (openTarget ?? '').trim();
     if (target.isNotEmpty) {
       catalog.openTarget(target);
+    }
+  }
+
+  /// 从系统设置回到前台时调用：权限从无到有就补一轮扫描。
+  ///
+  /// 用户在「所有文件访问」的开关页里点完回来，应用拿不到任何回调，只能靠
+  /// 生命周期事件重新检查一次。
+  Future<void> onResumed() async {
+    final bool before = storage.granted;
+    await storage.refresh();
+    if (!before && storage.granted && config.settings.libraries.isNotEmpty) {
+      await library.rescan();
     }
   }
 
@@ -140,6 +164,7 @@ class AppState extends ChangeNotifier {
       catalog,
       player,
       watched,
+      storage,
     ]) {
       controller.removeListener(notifyListeners);
       controller.dispose();

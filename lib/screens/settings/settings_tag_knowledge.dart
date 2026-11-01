@@ -4,6 +4,7 @@ import '../../models/tag_knowledge.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_platform.dart';
 import '../../utils/tag_search.dart';
 import '../../widgets/control_slot.dart';
 import '../../widgets/picker_actions.dart';
@@ -414,41 +415,53 @@ class _KnowledgeChipState extends State<_KnowledgeChip> {
 
   @override
   Widget build(BuildContext context) {
-    return Draggable<String>(
-      data: widget.text,
-      // 拖起来的是「标签本身」，反馈里不再带交互 (否则拖拽指针悬在反馈上会反复触发悬停态)。
-      feedback: Material(
-        color: Colors.transparent,
-        child: _TagPill(
-          text: widget.text,
-          seenInScan: widget.seenInScan,
-          elevated: true,
-        ),
+    final Widget feedback = Material(
+      color: Colors.transparent,
+      child: _TagPill(
+        text: widget.text,
+        seenInScan: widget.seenInScan,
+        elevated: true,
       ),
-      childWhenDragging: Opacity(
-        opacity: 0.3,
-        child: _TagPill(text: widget.text, seenInScan: widget.seenInScan),
-      ),
-      child: Tooltip(
-        // 窄栏里标签名会被省略号截断，悬停时给出完整的名字；不在库里的补一句说明。
-        message: widget.seenInScan
-            ? widget.text
-            : '${widget.text}\n当前扫描里没有这个标签',
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (_) => setState(() => _hovered = true),
-          onExit: (_) => setState(() => _hovered = false),
-          child: GestureDetector(
-            onTap: widget.onTap,
-            child: _TagPill(
-              text: widget.text,
-              seenInScan: widget.seenInScan,
-              hovered: _hovered,
-              onRemove: widget.onRemove,
-            ),
+    );
+    final Widget childWhenDragging = Opacity(
+      opacity: 0.3,
+      child: _TagPill(text: widget.text, seenInScan: widget.seenInScan),
+    );
+    final Widget child = Tooltip(
+      // 窄栏里标签名会被省略号截断，悬停时给出完整的名字；不在库里的补一句说明。
+      message: widget.seenInScan ? widget.text : '${widget.text}\n当前扫描里没有这个标签',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: _TagPill(
+            text: widget.text,
+            seenInScan: widget.seenInScan,
+            hovered: _hovered,
+            onRemove: widget.onRemove,
           ),
         ),
       ),
+    );
+
+    // 触摸平台上普通 Draggable 一按就进入拖拽，纵向滚动会被它抢走；改成按住
+    // 再拖。鼠标端保持一按即拖，手感不变。
+    if (AppPlatform.isAndroid) {
+      return LongPressDraggable<String>(
+        data: widget.text,
+        feedback: feedback,
+        childWhenDragging: childWhenDragging,
+        child: child,
+      );
+    }
+    return Draggable<String>(
+      data: widget.text,
+      // 拖起来的是「标签本身」，反馈里不再带交互 (否则拖拽指针悬在反馈上会反复触发悬停态)。
+      feedback: feedback,
+      childWhenDragging: childWhenDragging,
+      child: child,
     );
   }
 }

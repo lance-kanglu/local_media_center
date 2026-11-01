@@ -1,5 +1,9 @@
 import 'package:flutter/services.dart';
 
+import '../utils/app_platform.dart';
+import '../utils/mime_type.dart';
+import 'platform_bridge.dart';
+
 /// 交给系统打开的动作签名：成功返回 null，失败返回一句面向用户的原因。
 ///
 /// 单测注入替身用 —— 真实调用会真的弹出播放窗口。
@@ -7,11 +11,10 @@ typedef ShellOpenHandler = Future<String?> Function(String target);
 
 /// 把文件或 `ddplay:` 这类专用链交给系统，由系统关联的程序打开。
 ///
-/// 通道实现在 `windows/runner/shell_open.cpp`，底层是 `ShellExecuteExW`：
-/// 「用哪个程序打开」完全按系统里注册的关联走，本程序不参与决定 —— 这正是
-/// 「系统默认播放器」这一档要的语义。Dart 侧没有任何可用的标准库渠道做这件事
-/// (`Process.start` 走的是 `CreateProcessW`，它对视频文件只会返回「不是有效的
-/// Win32 应用程序」，不会去查文件关联)，所以这一步交给壳。
+/// Windows 的通道在 `windows/runner/shell_open.cpp`，底层是 `ShellExecuteExW`；
+/// Android 的通道在 `MainActivity.kt`，用 FileProvider 产出 `content://` 再发
+/// `ACTION_VIEW`。「用哪个程序打开」完全按系统里注册的关联走，本程序不参与决定 ——
+/// 这正是「系统默认播放器」这一档要的语义。
 class ShellOpen {
   const ShellOpen._();
 
@@ -31,11 +34,29 @@ class ShellOpen {
     1223: '操作已取消', // ERROR_CANCELLED
   };
 
+  /// Android 壳的错误码 → 面向用户的说明。
+  static const Map<String, String> _androidErrorMessages = <String, String>{
+    'no_handler': '系统里没有能播放它的应用，请先安装一个视频播放器',
+    'file_not_found': '视频文件不存在',
+    'unmappable_path': '无法把这个文件交给系统',
+    'bad_args': '没有可打开的目标',
+  };
+
   /// 请系统打开 [target]：可以是一个文件路径，也可以是一条已注册的专用链
   /// (例如 `ddplay:` 开头的弹弹 play 专用链)。成功返回 null。
   static Future<String?> open(String target) async {
     if (target.trim().isEmpty) {
       return '没有可打开的目标';
+    }
+    if (AppPlatform.isAndroid) {
+      try {
+        await PlatformBridge.openFile(target, videoMimeForPath(target));
+        return null;
+      } on PlatformException catch (error) {
+        return _androidErrorMessages[error.code] ?? error.message ?? error.code;
+      } on MissingPluginException {
+        return '当前平台不支持交给系统打开';
+      }
     }
     try {
       await _channel.invokeMethod<void>('open', <String, Object?>{

@@ -14,6 +14,12 @@ Future<void> exportTagKnowledge(BuildContext context) async {
   final AppState state = AppScope.read(context);
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 
+  if (!await ensureStorageAccess(context, state)) {
+    return;
+  }
+  if (!context.mounted) {
+    return;
+  }
   final PickerResult result = await _withPickerHint(
     context,
     () => FolderPicker.pickFolder(title: '选择导出到的文件夹'),
@@ -117,11 +123,57 @@ Future<void> importTagKnowledge(BuildContext context) async {
   );
 }
 
+/// 确认已经拿到「所有文件访问」；没有就解释清楚并送去系统设置。
+///
+/// Android 11+ 读共享存储必须有这枚特殊权限，而它只能在系统设置里开、没有运行时
+/// 弹窗。其它平台恒为已授权，这里直接放行。
+Future<bool> ensureStorageAccess(BuildContext context, AppState state) async {
+  await state.storage.refresh();
+  if (state.storage.granted) {
+    return true;
+  }
+  if (!context.mounted) {
+    return false;
+  }
+  final bool? go = await showDialog<bool>(
+    context: context,
+    builder: (BuildContext dialogContext) => AlertDialog(
+      title: const Text('需要「所有文件访问」', style: TextStyle(fontSize: 17)),
+      content: const Text(
+        '媒体库在共享存储里。Android 11 起要先开启「所有文件访问」，'
+        '本程序才能扫描目录、把视频交给播放器。\n\n'
+        '点「去开启」后在系统设置里打开开关，返回应用会自动重新检查。',
+        style: TextStyle(fontSize: 13, height: 1.7),
+      ),
+      actions: <Widget>[
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('去开启'),
+        ),
+      ],
+    ),
+  );
+  if (go == true) {
+    await state.storage.request();
+  }
+  return state.storage.granted;
+}
+
 /// 弹出文件夹选择器并把选中的文件夹加入媒体库。
 Future<void> pickAndAddLibrary(BuildContext context) async {
   final AppState state = AppScope.read(context);
   final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
 
+  if (!await ensureStorageAccess(context, state)) {
+    return;
+  }
+  if (!context.mounted) {
+    return;
+  }
   final String? initial = state.library.libraries.isEmpty
       ? null
       : state.library.libraries.first.path;

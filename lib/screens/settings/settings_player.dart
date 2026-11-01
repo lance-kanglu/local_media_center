@@ -7,6 +7,7 @@ import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_platform.dart';
 import '../../widgets/control_slot.dart';
 import '../../widgets/picker_actions.dart';
 import 'settings_dropdown.dart';
@@ -73,7 +74,7 @@ class _PlayerSectionState extends State<PlayerSection> {
               Expanded(
                 child: SettingsDropdown<PlayerKind>(
                   value: settings.playerKind,
-                  items: PlayerKind.values,
+                  items: PlayerKind.available,
                   labelOf: (PlayerKind kind) => kind.label,
                   onChanged: state.player.setPlayerKind,
                 ),
@@ -415,23 +416,31 @@ class _PlayerSectionState extends State<PlayerSection> {
 
   /// 系统默认那一档：没有任何旋钮，只有一句说明。
   Widget _systemSettings() {
-    return const Column(
+    final bool android = AppPlatform.isAndroid;
+    return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         Text(
-          '播放时直接把视频文件交给系统：由 Windows 里注册的默认关联程序打开它，'
-          '本程序不关心具体是哪一个播放器，也不给它传任何参数，一次只打开起播的'
-          '那一集。文件类型没有关联的程序时，系统会自己告诉你。',
-          style: TextStyle(
+          android
+              ? '播放时直接把视频文件交给系统：由系统里注册的播放器打开它，'
+                    '本程序不关心具体是哪一个播放器，也不给它传任何参数，一次只打开'
+                    '起播的那一集。没有安装能播放它的应用时，系统会告诉你。'
+              : '播放时直接把视频文件交给系统：由 Windows 里注册的默认关联程序打开它，'
+                    '本程序不关心具体是哪一个播放器，也不给它传任何参数，一次只打开起播的'
+                    '那一集。文件类型没有关联的程序时，系统会自己告诉你。',
+          style: const TextStyle(
             fontSize: 13,
             height: 1.7,
             color: AppTheme.textSecondary,
           ),
         ),
-        SizedBox(height: 14),
-        _StatusRow(ready: true, text: '由系统的默认关联程序打开'),
-        SizedBox(height: 14),
-        _ResumeNotice(mpv: false),
+        const SizedBox(height: 14),
+        _StatusRow(
+          ready: true,
+          text: android ? '由系统里注册的播放器打开' : '由系统的默认关联程序打开',
+        ),
+        const SizedBox(height: 14),
+        const _ResumeNotice(mpv: false),
       ],
     );
   }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../utils/app_platform.dart';
 import '../widgets/fade_page_transitions_builder.dart';
 
 /// 深色影院风格主题：近黑底 + 琥珀金强调色，接近主流媒体中心 (Plex / Jellyfin) 的观感。
@@ -8,6 +9,15 @@ class AppTheme {
 
   /// 统一字体族：拉丁字母与数字继续用系统 UI 字体。
   static const String fontFamily = 'Segoe UI';
+
+  /// 当前平台实际使用的主字体。
+  ///
+  /// Android 上没有 Segoe UI，主字体换成系统自带的 Roboto；汉字仍然走
+  /// [fontFamilyFallback] (Noto CJK 那一串在 Android 上才真的有)。
+  /// Windows 上保持 [fontFamily] 不动，测试也按宿主机的值对账。
+  static String get uiFontFamily {
+    return AppPlatform.isAndroid ? 'Roboto' : fontFamily;
+  }
 
   /// 汉字字形回退链：简体 (CN / SC) → 繁体 (TC / HK) → 日文 (JP) → 韩文 (KR)。
   ///
@@ -74,8 +84,8 @@ class AppTheme {
   /// 漏掉这一步的后果 (v1.24)：设置页「单集名称拆分」的下拉传了一个不带字体族的
   /// `style`，于是下拉里 (含展开后的菜单项) 的汉字掉回引擎自己挑的字体 —— 本机实测
   /// 会挑中日文字体，与旁边走回退链的输入框、标签不是一套字形。
-  static const TextStyle fontBase = TextStyle(
-    fontFamily: fontFamily,
+  static TextStyle get fontBase => TextStyle(
+    fontFamily: uiFontFamily,
     fontFamilyFallback: fontFamilyFallback,
   );
 
@@ -286,7 +296,7 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: background,
       splashFactory: InkSparkle.splashFactory,
-      fontFamily: fontFamily,
+      fontFamily: uiFontFamily,
       fontFamilyFallback: fontFamilyFallback,
     );
 

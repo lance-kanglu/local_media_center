@@ -1,19 +1,35 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'screens/home_screen.dart';
 import 'state/app_scope.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
+import 'utils/app_paths.dart';
+import 'utils/app_platform.dart';
 import 'widgets/back_navigation.dart';
 
-/// 本地媒体中心：以海报墙浏览本地媒体库，播放交给本机的播放器 (mpv / 弹弹 play / 系统默认)。
+/// 本地媒体中心：以海报墙浏览本地媒体库，播放交给系统里注册的播放器。
 ///
 /// 可选启动参数：一个海报入口目录的路径，或一段标题关键字。
 /// 传入后启动完成即直接打开对应作品的详情页。
 /// `--windowed` 之类以短横线开头的选项由 Windows 壳 (windows/runner) 自己解析
 /// (它决定窗口大小与是否全屏)，这里只把它们从作品参数里剔除。
-void main(List<String> args) {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Android 上没有 %APPDATA% 可用，配置目录要先从 Context.filesDir 取回来。
+  await AppPaths.initialize();
+  if (Platform.isAndroid) {
+    // 只做横屏；沉浸式全屏与桌面端「无标题栏铺满」的观感一致。
+    await SystemChrome.setPreferredOrientations(<DeviceOrientation>[
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+  }
   runApp(LocalMediaCenterApp(openTarget: openTargetFromArguments(args)));
 }
 
@@ -40,7 +56,8 @@ class LocalMediaCenterApp extends StatefulWidget {
   State<LocalMediaCenterApp> createState() => _LocalMediaCenterAppState();
 }
 
-class _LocalMediaCenterAppState extends State<LocalMediaCenterApp> {
+class _LocalMediaCenterAppState extends State<LocalMediaCenterApp>
+    with WidgetsBindingObserver {
   final AppState _state = AppState();
 
   /// 交给 [BackNavigation] 用：全局返回键要从 Navigator 上取，不能靠 builder 的 context。
@@ -49,14 +66,24 @@ class _LocalMediaCenterAppState extends State<LocalMediaCenterApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // 读配置 → 探测选中的播放器 → 自动扫描已配置的媒体库。
     _state.bootstrap(openTarget: widget.openTarget);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _state.dispose();
     super.dispose();
+  }
+
+  /// 从系统设置里开完「所有文件访问」回来时要重新检查，并补一轮扫描。
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_state.onResumed());
+    }
   }
 
   @override
@@ -69,10 +96,21 @@ class _LocalMediaCenterAppState extends State<LocalMediaCenterApp> {
         navigatorKey: _navigatorKey,
         theme: AppTheme.dark(),
         home: const HomeScreen(),
-        builder: (BuildContext context, Widget? child) => BackNavigation(
-          navigatorKey: _navigatorKey,
-          child: child ?? const SizedBox.shrink(),
-        ),
+        builder: (BuildContext context, Widget? child) {
+          Widget content = BackNavigation(
+            navigatorKey: _navigatorKey,
+            child: child ?? const SizedBox.shrink(),
+          );
+          // 系统「大字体」会把固定高度的卡片文字撑破 (海报卡的文字区高 66)。
+          // Android 上把缩放夹在 1.2 以内；Windows 没有这个系统设置，不干预。
+          if (AppPlatform.isAndroid) {
+            content = MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.2,
+              child: content,
+            );
+          }
+          return content;
+        },
       ),
     );
   }

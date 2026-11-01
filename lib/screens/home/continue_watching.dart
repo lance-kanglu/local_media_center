@@ -220,6 +220,9 @@ class _RecentCardState extends State<_RecentCard> {
         focusNode: _cardFocus,
         onActivate: widget.onTap,
         onToggle: onRemove == null ? null : _toggleRemove,
+        // 触摸平台没有悬停：长按卡片把右上角的小叉唤出来，再长按收回
+        // (与键盘的 E 走同一个开关)。
+        onLongPress: onRemove == null ? null : _toggleRemove,
         mouseCursor: enabled
             ? SystemMouseCursors.click
             : SystemMouseCursors.basic,
@@ -428,27 +431,34 @@ class _RemoveRecentState extends State<_RemoveRecent> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
+            // 视觉还是 20 的小圆，命中区放大到 36：手指点得中，鼠标观感不变。
             child: SizedBox(
-              width: 20,
-              height: 20,
-              child: Stack(
-                children: <Widget>[
-                  Positioned.fill(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: AppTheme.errorColor.withValues(alpha: 0.2),
-                        shape: BoxShape.circle,
+              width: 36,
+              height: 36,
+              child: Center(
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: Stack(
+                    children: <Widget>[
+                      Positioned.fill(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppTheme.errorColor.withValues(alpha: 0.2),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.close_rounded,
+                            size: 13,
+                            color: AppTheme.errorColor,
+                          ),
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.close_rounded,
-                        size: 13,
-                        color: AppTheme.errorColor,
-                      ),
-                    ),
+                      if (_focused && _keyboardHighlight)
+                        Positioned.fill(child: FocusRing(radius: 10)),
+                    ],
                   ),
-                  if (_focused && _keyboardHighlight)
-                    Positioned.fill(child: FocusRing(radius: 10)),
-                ],
+                ),
               ),
             ),
           ),

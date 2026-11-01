@@ -51,6 +51,7 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const HomeTopBar(),
+          if (!state.storage.granted) const StoragePermissionBar(),
           if (hasLibraries && state.library.libraries.length > 1)
             const LibraryBar(key: ValueKey<String>('library-bar')),
           if (state.library.scanning) const ScanBar(),

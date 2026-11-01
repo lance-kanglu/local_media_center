@@ -1,5 +1,8 @@
 import 'package:flutter/services.dart';
 
+import '../utils/app_platform.dart';
+import 'platform_bridge.dart';
+
 /// 选择结果：区分「用户取消」与「调用失败」，界面据此决定是否提示。
 class PickerResult {
   const PickerResult.picked(this.path) : cancelled = false, error = null;
@@ -15,11 +18,12 @@ class PickerResult {
   bool get ok => path != null;
 }
 
-/// Windows 原生文件夹 / 文件选择器。
+/// 原生文件夹 / 文件选择器。
 ///
-/// 通过方法通道调用 windows/runner 里注册的 [IFileOpenDialog]
-/// (Vista 之后的现代对话框)，全程进程内调用，不启动外部进程；
-/// 通道实现在 `windows/runner/folder_picker.cpp`。
+/// Windows 走 `windows/runner` 里注册的 [IFileOpenDialog] (Vista 之后的现代对话框)，
+/// 通道是 `local_media_center/picker`；Android 走系统的 SAF 选择器，通道是
+/// `local_media_center/platform`，选中后由壳把 tree URI 换算成真实路径再回来。
+/// 两边对界面暴露同一个 [PickerResult]。
 class FolderPicker {
   const FolderPicker._();
 
@@ -34,11 +38,23 @@ class FolderPicker {
     'dialog_show_failed': '打开系统对话框失败',
   };
 
+  /// Android 壳返回的错误码 → 面向用户的说明，与上面同一套约定。
+  static const Map<String, String> _androidErrorMessages = <String, String>{
+    'unmappable_path': '这个位置换算不出文件路径，请换一个目录或手动输入路径',
+    'permission_denied': '读不了这个目录，请先开启「所有文件访问」',
+    'picker_unavailable': '系统里没有文件选择器',
+    'read_failed': '读取选中的文件失败',
+    'busy': '选择器已经打开',
+  };
+
   /// 弹出文件夹选择器。
   static Future<PickerResult> pickFolder({
     String title = '选择文件夹',
     String? initialDirectory,
   }) {
+    if (AppPlatform.isAndroid) {
+      return _pickAndroid(folders: true);
+    }
     return _invoke(<String, Object?>{
       'title': title,
       'initialDirectory': initialDirectory,
@@ -46,18 +62,42 @@ class FolderPicker {
   }
 
   /// 弹出文件选择器。[filterSpec] 用 Windows 过滤器语法，如 `*.exe`。
+  ///
+  /// Android 的系统文件选择器不支持按扩展名过滤，一律显示全部文件；调用方
+  /// (标签知识导入) 自己校验文件内容。
   static Future<PickerResult> pickFile({
     String title = '选择文件',
     String? initialDirectory,
     String filterName = '文件',
     String filterSpec = '*.*',
   }) {
+    if (AppPlatform.isAndroid) {
+      return _pickAndroid(folders: false);
+    }
     return _invoke(<String, Object?>{
       'title': title,
       'initialDirectory': initialDirectory,
       'filterName': filterName,
       'filterSpec': filterSpec,
     }, folders: false);
+  }
+
+  static Future<PickerResult> _pickAndroid({required bool folders}) async {
+    try {
+      final String? path = folders
+          ? await PlatformBridge.pickFolder()
+          : await PlatformBridge.pickFile();
+      if (path == null || path.isEmpty) {
+        return const PickerResult.cancelled();
+      }
+      return PickerResult.picked(path);
+    } on PlatformException catch (error) {
+      return PickerResult.failed(
+        _androidErrorMessages[error.code] ?? error.message ?? error.code,
+      );
+    } on MissingPluginException {
+      return const PickerResult.failed('当前平台不支持原生选择器');
+    }
   }
 
   static Future<PickerResult> _invoke(

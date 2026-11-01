@@ -8,6 +8,7 @@ import '../models/naming_rules.dart';
 import '../models/player_kind.dart';
 import '../models/tag_knowledge.dart';
 import '../models/watched_mark.dart';
+import '../utils/app_paths.dart';
 
 /// 配置字段的容错读取：手改 config.json 把类型写坏时按「当没有这个键」处理。
 ///
@@ -457,7 +458,13 @@ class SettingsLoadResult {
 
 /// 应用数据目录：`%APPDATA%\local_media_center`，拿不到 APPDATA 时退回用户主目录。
 /// 配置 (config.json) 与扫描缓存 (scan_cache.json) 都落在这里。
+///
+/// Android 上没有这些环境变量，目录由壳通过 `Context.filesDir` 提供，启动时
+/// 已经存进 [AppPaths]；不这么走会退到 `Directory.systemTemp`，配置重启即丢。
 Directory resolveAppDataDirectory() {
+  if (Platform.isAndroid) {
+    return AppPaths.dataDirectory;
+  }
   final Map<String, String> env = Platform.environment;
   final String? appData = env['APPDATA'] ?? env['XDG_CONFIG_HOME'];
   if (appData != null && appData.trim().isNotEmpty) {

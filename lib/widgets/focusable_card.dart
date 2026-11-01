@@ -48,6 +48,7 @@ class FocusableCard extends StatefulWidget {
     this.onSpace,
     this.onToggle,
     this.onSecondaryActivate,
+    this.onLongPress,
     this.autofocus = false,
     this.focusNode,
     this.mouseCursor = SystemMouseCursors.click,
@@ -73,6 +74,9 @@ class FocusableCard extends StatefulWidget {
   /// 桌面端的次要键点击由 Flutter 自己派发，没有原生右键菜单参与 —— 这个应用里
   /// 右键就是「切换这一项的标记」这一个动作，不弹菜单。
   final VoidCallback? onSecondaryActivate;
+
+  /// 长按的动作。触摸平台上用它代替「悬停露出的次要操作」。
+  final VoidCallback? onLongPress;
 
   final bool autofocus;
 
@@ -193,6 +197,7 @@ class _FocusableCardState extends State<FocusableCard> {
       },
       child: GestureDetector(
         onTap: activate,
+        onLongPress: widget.onLongPress,
         onSecondaryTap: widget.onSecondaryActivate,
         // 卡片留白也应当响应点击与悬停；不可用时不要拦住下层控件的命中。
         behavior: enabled

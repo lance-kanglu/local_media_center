@@ -1,12 +1,16 @@
 import 'dart:ffi';
 import 'dart:io';
 
+import 'app_platform.dart';
+import 'pinyin_collator.dart';
+
 /// 文本排序用的比较器，替代 [String.compareTo] 的码点比较。
 ///
 /// `String.compareTo` 按 UTF-16 码点排序，中文标题会排出与拼音无关的顺序
 /// （「败」比「新」码点靠后，但拼音 b < x）。Windows 上改调系统的
 /// `CompareStringEx`，用 zh-CN locale 比较，得到符合拼音直觉的顺序，
-/// 且大小写不敏感；其它平台或 API 不可用时退回小写码点比较。
+/// 且大小写不敏感；Android 上没有可用的系统 collator，改走 [PinyinCollator]
+/// 的拼音表 (同样是拼音序)；其它平台或 API 不可用时退回小写码点比较。
 ///
 /// `CompareStringEx` 需要 NUL 结尾的 UTF-16 缓冲，而本项目不引第三方包
 /// （dart:ffi 只提供 Allocator 接口，具体的 malloc 在 package:ffi 里），
@@ -34,6 +38,9 @@ class TextCollator {
   static int compare(String a, String b) {
     if (a == b) {
       return 0;
+    }
+    if (AppPlatform.isAndroid) {
+      return PinyinCollator.compare(a, b);
     }
     if (Platform.isWindows) {
       final int? result = _compareNative(a, b);

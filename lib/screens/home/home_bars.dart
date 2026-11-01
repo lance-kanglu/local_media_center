@@ -66,6 +66,49 @@ class LibraryBar extends StatelessWidget {
   }
 }
 
+/// 「所有文件访问」未开启时的提示条。
+///
+/// Android 11+ 读共享存储要有这枚特殊权限；它不在运行时权限弹窗里，只能把用户送去
+/// 系统设置，所以这里常驻一条，直到用户开完回来。
+class StoragePermissionBar extends StatelessWidget {
+  const StoragePermissionBar({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final AppState state = AppScope.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(kPagePadding, 8, kPagePadding, 8),
+      decoration: const BoxDecoration(
+        color: Color(0x14E5A00D),
+        border: Border(bottom: BorderSide(color: AppTheme.divider)),
+      ),
+      child: Row(
+        children: <Widget>[
+          const Icon(
+            Icons.folder_off_rounded,
+            size: 16,
+            color: AppTheme.accent,
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text(
+              '需要「所有文件访问」权限才能读取媒体库',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+            ),
+          ),
+          TextButton.icon(
+            onPressed: state.storage.request,
+            icon: const Icon(Icons.settings_outlined, size: 15),
+            label: const Text('去开启'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _LibraryChip extends StatelessWidget {
   const _LibraryChip({
     required this.label,

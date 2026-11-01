@@ -1,8 +1,15 @@
+import '../utils/app_platform.dart';
+
 /// 播放视频用哪个播放器。
 ///
 /// 三个档位对应三种完全不同的调起方式，见 `PlayerLauncher`：
 /// [mpv] 走命令行 (也只有它会把续播位置留给应用读)，[dandanplay] 优先命令行、
 /// 留空可执行文件时退回 `ddplay:` 专用链，[system] 把文件直接交给系统的关联程序。
+///
+/// Android 上只有 [system] 这一档：没有 mpv.exe、没有注册表、也没有
+/// `ShellExecuteExW`，所谓「播放」就是把文件用 `ACTION_VIEW` 交给系统里注册的
+/// 播放器。配置跟着人走时 (例如把 Windows 的 config.json 拷过来)，旧档位按
+/// [fallback] 收下，不会把应用卡在「找不到 mpv」上。
 enum PlayerKind {
   mpv('mpv'),
   dandanplay('弹弹 play'),
@@ -13,16 +20,34 @@ enum PlayerKind {
   /// 设置页下拉里显示的名字。
   final String label;
 
-  /// 从配置里读回来 (落盘用的是 [name])；认不出时退回 [PlayerKind.mpv]。
+  /// 当前平台可选的档位。
+  static List<PlayerKind> get available {
+    if (AppPlatform.isAndroid) {
+      return const <PlayerKind>[PlayerKind.system];
+    }
+    return const <PlayerKind>[
+      PlayerKind.mpv,
+      PlayerKind.dandanplay,
+      PlayerKind.system,
+    ];
+  }
+
+  /// 当前平台的默认档位：Windows 沿用 mpv，Android 只有系统默认。
+  static PlayerKind get fallback {
+    return AppPlatform.isAndroid ? PlayerKind.system : PlayerKind.mpv;
+  }
+
+  /// 从配置里读回来 (落盘用的是 [name])；认不出或当前平台没有这一档时退回
+  /// [fallback]。
   ///
-  /// 旧配置里没有这个键，退回 mpv 正好等于升级前的行为 (那时候播放一律交给 mpv)，
-  /// 不会因为多了一个字段就换掉用户正在用的播放器。
+  /// 旧配置里没有这个键，Windows 上退回 mpv 正好等于升级前的行为 (那时候播放
+  /// 一律交给 mpv)，不会因为多了一个字段就换掉用户正在用的播放器。
   static PlayerKind fromName(String? name) {
     for (final PlayerKind kind in PlayerKind.values) {
-      if (kind.name == name) {
+      if (kind.name == name && available.contains(kind)) {
         return kind;
       }
     }
-    return PlayerKind.mpv;
+    return fallback;
   }
 }

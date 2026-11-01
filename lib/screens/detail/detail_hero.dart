@@ -9,6 +9,7 @@ import '../../models/media_entry.dart';
 import '../../models/media_meta.dart';
 import '../../models/resume_point.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_platform.dart';
 import '../../utils/tag_search.dart';
 import '../../widgets/edge_crop.dart';
 import '../../widgets/media_image.dart';
@@ -168,14 +169,17 @@ class DetailHero extends StatelessWidget {
                       ),
                       label: const Text('播放全部'),
                     ),
-                  OutlinedButton.icon(
-                    onPressed: () => openInExplorer(entry.dirPath),
-                    icon: const Icon(
-                      Icons.folder_open_rounded,
-                      size: _kHeroActionIconSize,
+                  // Android 没有「在文件管理器里定位到这个目录」的通用入口，
+                  // 这一档只保留「复制路径」。
+                  if (!AppPlatform.isAndroid)
+                    OutlinedButton.icon(
+                      onPressed: () => openInExplorer(entry.dirPath),
+                      icon: const Icon(
+                        Icons.folder_open_rounded,
+                        size: _kHeroActionIconSize,
+                      ),
+                      label: const Text('打开目录'),
                     ),
-                    label: const Text('打开目录'),
-                  ),
                   OutlinedButton.icon(
                     onPressed: () async {
                       final ScaffoldMessengerState messenger =
