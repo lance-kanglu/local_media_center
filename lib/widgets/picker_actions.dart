@@ -7,6 +7,8 @@ import '../services/folder_picker.dart';
 import '../services/tag_knowledge_transfer.dart';
 import '../state/app_scope.dart';
 import '../state/app_state.dart';
+import '../utils/app_platform.dart';
+import 'manual_path_dialog.dart';
 
 /// 弹出文件夹选择器，把标签知识名单导出到所选文件夹下的
 /// [tagKnowledgeExportFileName]。
@@ -188,7 +190,7 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
     return;
   }
   if (!result.ok) {
-    messenger.showSnackBar(SnackBar(content: Text('打开选择器失败：${result.error}')));
+    await _manualPathFallback(context, state, messenger, result);
     return;
   }
 
@@ -197,6 +199,38 @@ Future<void> pickAndAddLibrary(BuildContext context) async {
     messenger.showSnackBar(SnackBar(content: Text(error)));
   } else {
     messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：${result.path}')));
+  }
+}
+
+/// SAF 换算不出真实路径时的兜底：让用户手动输入。
+///
+/// Android 的系统选择器里，「最近」「下载」这类入口给的是 `content://` 虚拟目录，
+/// 换算不出 `/storage/...` (壳返回 `unmappable_path`)，而选择器本身没有「上一级」
+/// 可以退。除了手打路径没有别的走法，所以这一档不再只弹一句错误。
+///
+/// Windows 的原生对话框给的一直是真实路径，出错说明系统层面有问题，手打没意义 ——
+/// 那里照旧只提示。
+Future<void> _manualPathFallback(
+  BuildContext context,
+  AppState state,
+  ScaffoldMessengerState messenger,
+  PickerResult result,
+) async {
+  if (!AppPlatform.isAndroid || result.code != 'unmappable_path') {
+    messenger.showSnackBar(SnackBar(content: Text('打开选择器失败：${result.error}')));
+    return;
+  }
+  if (!context.mounted) {
+    return;
+  }
+  final String? added = await showManualPathDialog(
+    context,
+    // 不预填上一个媒体库的路径：填成已存在的库只会换来一句「已经在列表里」。
+    reason: result.error,
+    submit: state.library.addLibrary,
+  );
+  if (added != null && context.mounted) {
+    messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：$added')));
   }
 }
 

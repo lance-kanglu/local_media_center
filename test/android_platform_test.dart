@@ -57,6 +57,8 @@ void main() {
       final PickerResult result = await FolderPicker.pickFolder();
       expect(result.ok, isFalse);
       expect(result.error, contains('文件路径'));
+      // 界面按码分流的依据：只有这一档能退回「手动输入路径」。
+      expect(result.code, 'unmappable_path');
     });
 
     test('选文件返回缓存里的路径', () async {

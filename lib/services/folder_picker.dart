@@ -5,15 +5,30 @@ import 'platform_bridge.dart';
 
 /// 选择结果：区分「用户取消」与「调用失败」，界面据此决定是否提示。
 class PickerResult {
-  const PickerResult.picked(this.path) : cancelled = false, error = null;
+  const PickerResult.picked(this.path)
+    : cancelled = false,
+      error = null,
+      code = null;
 
-  const PickerResult.cancelled() : path = null, cancelled = true, error = null;
+  const PickerResult.cancelled()
+    : path = null,
+      cancelled = true,
+      error = null,
+      code = null;
 
-  const PickerResult.failed(this.error) : path = null, cancelled = false;
+  const PickerResult.failed(this.error, {this.code})
+    : path = null,
+      cancelled = false;
 
   final String? path;
   final bool cancelled;
   final String? error;
+
+  /// 原生侧的错误码 (`unmappable_path` 等)，[error] 是它翻译过来的中文。
+  ///
+  /// 界面偶尔要按类别分流而不是只弹一句提示 —— 例如 SAF 换算不出路径时改走
+  /// 「手动输入路径」(见 `pickAndAddLibrary`)。
+  final String? code;
 
   bool get ok => path != null;
 }
@@ -94,6 +109,7 @@ class FolderPicker {
     } on PlatformException catch (error) {
       return PickerResult.failed(
         _androidErrorMessages[error.code] ?? error.message ?? error.code,
+        code: error.code,
       );
     } on MissingPluginException {
       return const PickerResult.failed('当前平台不支持原生选择器');
