@@ -9,6 +9,7 @@ import '../models/player_kind.dart';
 import '../models/tag_knowledge.dart';
 import '../models/watched_mark.dart';
 import '../utils/app_paths.dart';
+import '../utils/app_platform.dart';
 
 /// 配置字段的容错读取：手改 config.json 把类型写坏时按「当没有这个键」处理。
 ///
@@ -462,7 +463,7 @@ class SettingsLoadResult {
 /// Android 上没有这些环境变量，目录由壳通过 `Context.filesDir` 提供，启动时
 /// 已经存进 [AppPaths]；不这么走会退到 `Directory.systemTemp`，配置重启即丢。
 Directory resolveAppDataDirectory() {
-  if (Platform.isAndroid) {
+  if (AppPlatform.isAndroid) {
     return AppPaths.dataDirectory;
   }
   final Map<String, String> env = Platform.environment;

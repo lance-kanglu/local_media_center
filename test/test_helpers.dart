@@ -11,6 +11,7 @@ import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
+import 'package:local_media_center/services/storage_access.dart';
 import 'package:local_media_center/services/video_fingerprint.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -205,6 +206,7 @@ AppState testAppState({
   VideoFingerprintHandler? fingerprintHandler,
   List<PlayRequest>? playLog,
   PlayHandler? playHandler,
+  StorageAccess? storageAccess,
 }) {
   return AppState(
     store:
@@ -224,5 +226,8 @@ AppState testAppState({
     watchLaterStore: watchLaterStore ?? FakeWatchLaterStore(),
     cacheStore: cacheStore ?? const NullScanCacheStore(),
     fingerprintHandler: fingerprintHandler ?? fakeFingerprint(),
+    // 权限状态在 widget 测试里恒为已授权：默认实现会发平台通道，在 FakeAsync
+    // 区里等不到回复 (Android 平台覆盖的用例尤其会挂住)。
+    storageAccess: storageAccess ?? StorageAccess(hasAccess: () async => true),
   );
 }

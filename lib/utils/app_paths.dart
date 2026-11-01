@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../services/platform_bridge.dart';
+import 'app_platform.dart';
 
 /// 应用数据目录的唯一来源。
 ///
@@ -24,7 +25,7 @@ class AppPaths {
 
   /// 在 `runApp` 之前调用一次。
   static Future<void> initialize() async {
-    if (!Platform.isAndroid) {
+    if (!AppPlatform.isAndroid) {
       return;
     }
     try {
