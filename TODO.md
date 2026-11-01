@@ -55,7 +55,7 @@ Android 移植的后续工作。当前基线是 **v1.37** (commit `246a095`，ta
 
 - [x] Android 14 预测性返回 (`android:enableOnBackInvokedCallback`) 与现有返回手势的配合。
 - [x] 「继续观看」长按唤出小叉后，点空白处收起 (现在只能再长按一次)。
-- [ ] `integration_test` 真机冒烟：自定义入口预置 config，跑墙 → 详情 → 播放 Intent。
+- [x] `integration_test` 真机冒烟：自定义入口预置 config，跑墙 → 详情 → 播放 Intent。
 - [ ] Android 15/16 的 edge-to-edge 与 `targetSdk 36` 行为 (当前只在 Android 14 上验过)。
 - [ ] release 签名与 `--split-per-abi` (决策是暂缓，等要分发时再做)。
 

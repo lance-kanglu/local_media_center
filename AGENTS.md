@@ -17,6 +17,7 @@ dart format lib test           # 提交前格式化
 python utils/test.py           # 跑测试 (见下文「测试」)
 flutter test test/xxx_test.dart          # 单跑某个套件 (也可能碰上抖动)
 flutter test test_integration/mpv_launch_test.dart   # 真实拉起 mpv 的端到端用例
+flutter test integration_test/android_smoke_test.dart -d <序列号>  # 真机冒烟：预置库 → 墙 → 详情 → 播放请求
 flutter build windows --release          # 构建产物在 build\windows\x64\runner\Release\
 flutter build apk --debug                # Android 调试包 (真机)
 flutter run -d <设备序列号>               # Android 真机调试

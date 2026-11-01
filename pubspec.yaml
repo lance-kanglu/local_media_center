@@ -16,6 +16,11 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
 
+  # 真机冒烟 (integration_test/android_smoke_test.dart)：SDK 自带，不是 pub 依赖，
+  # 不进运行时包，也不破坏「运行时零第三方依赖」这条取舍。
+  integration_test:
+    sdk: flutter
+
   flutter_lints: ^6.0.0
 
 flutter:
