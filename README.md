@@ -2,7 +2,7 @@
 
 以海报墙浏览本地媒体库的 Windows 桌面 / Android 平板应用：**扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集**，播放交给用户选的播放器 (Windows 上可选本机 mpv / 弹弹 play / 系统默认，Android 上交给系统里注册的播放器)，元数据全部由目录名与文件名推断，**不做任何刮削**。
 
-> 当前版本：**v1.37** (版本号以 `pubspec.yaml` 为准)
+> 当前版本：**v1.38** (版本号以 `pubspec.yaml` 为准)
 
 ## 部署流程
 
@@ -59,7 +59,7 @@ flutter analyze
 | 配置 | `Context.filesDir/config.json` (应用私有目录，卸载即清) |
 | 排序 | 与 Windows 一致按拼音；音节表由 `tool/generate_pinyin_table.py` 生成，不引运行时依赖 |
 | 交互 | 锁横屏；「继续观看」长按卡片唤出删除小叉；标签长按后拖动归类；详情页不显示「打开目录」 |
-| 字体 | 主字体 Roboto，汉字走 `Noto Sans CJK` 一系回退链 |
+| 字体 | 双端随包 HarmonyOS Sans SC (可变字重，拉丁与简体汉字同一字族) |
 
 ```bash
 # 构建并安装到已连接的真机
@@ -75,6 +75,14 @@ flutter run -d <设备序列号>
 > **注意：** `MANAGE_EXTERNAL_STORAGE` 是特殊权限，不能上架 Google Play；本项目按**侧载自用**分发。
 > **注意：** Android 端不读 mpv 的 `watch_later`，也没有集内续播 —— 要「看到第几分钟」的续播请用 Windows 端 mpv。
 > **注意：** 构建需要 Android SDK 36 与 JDK 17+；首次构建会下载 Gradle / AGP / 引擎产物，比较慢。项目没有原生代码，`android/app/build.gradle.kts` 里刻意不写 `ndkVersion`，别加回去 (理由见 [AGENTS.md](AGENTS.md))。
+
+### 字体与许可
+
+双端统一使用 **HarmonyOS Sans SC** (华为，可变字重 40~900)，文件在 `assets/fonts/HarmonyOS_Sans_SC.ttf`，约 20.6 MB；拉丁与简体汉字同一个字族，Windows 与 Android 的字形因此一致，代码里只写 `fontWeight` 即可。字体让 debug APK 从约 149 MB 增加到约 164 MB。
+
+字体按 Huawei 的 HarmonyOS Sans Fonts License **原样分发**，版权与许可全文随包放在 `assets/fonts/LICENSE-HarmonyOS-Sans.txt`，应用内「关于」也有一行字体声明。
+
+> **注意：** 许可是「不改字体」的：不要子集化、不要改 `wght` 轴、不要把字重拆成单独文件。要换字体时替换整个文件，并同时更新许可与「关于」里的声明。
 
 ### 打包分发 (Windows，utils 三脚本)
 
@@ -226,12 +234,18 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 - **Android 上找不到「打开目录」**：系统没有「在文件管理器里定位到某个目录」的通用入口，这一档在 Android 上隐藏，保留「复制路径」。
 - **怎么卸载**：安装器只负责装，不带卸载 —— 删掉安装目录 `%LocalAppData%\Programs\local_media_center\` 与桌面上的「本地媒体中心」快捷方式即可。媒体库配置与播放记录在 `%APPDATA%\local_media_center\config.json`，要一并清干净就删这个文件夹。Android 上直接卸载应用即可，配置随应用私有目录一起清掉。
 - **启动参数里的路径没有生效**：路径含空格或方括号时必须用双引号包住，否则会被拆成多个参数，程序只会拿到其中的第一段。
-- **界面里的汉字字形是日文字形**：字体族与汉字回退链写在 `lib/theme/app_theme.dart` 的 `AppTheme.fontFamily` / `AppTheme.fontFamilyFallback` 里，顺序固定为简体 (CN / SC) → 繁体 (TC / HK) → 日文 (JP) → 韩文 (KR)；要让繁体字形优先，把繁体那几款字库挪到简体前面即可。
+- **界面里的汉字字形是日文字形，或想换字体**：双端统一使用随包的 `HarmonyOS Sans SC` (见上面「字体与许可」)；字体族与回退链在 `lib/theme/app_theme.dart` 的 `AppTheme.fontFamily` / `AppTheme.fontFamilyFallback` 里。换字体时替换 `assets/fonts/HarmonyOS_Sans_SC.ttf` 整个文件，并保留许可与「关于」声明，不要子集化或改字重轴。
 - **窗口拖不小了**：窗口模式下最小尺寸限制为 960 × 600 逻辑像素，低于此宽度海报墙排不出可用的列数；全屏模式不受这条限制。
 
 ## 更新说明
 
 各版本的完整改动 (root cause、实测数据与踩坑细节) 见 [CHANGELOG.md](CHANGELOG.md)，这里只留结论。
+
+### v1.38
+
+- **双端统一 HarmonyOS Sans SC**：字体随包分发 (可变字重 40~900，约 20.6 MB)，拉丁与简体汉字同一字族，Windows 不再用 Segoe UI / 微软雅黑，Android 不再用 Roboto / Noto，两端字形一致；APK 约 +15 MB。
+- **字体许可**：按 Huawei 的 HarmonyOS Sans Fonts License 原样分发，许可与声明随包，并在「关于」里注明；不子集化、不改字重轴。
+- **权限提示的「去开启」改用外跳箭头**：不再与顶栏的设置齿轮撞图标。
 
 ### v1.37
 

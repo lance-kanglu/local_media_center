@@ -2,6 +2,16 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.38
+
+**双端统一 HarmonyOS Sans SC，并修正权限提示的图标** (用户要求)：
+
+- **字体**：把 HarmonyOS Sans SC (华为，可变字重 40~900，20.6 MB) 随包分发，拉丁与简体汉字同一字族；Windows 不再用 Segoe UI / 微软雅黑，Android 不再用 Roboto / Noto，两端逐字一致。Flutter 会把 `fontWeight` 映射到 `wght` 轴 (实测 w300~w900 逐档变化)，现有代码只写 `fontWeight` 即可；
+- **许可**：字体按 Huawei 的 HarmonyOS Sans Fonts License **原样分发**，不许子集化或改轴；许可与版权声明随包放在 `assets/fonts/LICENSE-HarmonyOS-Sans.txt`，「关于」里加了一行字体声明；
+- **代价**：debug APK 149 → 164 MB (+15 MB)，Windows 安装目录也 +20 MB；release 包同样会多出一个字体文件的体积；
+- **权限提示**：「去开启」改用外跳箭头，不再与顶栏的设置齿轮撞图标；
+- **验证**：Windows 与 Android 真机截图核对海报墙 / 详情页 / 设置页 / 关于，标题与正文的字重、按钮宽度、长标签换行都没有溢出。
+
 ### v1.37
 
 **移植到 Android 真机 (TB371FC / Android 14)** (用户要求)：
