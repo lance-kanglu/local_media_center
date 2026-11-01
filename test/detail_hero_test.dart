@@ -4,6 +4,7 @@ import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart';
+import 'package:local_media_center/theme/app_theme.dart';
 
 import 'test_helpers.dart';
 
@@ -37,9 +38,11 @@ void main() {
     WidgetTester tester, {
     required MediaEntry entry,
     required Size size,
+    ThemeData? theme,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
+        theme: theme,
         home: Scaffold(
           body: Center(
             child: SizedBox(
@@ -108,5 +111,26 @@ void main() {
     expect(tester.takeException(), isNull, reason: '同名标签不该让 key 撞车');
     expect(find.text('TRIGGER'), findsOneWidget);
     expect(find.text('BDRip'), findsOneWidget);
+  });
+
+  testWidgets('详情页操作按钮按桌面的 32 高画，不再被 Android 触控目标撑高', (
+    WidgetTester tester,
+  ) async {
+    await pumpHero(
+      tester,
+      entry: entryWith(),
+      size: const Size(900, 520),
+      theme: AppTheme.dark(),
+    );
+
+    final Finder play = find.widgetWithText(FilledButton, '播放全部');
+    final Finder copy = find.widgetWithText(OutlinedButton, '复制路径');
+    final double playHeight = tester.getSize(play).height;
+    expect(playHeight, tester.getSize(copy).height, reason: '实心与描边按钮同高');
+    expect(
+      playHeight,
+      lessThan(40),
+      reason: 'Android 默认的 padded 触控目标会把按钮撑到 48，这里要跟 Windows 的 32 一致',
+    );
   });
 }

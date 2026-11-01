@@ -136,80 +136,89 @@ class DetailHero extends StatelessWidget {
               // 用 Wrap 而不是 Row：看过这一版时有五个按钮 (续播 / 从头播放 / 打开目录 /
               // 复制路径 / 收藏)，窗口一窄 (或「播放全部」刚被换成「续播 第 N 集」) 这一行
               // 就放不下 —— Row 会直接溢出，Wrap 换行，宽窗口下仍是一行。
-              Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: <Widget>[
-                  // 看过这一版时主按钮是「续播 第 N 集」：进来最想干的事是接着看，
-                  // 不是从第一集重来。这一排按钮里只有它是填充色，主次一眼分得开。
-                  if (resume != null && onResume != null) ...<Widget>[
-                    FilledButton.icon(
-                      onPressed: onResume,
-                      icon: const Icon(
-                        Icons.play_arrow_rounded,
-                        size: _kHeroActionIconSize,
+              // 详情页这一排按 Windows 的桌面密度画：Android 默认的 standard 密度 +
+              // padded 触控目标会把按钮撑到 48，而 Windows 是 compact + shrinkWrap
+              // 的 32。局部钉住这两项，两端按钮同高，也不再跟着平台变。
+              Theme(
+                data: Theme.of(context).copyWith(
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: <Widget>[
+                    // 看过这一版时主按钮是「续播 第 N 集」：进来最想干的事是接着看，
+                    // 不是从第一集重来。这一排按钮里只有它是填充色，主次一眼分得开。
+                    if (resume != null && onResume != null) ...<Widget>[
+                      FilledButton.icon(
+                        onPressed: onResume,
+                        icon: const Icon(
+                          Icons.play_arrow_rounded,
+                          size: _kHeroActionIconSize,
+                        ),
+                        label: Text('续播 ${resume!.episode.label}'),
                       ),
-                      label: Text('续播 ${resume!.episode.label}'),
-                    ),
+                      OutlinedButton.icon(
+                        onPressed: entry.episodes.isEmpty ? null : onPlayAll,
+                        icon: const Icon(
+                          Icons.replay_rounded,
+                          size: _kHeroActionIconSize,
+                        ),
+                        label: const Text('从头播放'),
+                      ),
+                    ] else
+                      FilledButton.icon(
+                        onPressed: entry.episodes.isEmpty ? null : onPlayAll,
+                        icon: const Icon(
+                          Icons.play_arrow_rounded,
+                          size: _kHeroActionIconSize,
+                        ),
+                        label: const Text('播放全部'),
+                      ),
+                    // Android 没有「在文件管理器里定位到这个目录」的通用入口，
+                    // 这一档只保留「复制路径」。
+                    if (!AppPlatform.isAndroid)
+                      OutlinedButton.icon(
+                        onPressed: () => openInExplorer(entry.dirPath),
+                        icon: const Icon(
+                          Icons.folder_open_rounded,
+                          size: _kHeroActionIconSize,
+                        ),
+                        label: const Text('打开目录'),
+                      ),
                     OutlinedButton.icon(
-                      onPressed: entry.episodes.isEmpty ? null : onPlayAll,
+                      onPressed: () async {
+                        final ScaffoldMessengerState messenger =
+                            ScaffoldMessenger.of(context);
+                        await Clipboard.setData(
+                          ClipboardData(text: entry.dirPath),
+                        );
+                        messenger.showSnackBar(
+                          const SnackBar(content: Text('已复制目录路径')),
+                        );
+                      },
                       icon: const Icon(
-                        Icons.replay_rounded,
+                        Icons.content_copy_rounded,
                         size: _kHeroActionIconSize,
                       ),
-                      label: const Text('从头播放'),
+                      label: const Text('复制路径'),
                     ),
-                  ] else
-                    FilledButton.icon(
-                      onPressed: entry.episodes.isEmpty ? null : onPlayAll,
-                      icon: const Icon(
-                        Icons.play_arrow_rounded,
-                        size: _kHeroActionIconSize,
+                    if (onToggleFavorite != null)
+                      OutlinedButton.icon(
+                        onPressed: onToggleFavorite,
+                        icon: Icon(
+                          isFavorite
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          size: _kHeroActionIconSize,
+                          color: isFavorite ? AppTheme.accent : null,
+                        ),
+                        label: Text(isFavorite ? '已收藏' : '收藏'),
                       ),
-                      label: const Text('播放全部'),
-                    ),
-                  // Android 没有「在文件管理器里定位到这个目录」的通用入口，
-                  // 这一档只保留「复制路径」。
-                  if (!AppPlatform.isAndroid)
-                    OutlinedButton.icon(
-                      onPressed: () => openInExplorer(entry.dirPath),
-                      icon: const Icon(
-                        Icons.folder_open_rounded,
-                        size: _kHeroActionIconSize,
-                      ),
-                      label: const Text('打开目录'),
-                    ),
-                  OutlinedButton.icon(
-                    onPressed: () async {
-                      final ScaffoldMessengerState messenger =
-                          ScaffoldMessenger.of(context);
-                      await Clipboard.setData(
-                        ClipboardData(text: entry.dirPath),
-                      );
-                      messenger.showSnackBar(
-                        const SnackBar(content: Text('已复制目录路径')),
-                      );
-                    },
-                    icon: const Icon(
-                      Icons.content_copy_rounded,
-                      size: _kHeroActionIconSize,
-                    ),
-                    label: const Text('复制路径'),
-                  ),
-                  if (onToggleFavorite != null)
-                    OutlinedButton.icon(
-                      onPressed: onToggleFavorite,
-                      icon: Icon(
-                        isFavorite
-                            ? Icons.star_rounded
-                            : Icons.star_border_rounded,
-                        size: _kHeroActionIconSize,
-                        color: isFavorite ? AppTheme.accent : null,
-                      ),
-                      label: Text(isFavorite ? '已收藏' : '收藏'),
-                    ),
-                ],
+                  ],
+                ),
               ),
               if (technical.isNotEmpty) ...<Widget>[
                 const SizedBox(height: 20),
