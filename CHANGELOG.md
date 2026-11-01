@@ -2,6 +2,15 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.38.1
+
+**修复固定高度槽里的按钮文字被裁成一条横线** (用户报告)：
+
+- **现象**：Android 上「标签知识」的「添加」与「命名规则」的「应用」只显示成一条横线；Windows 正常，换 HarmonyOS Sans 之后才明显。
+- **root cause**：按钮主题给了上下各 16 的纵向内边距，而 `ControlSlot` 把按钮钉在 `AppTheme.controlHeight` (36)，文字只剩 `36 - 32 = 4` 像素，`Text` 默认 `overflow: clip` 把它裁成一条。旧字体在那一小条里几乎没有笔画，所以症状是「只看得见 `+` 图标」；HarmonyOS Sans 的横笔落在这一条里，才看起来像乱码。
+- **修复**：填充 / 描边按钮的纵向内边距改为 8；`test/control_slot_test.dart` 量 `ControlSlot` 里「应用」「添加」的文字高度，4 像素会被拦住。
+- **验证**：Android 真机与 Windows 重编后截图核对，标签知识添加行、命名规则应用按钮、详情页主按钮都正常；Windows 布局不变形。
+
 ### v1.38
 
 **双端统一 HarmonyOS Sans SC，并修正权限提示的图标** (用户要求)：
