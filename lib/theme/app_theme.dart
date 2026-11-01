@@ -341,7 +341,9 @@ class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: accent,
           foregroundColor: const Color(0xFF1A1206),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+          // 纵向内边距必须留得下 13 号文字：按钮常被 ControlSlot 钉在 36 高，
+          // 16 的上下内边距只剩 4 像素，文字会被裁成一条 (Android 上尤其明显)。
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
           shape: const _InsetRoundedRectangleBorder(
             borderRadius: BorderRadius.all(Radius.circular(8)),
           ),
@@ -355,7 +357,8 @@ class AppTheme {
         style: OutlinedButton.styleFrom(
           foregroundColor: textPrimary,
           side: const BorderSide(color: divider),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+          // 同上：ControlSlot 里只留得下「一行文字 + 上下各 8」。
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
           textStyle: fontBase.copyWith(
             fontSize: 13,
