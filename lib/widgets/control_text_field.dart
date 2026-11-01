@@ -17,6 +17,7 @@ class ControlTextField extends StatelessWidget {
     this.decoration,
     this.onChanged,
     this.onSubmitted,
+    this.onTapOutside,
     this.enabled = true,
     this.maxLines = 1,
   });
@@ -26,6 +27,15 @@ class ControlTextField extends StatelessWidget {
   final InputDecoration? decoration;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// 点到输入框外面时的回调。
+  ///
+  /// 桌面端 Flutter 默认会失焦，移动端默认什么都不做 (``EditableText`` 的
+  /// `onTapOutside` 在移动端是空实现)。海报墙上这条是刚需：键盘一弹，墙只剩
+  /// 一行，点空白处收不起键盘就只能去按返回键。需要这条语义的调用方自己传
+  /// 「失焦」进来 (见 `home_top_bar.dart` 的搜索框)。
+  final TapRegionCallback? onTapOutside;
+
   final bool enabled;
   final int? maxLines;
 
@@ -40,6 +50,7 @@ class ControlTextField extends StatelessWidget {
         decoration: decoration,
         onChanged: onChanged,
         onSubmitted: onSubmitted,
+        onTapOutside: onTapOutside,
         enabled: enabled,
         maxLines: maxLines,
       ),

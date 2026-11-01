@@ -166,6 +166,10 @@ class _SearchField extends StatelessWidget {
       child: ControlTextField(
         controller: controller,
         onChanged: state.catalog.setQuery,
+        // 移动端默认「点外面不收键盘」：键盘一弹海报墙只剩一行，点空白处没反应
+        // 就只能去按返回键。按键盘上的「完成」也收起来，免得挡住半屏。
+        onTapOutside: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+        onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
         decoration: InputDecoration(
           hintText: '搜索标题 / 标签 / 文件名',
           contentPadding: const EdgeInsets.symmetric(

@@ -538,6 +538,33 @@ void main() {
     expect(find.byType(PosterCard), findsOneWidget);
   });
 
+  testWidgets('点搜索框外面、或按键盘上的完成，都会收起输入法', (WidgetTester tester) async {
+    // 移动端 Flutter 默认「点外面不收键盘」：键盘一弹海报墙只剩一行，点空白处
+    // 没反应就只能去按返回键。搜索框自己接了 onTapOutside / onSubmitted。
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    EditableText field(WidgetTester tester) =>
+        tester.widget<EditableText>(find.byType(EditableText));
+
+    await tester.tap(find.byType(TextField).first);
+    await tester.pumpAndSettle();
+    expect(field(tester).focusNode.hasFocus, isTrue);
+
+    // 点在视口空白处 (不是任何卡片)。
+    await tester.tapAt(const Offset(1580, 1380));
+    await tester.pumpAndSettle();
+    expect(field(tester).focusNode.hasFocus, isFalse, reason: '点外面要收键盘');
+
+    await tester.tap(find.byType(TextField).first);
+    await tester.pumpAndSettle();
+    expect(field(tester).focusNode.hasFocus, isTrue);
+
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(field(tester).focusNode.hasFocus, isFalse, reason: '按「完成」也要收键盘');
+  });
+
   testWidgets('详情页点标签即在海报墙搜索它，搜索框里看得见这个词', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);
