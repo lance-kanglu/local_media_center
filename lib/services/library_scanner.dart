@@ -121,6 +121,12 @@ class LibraryScanner {
   };
 
   /// 遍历时跳过的目录名 (小写比较)。
+  ///
+  /// 只放「名字本身就说明它不是媒体」的那些：Windows 的回收站与卷信息、
+  /// 群晖的 `@eaDir`、`node_modules`、Linux 的 `lost+found`，以及 FAT / exFAT
+  /// 外置存储上的 `LOST.DIR`。按名字判的代价是「用户真有个同名作品目录也会被跳过」，
+  /// 所以清单要短，位置相关的 (Android 的 `Android/`) 另走
+  /// [isSystemDirectoryPath]。
   static const Set<String> skippedDirectoryNames = <String>{
     'thumbs',
     r'$recycle.bin',
@@ -129,7 +135,27 @@ class LibraryScanner {
     '#recycle',
     'node_modules',
     'lost+found',
+    'lost.dir',
   };
+
+  /// Android 共享存储根下的 `Android/`：`data`、`obb` 在 Android 11 起对第三方
+  /// 应用一律不可读，`media` 是别的应用的数据目录。
+  ///
+  /// 按**位置**判而不是按名字判：把整个内部存储当媒体库时该跳过它，但用户自己的
+  /// 媒体库里完全可以有一个叫 `Android` 的作品目录 —— 那一个要照常扫。
+  /// 匹配 `/storage/emulated/0/Android`、`/storage/1234-ABCD/Android`、
+  /// `/sdcard/Android` 及其子路径；`/storage/emulated/0/Movies/Android` 不算。
+  static final RegExp _androidSystemDirectory = RegExp(
+    r'^/(?:sdcard|storage/[^/]+(?:/[^/]+)?)/android(?:/|$)',
+    caseSensitive: false,
+  );
+
+  /// 这个路径是不是 Android 的系统目录 (见 [_androidSystemDirectory])。
+  ///
+  /// 判断只看路径文本，不碰文件系统：扫描在 isolate 里跑、界面线程也可能调它。
+  static bool isSystemDirectoryPath(String path) {
+    return _androidSystemDirectory.hasMatch(path.replaceAll('\\', '/'));
+  }
 
   /// 按媒体库逐个扫描，每扫完一个就通过 [onProgress] 回报，便于界面显示进度。
   /// 停用 ([LibraryConfig.enabled] 为 false) 的媒体库直接跳过。
@@ -336,6 +362,15 @@ class LibraryScanner {
       );
     }
 
+    if (LibraryScanner.isSystemDirectoryPath(library.path)) {
+      // 用户手动把 `Android/data` 一类填成媒体库：进去也是空的，直接把原因说清。
+      return const _LibraryScanPayload(
+        entries: <MediaEntry>[],
+        scannedDirectories: 0,
+        error: '这个目录受系统保护，读不了',
+      );
+    }
+
     final TagKnowledge knowledge = TagKnowledge.fromJson(work.knowledgeJson);
     final NamingRules rules = NamingRules.fromJson(work.rulesJson);
     final Object? previousJson = work.previousJson;
@@ -418,7 +453,7 @@ class LibraryScanner {
         final String name = baseNameOf(child.path);
         if (name.toLowerCase() == 'thumbs') {
           thumbsDir = child;
-        } else if (!_ScanContext._shouldSkipDirectory(name)) {
+        } else if (!_ScanContext._shouldSkipDirectory(child.path)) {
           subDirectories.add(child);
         }
       } else if (child is File) {
@@ -540,7 +575,7 @@ class _ScanContext {
         final String name = baseNameOf(child.path);
         if (name.toLowerCase() == 'thumbs') {
           thumbsDir = child;
-        } else if (!_shouldSkipDirectory(name)) {
+        } else if (!_shouldSkipDirectory(child.path)) {
           subDirectories.add(child);
         }
       } else if (child is File &&
@@ -658,7 +693,8 @@ class _ScanContext {
           continue;
         }
         final String name = baseNameOf(child.path);
-        if (name.toLowerCase() == 'thumbs' || _shouldSkipDirectory(name)) {
+        if (name.toLowerCase() == 'thumbs' ||
+            _shouldSkipDirectory(child.path)) {
           continue;
         }
         visit(child, level + 1);
@@ -862,11 +898,20 @@ class _ScanContext {
     return dot <= 0 ? name : name.substring(0, dot);
   }
 
-  static bool _shouldSkipDirectory(String name) {
+  /// 这个目录要不要跳过：名字表 (含隐藏目录) 与位置规则，两条都看路径。
+  ///
+  /// 位置规则见 [LibraryScanner.isSystemDirectoryPath] —— 同一个名字
+  /// (`Android`) 在内部存储根下该跳过、在用户自己的媒体库深处照常扫，
+  /// 所以判据只能是完整路径。
+  static bool _shouldSkipDirectory(String path) {
+    final String name = baseNameOf(path);
     if (name.isEmpty || name.startsWith('.')) {
       return true;
     }
-    return LibraryScanner.skippedDirectoryNames.contains(name.toLowerCase());
+    if (LibraryScanner.skippedDirectoryNames.contains(name.toLowerCase())) {
+      return true;
+    }
+    return LibraryScanner.isSystemDirectoryPath(path);
   }
 
   static int _sizeOf(File file) {

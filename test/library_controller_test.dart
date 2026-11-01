@@ -187,4 +187,16 @@ void main() {
     expect(state.library.scannedTagTexts, contains('新标签'));
     expect(state.library.unknownTags.toSet(), <String>{'TRIGGER', '新标签'});
   });
+
+  test('把 Android 系统目录填成媒体库时直接拦住，不留一个 0 入口的库', () async {
+    // `Android/data`、`Android/obb` 在 Android 11+ 上读不了，扫出来只会是空墙。
+    // 拦住不必等文件系统：判据在路径文本上 (见 LibraryScanner.isSystemDirectoryPath)。
+    final AppState state = testAppState();
+
+    final String? error = await state.library.addLibrary(
+      '/storage/emulated/0/Android/data',
+    );
+    expect(error, contains('受系统保护'));
+    expect(state.library.libraries, isEmpty);
+  });
 }

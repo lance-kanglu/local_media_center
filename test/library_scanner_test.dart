@@ -415,4 +415,81 @@ void main() {
       );
     });
   });
+
+  group('系统目录跳过', () {
+    /// 把整个内部存储当媒体库时，根下的系统目录不该被扫进去：`Android/data`、
+    /// `Android/obb` 在 Android 11+ 对第三方应用一律不可读 (进去只会拿到
+    /// `EACCES` 并堆一串诊断)，`LOST.DIR` 是 FAT 外置卡上的回收站。
+    ///
+    /// 判据分两层：[LibraryScanner.isSystemDirectoryPath] 按**位置**认 Android 的
+    /// 系统目录 (用户自己的媒体库里名叫 `Android` 的目录要照常扫)，
+    /// [LibraryScanner.skippedDirectoryNames] 按名字认回收站一类。
+    test('共享存储根下的 Android 目录按位置判定', () {
+      const List<String> skipped = <String>[
+        '/storage/emulated/0/Android',
+        '/storage/emulated/0/Android/',
+        '/storage/emulated/0/Android/data',
+        '/storage/emulated/0/Android/obb/com.example',
+        '/storage/1234-ABCD/Android',
+        '/storage/self/primary/Android/data',
+        '/sdcard/Android/obb',
+        '/SDCARD/Android',
+      ];
+      for (final String path in skipped) {
+        expect(
+          LibraryScanner.isSystemDirectoryPath(path),
+          isTrue,
+          reason: '$path 应当跳过',
+        );
+      }
+
+      const List<String> kept = <String>[
+        '/storage/emulated/0/Movies/Android',
+        '/storage/emulated/0/Android备份',
+        '/storage/emulated/0/MyAndroid',
+        r'C:\Media\Android',
+        r'D:\动画\Android\Thumbs',
+        '/storage/emulated/0/动画',
+      ];
+      for (final String path in kept) {
+        expect(
+          LibraryScanner.isSystemDirectoryPath(path),
+          isFalse,
+          reason: '$path 不该跳过',
+        );
+      }
+    });
+
+    test('LOST.DIR 与隐藏目录里的入口不算，也不进未收录诊断', () async {
+      writeFile('系统库/LOST.DIR/作品甲/Thumbs/Cover.jpg');
+      writeFile('系统库/LOST.DIR/作品甲/作品甲 [01].mp4');
+      writeFile('系统库/.thumbnails/作品乙/Thumbs/Cover.jpg');
+      writeFile('系统库/.thumbnails/作品乙/作品乙 [01].mp4');
+      writeFile('系统库/作品丙/Thumbs/Cover.jpg');
+      writeFile('系统库/作品丙/作品丙 [01].mp4');
+
+      final ScanReport report = await LibraryScanner.scan(<LibraryConfig>[
+        LibraryConfig(path: '${root.path}${Platform.pathSeparator}系统库'),
+      ]);
+      final LibraryScanResult result = report.libraries.single;
+      expect(result.entries.map((MediaEntry e) => e.meta.title), <String>[
+        '作品丙',
+      ]);
+      expect(
+        result.skippedVideoDirCount,
+        0,
+        reason: '被跳过的系统目录连「含视频」都不该数，否则诊断里全是噪音',
+      );
+    });
+
+    test('用户媒体库里名叫 Android 的目录照常收录', () async {
+      writeFile('Android库/Android/Thumbs/Cover.jpg');
+      writeFile('Android库/Android/Android [01].mp4');
+
+      final ScanReport report = await LibraryScanner.scan(<LibraryConfig>[
+        LibraryConfig(path: '${root.path}${Platform.pathSeparator}Android库'),
+      ]);
+      expect(report.libraries.single.entries.single.folderName, 'Android');
+    });
+  });
 }

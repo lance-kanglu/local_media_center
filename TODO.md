@@ -10,7 +10,7 @@ Android 移植的后续工作。当前基线是 **v1.37** (commit `246a095`，ta
 
 ## P0 本机媒体收口 (内部存储)
 
-- [ ] **扫描根目录的跳过表**：把 `/storage/emulated/0` 直接作为媒体库时，跳过 `Android/data`、`Android/obb`、`.thumbnails`、`lost+found` 等不可读或不该进的目录。现在 `LibraryScanner._shouldSkipDirectory` 没有 Android 专属条目，可能白扫或报权限错误。
+- [x] **扫描根目录的跳过表**：把 `/storage/emulated/0` 直接作为媒体库时，跳过 `Android/data`、`Android/obb`、`.thumbnails`、`lost+found` 等不可读或不该进的目录。现在 `LibraryScanner._shouldSkipDirectory` 没有 Android 专属条目，可能白扫或报权限错误。
 - [ ] **不可读目录不静默变空墙**：扫描中遇到 `FileSystemException` 时区分「权限不足」「目录不存在」「其它」，至少让 `LibraryController.scanError` 说清是哪一类，不能只得到 0 个入口。
 - [ ] **SAF 换算失败的兜底**：`treeUriToPath` 返回 `unmappable_path` 时，现在只弹一句错误。补「手动输入路径」对话框，或做一个应用内目录浏览器。
 - [ ] **快捷入口接 UI**：`PlatformBridge.storageRoots()` 已经有通道 (内部存储 + 各外置卷根目录)，但界面没用。加到「添加媒体库」流程里，减少在 SAF 里逐层点。

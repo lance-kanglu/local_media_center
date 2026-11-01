@@ -229,6 +229,11 @@ class LibraryController extends ChangeNotifier {
   /// 添加一个媒体库并立即扫描；返回非 null 时是不能添加的原因。
   Future<String?> addLibrary(String path) async {
     final String normalized = _normalizePath(path);
+    if (LibraryScanner.isSystemDirectoryPath(normalized)) {
+      // Android 的 `Android/data`、`Android/obb` 等受系统保护，扫描也只会得到空库。
+      // 在入口就拦住，比让用户对着一个 0 入口的媒体库发愣强。
+      return '这个目录受系统保护 (Android/data 一类)，请换一个位置';
+    }
     final String? invalid = await ScanReport.validateLibraryPath(normalized);
     if (invalid != null) {
       return invalid;
