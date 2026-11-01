@@ -2,6 +2,15 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.38.2
+
+**统一输入框、添加按钮与应用按钮的高度** (用户报告)：
+
+- **现象**：Android 上输入框比「添加」高 (44 vs 36)，「应用」又和「添加」不等高；Windows 看起来正常。
+- **root cause**：输入框高度 = 文字行高 + `contentPadding`。HarmonyOS 在 13 号下的行高约 20，配上上下各 12 的 `contentPadding`，Android 的 standard 密度得到 44；Windows 的 compact 密度会再减 8，正好得到 36。按钮由 `ControlSlot` 钉死在 36，于是只有输入框在 Android 上变高。另外「应用」单独一颗时仍套着与描边按钮并排用的 1 像素内收，看起来比「添加」矮。
+- **修复**：`AppTheme.inputTextStyle` 固定 20 行高；输入框 `contentPadding` 改为上下各 8 并加 `minHeight`；新增 `ControlTextField` 局部把密度钉成 standard，`SettingsDropdown` 同样处理；命名规则的单颗「应用」改用不内收的圆角形状，混合行仍保留 1 像素补偿。
+- **验证**：真机截图确认输入框 / 添加 / 应用同为 36；`test/control_slot_test.dart` 与 `test/settings_screen_test.dart` 量高度，`test/settings_naming_test.dart` 量下拉与输入框等高。
+
 ### v1.38.1
 
 **修复固定高度槽里的按钮文字被裁成一条横线** (用户报告)：
