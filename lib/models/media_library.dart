@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../utils/app_platform.dart';
 import 'media_entry.dart';
 
 /// 海报墙排序方式。
@@ -128,17 +129,28 @@ enum ScanIssueKind {
 
   /// 从 `FileSystemException` 里的 OS 错误码归类。
   ///
-  /// 同一类错误两端码不同：POSIX (Android) 的 `EPERM` 1 与 `EACCES` 13、
-  /// Windows 的 `ERROR_ACCESS_DENIED` 5 都是「权限不足」；`ENOENT` 2 与
-  /// Windows 的 `ERROR_PATH_NOT_FOUND` 3 是「不存在」；其余 (共享冲突、路径过长、
+  /// **两端的码表不同，不能合并成一张**：POSIX (Android) 的权限不足是 `EPERM` 1 /
+  /// `EACCES` 13、不存在是 `ENOENT` 2；Windows 的权限不足是 `ERROR_ACCESS_DENIED` 5、
+  /// 不存在是 `ERROR_FILE_NOT_FOUND` 2 / `ERROR_PATH_NOT_FOUND` 3。Windows 上 1 是
+  /// `ERROR_INVALID_FUNCTION`、13 是 `ERROR_INVALID_DATA` (磁盘 / 文件系统故障一类)，
+  /// 把它们也说成「权限不足」会把用户引去开权限白转一圈。其余 (共享冲突、路径过长、
   /// `ENOTDIR`) 归「其它」。
   static ScanIssueKind fromOsErrorCode(int? code) {
+    if (AppPlatform.isAndroid) {
+      switch (code) {
+        case 1: // EPERM
+        case 13: // EACCES
+          return ScanIssueKind.permissionDenied;
+        case 2: // ENOENT
+          return ScanIssueKind.notFound;
+        default:
+          return ScanIssueKind.other;
+      }
+    }
     switch (code) {
-      case 1: // EPERM
       case 5: // ERROR_ACCESS_DENIED
-      case 13: // EACCES
         return ScanIssueKind.permissionDenied;
-      case 2: // ENOENT / ERROR_FILE_NOT_FOUND
+      case 2: // ERROR_FILE_NOT_FOUND
       case 3: // ERROR_PATH_NOT_FOUND
         return ScanIssueKind.notFound;
       default:

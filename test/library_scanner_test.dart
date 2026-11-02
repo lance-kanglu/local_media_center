@@ -6,6 +6,7 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/services/library_scanner.dart';
+import 'package:local_media_center/utils/app_platform.dart';
 
 import 'test_helpers.dart';
 
@@ -508,7 +509,11 @@ void main() {
     tearDown(() => LibraryScanner.debugSetDirectoryLister(null));
 
     /// 让名字以 [suffix] 结尾的目录列举时抛 `code` 号错误。
-    void failListing(String suffix, int code) {
+    ///
+    /// 默认 5 是 Windows 的 `ERROR_ACCESS_DENIED`：判读走
+    /// `ScanIssueKind.fromOsErrorCode`，它按平台分两张表 (POSIX 的 13 在 Windows 上
+    /// 是 `ERROR_INVALID_DATA`，不是权限问题)。
+    void failListing(String suffix, [int code = 5]) {
       final List<FileSystemEntity> Function(Directory) fallback =
           LibraryScanner.listDirectory;
       LibraryScanner.debugSetDirectoryLister((Directory dir) {
@@ -536,7 +541,7 @@ void main() {
         '${root.path}${Platform.pathSeparator}部分可读'
         '${Platform.pathSeparator}锁着的',
       ).createSync(recursive: true);
-      failListing('锁着的', 13);
+      failListing('锁着的');
 
       final LibraryScanResult result = scanLibrary(
         '${root.path}${Platform.pathSeparator}部分可读',
@@ -552,7 +557,7 @@ void main() {
     test('库根读不了时整库失败，并说清是权限不足', () {
       final String library = '${root.path}${Platform.pathSeparator}锁库';
       Directory(library).createSync();
-      failListing('锁库', 13);
+      failListing('锁库');
 
       final LibraryScanResult result = scanLibrary(library).libraries.single;
 
@@ -575,7 +580,7 @@ void main() {
     test('Thumbs 读不了时封面为空，但入口照常收录', () {
       writeFile('坏封面/作品/Thumbs/Cover.jpg');
       writeFile('坏封面/作品/作品 [01].mp4');
-      failListing('Thumbs', 13);
+      failListing('Thumbs');
 
       final LibraryScanResult result = scanLibrary(
         '${root.path}${Platform.pathSeparator}坏封面',
@@ -652,7 +657,7 @@ void main() {
           throw FileSystemException(
             'Cannot open directory',
             dir.path,
-            OSError('Permission denied', 13),
+            OSError('Permission denied', 5),
           );
         }
         return fallback(dir);
@@ -669,17 +674,31 @@ void main() {
       );
     });
 
-    test('错误码归类：权限 / 不存在 / 其它', () {
-      // POSIX (Android) 的 EPERM 1、EACCES 13 与 Windows 的 ERROR_ACCESS_DENIED 5
-      expect(ScanIssueKind.fromOsErrorCode(1), ScanIssueKind.permissionDenied);
-      expect(ScanIssueKind.fromOsErrorCode(13), ScanIssueKind.permissionDenied);
+    test('错误码按平台分表：Windows 的 1 / 13 不是权限问题', () {
+      // 两端码表不能合并：Windows 上 1 是 ERROR_INVALID_FUNCTION、13 是
+      // ERROR_INVALID_DATA，把用户引去开「所有文件访问」白转一圈。
+      AppPlatform.debugSetAndroid(false);
+      addTearDown(() => AppPlatform.debugSetAndroid(null));
       expect(ScanIssueKind.fromOsErrorCode(5), ScanIssueKind.permissionDenied);
-      // ENOENT 2 与 Windows 的 ERROR_PATH_NOT_FOUND 3
+      expect(ScanIssueKind.fromOsErrorCode(1), ScanIssueKind.other);
+      expect(ScanIssueKind.fromOsErrorCode(13), ScanIssueKind.other);
       expect(ScanIssueKind.fromOsErrorCode(2), ScanIssueKind.notFound);
       expect(ScanIssueKind.fromOsErrorCode(3), ScanIssueKind.notFound);
-      // 共享冲突、没有 osError 的错误都归「其它」
       expect(ScanIssueKind.fromOsErrorCode(32), ScanIssueKind.other);
       expect(ScanIssueKind.fromOsErrorCode(null), ScanIssueKind.other);
+      expect(
+        ScanIssueKind.fromException(
+          const FileSystemException('x', r'D:', OSError('denied', 5)),
+        ),
+        ScanIssueKind.permissionDenied,
+      );
+
+      // POSIX (Android)：EPERM 1 与 EACCES 13 才是权限不足。
+      AppPlatform.debugSetAndroid(true);
+      expect(ScanIssueKind.fromOsErrorCode(1), ScanIssueKind.permissionDenied);
+      expect(ScanIssueKind.fromOsErrorCode(13), ScanIssueKind.permissionDenied);
+      expect(ScanIssueKind.fromOsErrorCode(5), ScanIssueKind.other);
+      expect(ScanIssueKind.fromOsErrorCode(2), ScanIssueKind.notFound);
       expect(
         ScanIssueKind.fromException(
           const FileSystemException('x', '/a', OSError('denied', 13)),

@@ -188,7 +188,9 @@ void main() {
         throw FileSystemException(
           'Cannot open directory',
           dir.path,
-          OSError('Permission denied', 13),
+          // 5 是 Windows 的 ERROR_ACCESS_DENIED (判读按平台分表，见
+          // `ScanIssueKind.fromOsErrorCode`)。
+          OSError('Permission denied', 5),
         );
       }
       return fallback(dir);
