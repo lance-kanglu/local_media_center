@@ -8,10 +8,10 @@ import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_platform.dart';
-import '../../widgets/control_text_field.dart';
+import '../../widgets/control_dropdown.dart';
 import '../../widgets/control_slot.dart';
+import '../../widgets/control_text_field.dart';
 import '../../widgets/picker_actions.dart';
-import 'settings_dropdown.dart';
 import 'settings_panel.dart';
 
 /// 设置页的播放器面板：先选播放器，下面按选中的那一档显示它自己的设置。
@@ -73,7 +73,7 @@ class _PlayerSectionState extends State<PlayerSection> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: SettingsDropdown<PlayerKind>(
+                child: ControlDropdown<PlayerKind>(
                   value: settings.playerKind,
                   items: PlayerKind.available,
                   labelOf: (PlayerKind kind) => kind.label,

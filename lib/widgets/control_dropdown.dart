@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 
-import '../../theme/app_theme.dart';
-import '../../widgets/dropdown_indicator.dart';
+import '../theme/app_theme.dart';
+import 'dropdown_indicator.dart';
 
-/// 设置页统一样式的下拉框。
+/// 统一样式的下拉框：设置页各面板与首页顶部工具条的「排序方式」共用这一颗。
 ///
 /// 用 `DropdownButtonFormField` 而不是裸 `DropdownButton`：它把按钮包进
 /// `InputDecorator` (内部就是 `DropdownButtonHideUnderline` + 带 `inputDecoration`
@@ -18,8 +18,8 @@ import '../../widgets/dropdown_indicator.dart';
 /// 出去 16 —— 与「下拉就是这一行的输入框」对不上。打开这个开关后菜单宽度取按钮自己
 /// 的宽度、左右边界与控件对齐；它只影响菜单边距与「没有 inputDecoration 的按钮」的
 /// 内边距，本控件走的是 inputDecoration 那条路，内边距不受影响。
-class SettingsDropdown<T> extends StatelessWidget {
-  const SettingsDropdown({
+class ControlDropdown<T> extends StatelessWidget {
+  const ControlDropdown({
     super.key,
     required this.value,
     required this.items,

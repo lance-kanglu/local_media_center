@@ -4,9 +4,9 @@ import '../../models/naming_rules.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/control_text_field.dart';
+import '../../widgets/control_dropdown.dart';
 import '../../widgets/control_slot.dart';
-import 'settings_dropdown.dart';
+import '../../widgets/control_text_field.dart';
 import 'settings_panel.dart';
 
 /// 设置页的「命名规则」面板：目录名与文件名认哪些形态，全靠这张判据表。
@@ -196,7 +196,7 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: SettingsDropdown<TitleSplitPolicy>(
+                child: ControlDropdown<TitleSplitPolicy>(
                   value: _titleSplit,
                   items: TitleSplitPolicy.values,
                   labelOf: (TitleSplitPolicy policy) => policy.label,

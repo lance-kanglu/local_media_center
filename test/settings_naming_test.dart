@@ -193,7 +193,7 @@ void main() {
     // 3) 右侧的下拉符号：与首页顶部工具条「排序方式」那颗是同一个图形与尺寸
     //    (共用 kDropdownIndicator)。框架缺省给 DropdownButton 画的是实心三角
     //    Icons.arrow_drop_down，两处并排看不是一套；设置页两个下拉都走
-    //    SettingsDropdown，所以这一条同时守住了播放器面板那个。
+    //    ControlDropdown，所以这一条同时守住了播放器面板那个。
     final Icon arrow = tester.widget<Icon>(
       find.descendant(of: dropdown, matching: find.byType(Icon)),
     );
