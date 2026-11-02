@@ -2,7 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/player_kind.dart';
+
+import 'dart:io';
+
+import 'package:local_media_center/screens/detail/detail_hero.dart';
+import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/services/folder_picker.dart';
+import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/platform_bridge.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/screens/home/storage_permission_pane.dart';
@@ -108,6 +114,69 @@ void main() {
       };
       expect(await ShellOpen.open('  '), '没有可打开的目标');
       expect(called, isFalse);
+    });
+  });
+
+  // 平台分支必须走 `AppPlatform` (见它的类注释)：直接读 `Platform.isWindows`
+  // 的话 `debugSetAndroid` 覆盖不到，下面这些分支在 widget 测试里根本验不了 ——
+  // 而它们正是「Windows 专属动作在 Android 上不该发生」的那类判据。
+  group('平台分支只走 AppPlatform (Android)', () {
+    test('控制台子系统检查不读 PE 头，直接给 false', () async {
+      // 需要一个「宿主机上确实是控制台程序」的对照物，否则 false 说明不了问题。
+      final File cmd = File(
+        '${Platform.environment['SystemRoot'] ?? r'C:\Windows'}'
+        '${Platform.pathSeparator}System32${Platform.pathSeparator}cmd.exe',
+      );
+      if (!cmd.existsSync()) {
+        return;
+      }
+      expect(await MpvLauncher.isConsoleSubsystem(cmd.path), isFalse);
+    });
+
+    test('弹弹 play 的注册表探测不跑 reg.exe', () async {
+      final Future<String?> Function(List<String>) original =
+          DandanplayLauncher.debugRegQuery;
+      bool called = false;
+      DandanplayLauncher.debugRegQuery = (List<String> arguments) async {
+        called = true;
+        return null;
+      };
+      addTearDown(() => DandanplayLauncher.debugRegQuery = original);
+
+      final String? command = await DandanplayLauncher.protocolCommand();
+      expect(command, isNull);
+      expect(called, isFalse, reason: 'Android 上没有注册表可查');
+    });
+
+    test('桌面端仍会跑注册表查询，并把解析出的命令带回来', () async {
+      // 对照组：同一条链路在 Windows 上照样动 reg.exe —— 上面那条 false 才有意义。
+      AppPlatform.debugSetAndroid(false);
+      final Future<String?> Function(List<String>) original =
+          DandanplayLauncher.debugRegQuery;
+      List<String>? arguments;
+      DandanplayLauncher.debugRegQuery = (List<String> value) async {
+        arguments = value;
+        return r'    (默认)    REG_SZ    "C:\dandanplay\dandanplay.exe" "%1"';
+      };
+      addTearDown(() => DandanplayLauncher.debugRegQuery = original);
+
+      final String? command = await DandanplayLauncher.protocolCommand();
+      expect(arguments, isNotNull);
+      expect(arguments!.first, 'query');
+      expect(command, contains(r'C:\dandanplay\dandanplay.exe'));
+    });
+
+    test('打开目录不拉起资源管理器', () async {
+      bool called = false;
+      debugExplorerRunner = (String executable, List<String> arguments) async {
+        called = true;
+        return ProcessResult(0, 0, '', '');
+      };
+      addTearDown(() => debugExplorerRunner = Process.run);
+
+      openInExplorer('/sdcard/动画');
+      await Future<void>.delayed(Duration.zero);
+      expect(called, isFalse, reason: 'Android 上没有资源管理器');
     });
   });
 

@@ -24,7 +24,7 @@
 
 ## 二、应该修 (潜在缺陷 / 测试缺口 / 约定违背)
 
-9. **平台判定绕过 `AppPlatform`**：`lib/services/mpv_launcher.dart:99`、`lib/services/dandanplay_launcher.dart:183`、`lib/screens/detail/detail_hero.dart:401` 直接读 `Platform.isWindows`，`debugSetAndroid` 覆盖不到，相关分支无法在 widget 测试里验。统一换 `AppPlatform` (`text_collator.dart:45` 那处有 FFI 取舍的注释，可留)。
+9. ✅ **平台判定绕过 `AppPlatform`**：`lib/services/mpv_launcher.dart:99`、`lib/services/dandanplay_launcher.dart:183`、`lib/screens/detail/detail_hero.dart:401` 直接读 `Platform.isWindows`，`debugSetAndroid` 覆盖不到，相关分支无法在 widget 测试里验。统一换 `AppPlatform` (`text_collator.dart:45` 那处有 FFI 取舍的注释，可留)。
 
 10. **JPEG SOF 尺寸读取过严一格**：`lib/services/image_header.dart:157-161` 最大访问下标是 `index+6`，合法条件是 `index + 7 <= bytes.length`，守卫却写 `index + 7 >= bytes.length` —— SOF 恰好贴着读窗边界时误判截断，封面读不出宽高比、裁切退回居中。改 `>`。
 

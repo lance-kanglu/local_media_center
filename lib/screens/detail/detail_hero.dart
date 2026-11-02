@@ -398,7 +398,7 @@ debugExplorerRunner = Process.run;
 /// `unawaited` 收口)：打开文件夹只是个旁路动作，启动失败记一笔即可，
 /// 不值得变成未处理异常。
 void openInExplorer(String path) {
-  if (!Platform.isWindows) {
+  if (!AppPlatform.isWindows) {
     return;
   }
   unawaited(_runExplorer(path));

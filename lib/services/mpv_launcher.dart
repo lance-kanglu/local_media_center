@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:flutter/foundation.dart';
 
 import '../models/media_library.dart';
+import '../utils/app_platform.dart';
 import '../utils/detached_process.dart';
 import 'play_result.dart';
 
@@ -96,7 +97,7 @@ class MpvLauncher {
   /// 控制台版 (`mpv.com` 或控制台构建的 `mpv.exe`) 从图形界面启动时会弹出黑窗口，
   /// 所以设置页要给出提示。PE 头的读取放在 isolate 里，不占用 UI 线程。
   static Future<bool> isConsoleSubsystem(String path) async {
-    if (!Platform.isWindows) {
+    if (!AppPlatform.isWindows) {
       return false;
     }
     return Isolate.run(() => _readSubsystem(path));

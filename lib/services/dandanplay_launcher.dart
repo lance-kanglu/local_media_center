@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../utils/app_platform.dart';
 import '../utils/detached_process.dart';
 import 'play_result.dart';
 import 'shell_open.dart';
@@ -180,24 +181,45 @@ class DandanplayLauncher {
   /// 输出按系统 ANSI 解码：`reg.exe` 与控制台程序一样按控制台代码页写管道，
   /// 与 `where.exe` 同一条路 (见 `MpvLauncher._where`)，与 mpv 的 UTF-8 输出相反。
   static Future<String?> protocolCommand() async {
-    if (!Platform.isWindows) {
+    if (!AppPlatform.isWindows) {
       return null;
     }
     try {
-      final ProcessResult result = await Process.run(
-        'reg.exe',
-        <String>['query', r'HKCR\ddplay\shell\open\command', '/ve'],
-        runInShell: false,
-        stdoutEncoding: const SystemEncoding(),
-        stderrEncoding: const SystemEncoding(),
-      );
-      if (result.exitCode != 0) {
-        return null;
-      }
-      return parseRegCommand((result.stdout as String?) ?? '');
+      final String? output = await debugRegQuery(<String>[
+        'query',
+        r'HKCR\ddplay\shell\open\command',
+        '/ve',
+      ]);
+      return output == null ? null : parseRegCommand(output);
     } on Object {
       return null;
     }
+  }
+
+  /// 跑一次 `reg.exe query <arguments>` 并取回 stdout；非零退出与异常都算 null。
+  ///
+  /// **只给测试注入替身用** —— 真跑会启动 `reg.exe`。与 `detail_hero.dart` 的
+  /// `debugExplorerRunner` 同一个口径：平台分支 (`AppPlatform.isWindows`) 因此
+  /// 也能在测试里覆盖，断言「Android 上不碰 reg.exe」。
+  @visibleForTesting
+  static Future<String?> Function(List<String> arguments) debugRegQuery =
+      _regQuery;
+
+  /// 真跑注册表查询。输出按系统 ANSI 解码 (与 [protocolCommand] 上面那条注释
+  /// 同一件事)：`reg.exe` 与控制台程序一样按控制台代码页写管道，与 `where.exe`
+  /// 同一条路 (见 `MpvLauncher._where`)，与 mpv 的 UTF-8 输出相反。
+  static Future<String?> _regQuery(List<String> arguments) async {
+    final ProcessResult result = await Process.run(
+      'reg.exe',
+      arguments,
+      runInShell: false,
+      stdoutEncoding: const SystemEncoding(),
+      stderrEncoding: const SystemEncoding(),
+    );
+    if (result.exitCode != 0) {
+      return null;
+    }
+    return (result.stdout as String?) ?? '';
   }
 
   /// 从 `reg query ... /ve` 的输出里取出默认值。
