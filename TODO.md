@@ -52,7 +52,7 @@
 
 22. ✅ **`ScanIssueKind.fromOsErrorCode` 两套错误码硬合并**：`lib/models/media_library.dart:118-130` 把 `1/5/13` 一律判 `permissionDenied`，但 Windows 上 `1` 是 `ERROR_INVALID_FUNCTION`、`13` 是 `ERROR_INVALID_DATA` —— 诊断面板把用户引去开权限，真实原因无关。按平台分流两张码表。
 
-23. **`settings_naming` 的「应用」绕过主题的 `_InsetRoundedRectangleBorder`**：`lib/screens/settings/settings_naming.dart:222-232` 用 `RoundedRectangleBorder` 覆盖主题形状，与全应用其它实心按钮差一圈 1 像素色块，注释里「让它和『添加』的描边外框一样高」的理由不成立 (`_InsetRoundedRectangleBorder` 的 `dimensions` 为零，内缩不动布局高度)。删掉 override 走主题。
+23. ✅ **`settings_naming` 的「应用」绕过主题的 `_InsetRoundedRectangleBorder`**：`lib/screens/settings/settings_naming.dart:222-232` 用 `RoundedRectangleBorder` 覆盖主题形状，与全应用其它实心按钮差一圈 1 像素色块，注释里「让它和『添加』的描边外框一样高」的理由不成立 (`_InsetRoundedRectangleBorder` 的 `dimensions` 为零，内缩不动布局高度)。删掉 override 走主题。
 
 ## 三、可以顺手改 (可维护性 / 小刺)
 

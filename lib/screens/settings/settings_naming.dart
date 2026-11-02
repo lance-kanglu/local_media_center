@@ -219,17 +219,11 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
             mainAxisAlignment: MainAxisAlignment.end,
             children: <Widget>[
               ControlSlot(
+                // 形状不在这里覆盖：全应用的实心按钮都走主题的
+                // `_InsetRoundedRectangleBorder` (色块每边内缩 1 像素)，这一颗
+                // 曾经单独换成普通圆角矩形，于是与旁边的实心按钮差一圈 1 像素 ——
+                // 而当初的理由「和描边按钮外框一样高」并不成立：内缩不动布局尺寸。
                 child: FilledButton(
-                  // 这一颗旁边没有描边按钮，不需要主题的「实心色块内缩 1 像素」
-                  // 补偿：让它和「添加」的描边外框一样高。混合行 (实心 + 描边)
-                  // 仍走主题的 _InsetRoundedRectangleBorder。
-                  style: const ButtonStyle(
-                    shape: WidgetStatePropertyAll<OutlinedBorder>(
-                      RoundedRectangleBorder(
-                        borderRadius: BorderRadius.all(Radius.circular(8)),
-                      ),
-                    ),
-                  ),
                   onPressed: () => _apply(state),
                   child: const Text(
                     '应用',

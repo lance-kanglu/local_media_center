@@ -201,6 +201,19 @@ void main() {
     expect(arrow.size, kDropdownIndicator.size);
   });
 
+  testWidgets('「应用」不覆盖主题形状，与全应用其它实心按钮同款', (WidgetTester tester) async {
+    // 主题的 `_InsetRoundedRectangleBorder` 让实心色块每边内缩 1 像素；这一颗曾经
+    // 单独换成普通圆角矩形，于是与播放器面板里那两个同名「应用」差一圈 1 像素。
+    // 当初的理由「和描边按钮外框一样高」不成立 —— 内缩不改布局尺寸。
+    final AppState state = await makeState();
+    await pumpPanel(tester, state);
+
+    final FilledButton apply = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, '应用'),
+    );
+    expect(apply.style?.shape, isNull, reason: '形状交给主题，别在按钮上覆盖');
+  });
+
   testWidgets('改判据后点应用，落盘并用新判据重新扫描', (WidgetTester tester) async {
     final List<String> scanLog = <String>[];
     final InMemorySettingsStore store = InMemorySettingsStore(
