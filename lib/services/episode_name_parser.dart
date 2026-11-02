@@ -1,6 +1,7 @@
 import '../models/media_episode.dart';
 import '../models/media_meta.dart';
 import '../models/naming_rules.dart';
+import '../utils/bracket_tokens.dart';
 import '../utils/text_collator.dart';
 
 /// 从视频文件名推断集数、单集名称与附加标记，不做任何刮削。
@@ -248,32 +249,18 @@ class EpisodeNameParser {
 
   /// 把文件名主干切成方括号内容与普通文本两串，各自保持原顺序。
   ///
-  /// 末尾有没闭合的 `[` 时直接放弃剩下的部分：一段切不干净的文本混进单集名称，
-  /// 比丢掉它更糟。
+  /// 走共享的 [tokenizeBrackets] (与目录名解析同一份实现)；末尾没闭合的 `[`
+  /// 直接放弃剩下的部分：一段切不干净的文本混进单集名称，比丢掉它更糟。
   static _StemParts _splitBrackets(String stem) {
     final List<String> brackets = <String>[];
     final List<bool> bracketsAtStart = <bool>[];
     final List<String> plains = <String>[];
-    final int length = stem.length;
-    int cursor = 0;
-    while (cursor < length) {
-      if (stem[cursor] == '[') {
-        final int close = stem.indexOf(']', cursor + 1);
-        if (close < 0) {
-          break;
-        }
-        brackets.add(stem.substring(cursor + 1, close).trim());
-        bracketsAtStart.add(cursor == 0);
-        cursor = close + 1;
+    for (final BracketSegment segment in tokenizeBrackets(stem)) {
+      if (segment.isBracket) {
+        brackets.add(segment.text.trim());
+        bracketsAtStart.add(segment.atStart);
       } else {
-        final int next = stem.indexOf('[', cursor);
-        final String text =
-            (next < 0 ? stem.substring(cursor) : stem.substring(cursor, next))
-                .trim();
-        if (text.isNotEmpty) {
-          plains.add(text);
-        }
-        cursor = next < 0 ? length : next;
+        plains.add(segment.text);
       }
     }
     return _StemParts(

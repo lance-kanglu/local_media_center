@@ -10,6 +10,8 @@
 #include <memory>
 #include <string>
 
+#include "utils.h"
+
 namespace folder_picker {
 namespace {
 
@@ -27,21 +29,6 @@ constexpr char kChannelName[] = "local_media_center/picker";
 std::unique_ptr<MethodChannel<EncodableValue>>& Channel() {
   static std::unique_ptr<MethodChannel<EncodableValue>> channel;
   return channel;
-}
-
-std::string Utf8FromUtf16(const wchar_t* utf16) {
-  if (utf16 == nullptr) {
-    return std::string();
-  }
-  const int target_length = ::WideCharToMultiByte(
-      CP_UTF8, WC_ERR_INVALID_CHARS, utf16, -1, nullptr, 0, nullptr, nullptr);
-  if (target_length <= 0) {
-    return std::string();
-  }
-  std::string utf8(static_cast<size_t>(target_length) - 1, '\0');
-  ::WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, utf16, -1, utf8.data(),
-                        target_length, nullptr, nullptr);
-  return utf8;
 }
 
 std::wstring Utf16FromUtf8(const std::string& utf8) {

@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../utils/fnv1a.dart';
+
 /// 取视频文件指纹的动作，测试里替换成不读盘的替身。
 typedef VideoFingerprintHandler = Future<String> Function(String path);
 
@@ -53,7 +55,7 @@ class VideoFingerprint {
     final RandomAccessFile file = await File(path).open();
     try {
       final int length = await file.length();
-      final _Fnv1a hasher = _Fnv1a()..addInt(length);
+      final Fnv1a64 hasher = Fnv1a64()..addInt(length);
       for (final (int offset, int size) in sampleWindows(length)) {
         await file.setPosition(offset);
         hasher.addBytes(await file.read(size));
@@ -62,41 +64,5 @@ class VideoFingerprint {
     } finally {
       await file.close();
     }
-  }
-}
-
-/// FNV-1a 64 位散列 (offset basis / prime 都取标准值)，按 64 位回绕。
-class _Fnv1a {
-  /// `0xcbf29ce484222325` 的最高位是 1，Dart 的十六进制字面量按 64 位回绕成负数。
-  static const int _offsetBasis = 0xcbf29ce484222325;
-  static const int _prime = 0x100000001b3;
-
-  int _hash = _offsetBasis;
-
-  /// 按大端序吃下一个整数，用来把文件大小混进散列。
-  void addInt(int value) {
-    for (int shift = 56; shift >= 0; shift -= 8) {
-      addByte((value >> shift) & 0xFF);
-    }
-  }
-
-  void addByte(int byte) {
-    // Dart 的 int 在 VM 上是 64 位有符号数，乘法溢出的回绕正是 FNV 要的。
-    _hash = (_hash ^ byte) * _prime;
-  }
-
-  void addBytes(Uint8List bytes) {
-    for (int i = 0; i < bytes.length; i++) {
-      addByte(bytes[i]);
-    }
-  }
-
-  /// 16 位十六进制。`toRadixString` 对负数会带一个负号，所以拆成两个 32 位半区。
-  String get hex {
-    final String high = ((_hash >> 32) & 0xFFFFFFFF)
-        .toRadixString(16)
-        .padLeft(8, '0');
-    final String low = (_hash & 0xFFFFFFFF).toRadixString(16).padLeft(8, '0');
-    return '$high$low';
   }
 }

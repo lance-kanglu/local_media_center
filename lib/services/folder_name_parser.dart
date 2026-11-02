@@ -1,21 +1,7 @@
 import '../models/media_meta.dart';
 import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
-
-/// 目录名里的一段内容：方括号标签或普通文本。
-sealed class _Token {
-  const _Token();
-}
-
-class _Bracket extends _Token {
-  const _Bracket(this.text);
-  final String text;
-}
-
-class _Plain extends _Token {
-  const _Plain(this.text);
-  final String text;
-}
+import '../utils/bracket_tokens.dart';
 
 /// 从海报入口目录名推断元数据，不做任何刮削。
 ///
@@ -67,17 +53,18 @@ class FolderNameParser {
   /// 把目录名解析成元数据。目录名为空时返回以目录名兜底的结果。
   MediaMeta parse(String folderName) {
     final String name = folderName.trim();
-    final List<_Token> tokens = _tokenize(name);
+    final List<BracketSegment> tokens = tokenizeBrackets(
+      name,
+      keepUnclosedTail: true,
+    );
 
     int? year;
     int? month;
     int index = 0;
 
     // 1. 前导方括号若是日期，取走作为首播时间。
-    if (tokens.isNotEmpty && tokens.first is _Bracket) {
-      final Match? match = _premiereRe.firstMatch(
-        (tokens.first as _Bracket).text,
-      );
+    if (tokens.isNotEmpty && tokens.first.isBracket) {
+      final Match? match = _premiereRe.firstMatch(tokens.first.text);
       if (match != null) {
         // 捕获组 1 是年、2 是月；判据没写够组时按「没取到」处理。
         year = int.tryParse(NamingRules.groupOf(match, 1) ?? '');
@@ -98,7 +85,7 @@ class FolderNameParser {
 
     int titleIndex = -1;
     for (int i = index; i < tokens.length; i++) {
-      if (tokens[i] is _Plain) {
+      if (!tokens[i].isBracket) {
         titleIndex = i;
         break;
       }
@@ -107,30 +94,30 @@ class FolderNameParser {
     if (titleIndex < 0) {
       // 整个目录名都是方括号：第一个方括号当标题，其余当标签。
       if (index < tokens.length) {
-        titleParts.add((tokens[index] as _Bracket).text.trim());
+        titleParts.add(tokens[index].text.trim());
         index++;
       }
     } else {
       // 标题之前残留的方括号是标签。
       for (int i = index; i < titleIndex; i++) {
-        final String text = (tokens[i] as _Bracket).text.trim();
+        final String text = tokens[i].text.trim();
         if (text.isNotEmpty) {
           tags.add(MediaTag(text: text, kind: _classify(text)));
         }
       }
-      titleParts.add((tokens[titleIndex] as _Plain).text);
+      titleParts.add(tokens[titleIndex].text);
       index = titleIndex + 1;
     }
 
     // 3. 标题之后的方括号都是标签，散落的普通文本继续并入标题。
     while (index < tokens.length) {
-      final _Token token = tokens[index];
-      if (token is _Bracket) {
+      final BracketSegment token = tokens[index];
+      if (token.isBracket) {
         final String text = token.text.trim();
         if (text.isNotEmpty) {
           tags.add(MediaTag(text: text, kind: _classify(text)));
         }
-      } else if (token is _Plain) {
+      } else {
         titleParts.add(token.text);
       }
       index++;
@@ -144,37 +131,6 @@ class FolderNameParser {
       month: month,
       tags: tags,
     );
-  }
-
-  /// 把名称切成方括号标签与普通文本交替的序列。
-  static List<_Token> _tokenize(String name) {
-    final List<_Token> tokens = <_Token>[];
-    final int length = name.length;
-    int cursor = 0;
-    while (cursor < length) {
-      if (name[cursor] == '[') {
-        final int close = name.indexOf(']', cursor + 1);
-        if (close < 0) {
-          final String tail = name.substring(cursor).trim();
-          if (tail.isNotEmpty) {
-            tokens.add(_Plain(tail));
-          }
-          break;
-        }
-        tokens.add(_Bracket(name.substring(cursor + 1, close)));
-        cursor = close + 1;
-      } else {
-        final int next = name.indexOf('[', cursor);
-        final String text =
-            (next < 0 ? name.substring(cursor) : name.substring(cursor, next))
-                .trim();
-        if (text.isNotEmpty) {
-          tokens.add(_Plain(text));
-        }
-        cursor = next < 0 ? length : next;
-      }
-    }
-    return tokens;
   }
 
   /// 归类：语言与规格按固定规则识别，其余只认设置里的名单，都不命中就是「未知」。

@@ -11,6 +11,7 @@ import '../models/media_library.dart';
 import '../models/media_meta.dart';
 import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
+import '../utils/fnv1a.dart';
 import '../utils/text_collator.dart';
 import 'episode_name_parser.dart';
 import 'folder_name_parser.dart';
@@ -702,25 +703,7 @@ class LibraryScanner {
       parts.add('${file.key.substring(rootLength)}|$stat');
     }
     parts.sort();
-    return _fnv1a64(parts.join('\n'));
-  }
-
-  /// FNV-1a 64 位，定长 16 位十六进制。选它是因为几行就能写对、无依赖、跨进程
-  /// 稳定 (Dart 的 `String.hashCode` 不保证跨进程 / 跨版本一致，不能当持久化指纹)。
-  ///
-  /// 乘法在 VM 上按 64 位回绕，但 [int.toRadixString] 对负数会打出负号，所以
-  /// 高低 32 位分开格式化 —— 指纹是字符串比较，带负号会让同一份内容在高位变化
-  /// 时格式都不稳定。
-  static String _fnv1a64(String input) {
-    int hash = 0xcbf29ce484222325;
-    for (final int unit in input.codeUnits) {
-      hash ^= unit;
-      hash = hash * 0x100000001b3;
-    }
-    final int hi = (hash >> 32) & 0xFFFFFFFF;
-    final int lo = hash & 0xFFFFFFFF;
-    return '${hi.toRadixString(16).padLeft(8, '0')}'
-        '${lo.toRadixString(16).padLeft(8, '0')}';
+    return fnv1a64Hex(parts.join('\n'));
   }
 }
 
