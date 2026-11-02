@@ -489,6 +489,49 @@ void main() {
     expect(player.mpvIsConsoleBuild, isFalse);
   });
 
+  test('Android 上不复活 watch_later：续播退回应用内播放记录', () async {
+    // AGENTS 承诺「Android 上没有 mpv，watch_later 目录永远是空的，别再为它做
+    // 一轮 listSync + statSync」—— 这条提前返回没有断言时不修复也看不出来。
+    AppPlatform.debugSetAndroid(true);
+    addTearDown(() => AppPlatform.debugSetAndroid(null));
+
+    final String first = videoFile('片名 [01].mp4');
+    final String second = videoFile('片名 [02].mp4');
+    final List<MediaEpisode> episodes = <MediaEpisode>[
+      episodeOf(first),
+      episodeOf(second),
+    ];
+    final MediaSeries series = seriesOf(episodes);
+
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      AppSettings(
+        recent: <RecentPlay>[
+          RecentPlay(
+            episodePath: second,
+            episodeLabel: '第 02 集',
+            title: '片名',
+            seriesKey: series.id,
+            playedAt: DateTime(2026, 1, 2),
+          ),
+        ],
+      ),
+    );
+    final SettingsController config = SettingsController(store: store);
+    await config.load();
+    final PlayerController player = PlayerController(
+      config,
+      detectHandler: (String preferred) async => null,
+      consoleCheckHandler: (String path) async => false,
+      watchLater: _ExplodingWatchLater(),
+    );
+    addTearDown(player.dispose);
+    await player.detect();
+
+    // 只要碰了 watch_later 就会抛 (见替身)，所以这两条断言同时钉住「没读盘」。
+    expect(player.watchLaterNotice, isNull);
+    expect(player.resumePointFor(series)?.episode.path, second);
+  });
+
   test('探测回来时控制器已销毁：不再通知 (也不炸)', () async {
     // 退出应用 / 测试 teardown 时 where.exe 还在路上是常态：对已销毁的
     // ChangeNotifier 通知会触发 debug 断言。
@@ -505,4 +548,18 @@ void main() {
 
     await expectLater(detecting, completes);
   });
+}
+
+/// 一调用就炸的 watch_later 替身：Android 上任何一次读都是白付的同步 I/O。
+class _ExplodingWatchLater extends WatchLaterStore {
+  @override
+  String signatureSync() => throw StateError('Android 上不该读 watch_later 的指纹');
+
+  @override
+  WatchLaterSnapshot readSnapshotSync() =>
+      throw StateError('Android 上不该读 watch_later 的条目');
+
+  @override
+  Directory resolveDirectory() =>
+      throw StateError('Android 上不该解析 watch_later 目录');
 }

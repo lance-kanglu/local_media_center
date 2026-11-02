@@ -38,7 +38,7 @@
 
 15. ✅ **两处纯状态逻辑零测试**：① `CatalogController.openTarget` 的「路径精确 → 目录名 → 标题模糊」三级回退 (`catalog_controller.dart:200`，`startup_arguments_test` 只测参数过滤)；② 删媒体库链路 —— `AppState.removeLibrary` 的「被删的库若正被选中先撤选择」守卫 (`app_state.dart:169-176`) 没有任何断言，正是 AGENTS 点名的故障形态。两条都能靠 `testAppState` 现成链路补，成本很低。
 
-16. **Android 上不复活 watch_later 的提前返回无断言**：`player_controller.dart:462` 那句 `if (AppPlatform.isAndroid) return const WatchLaterSnapshot();` 是 AGENTS 承诺的行为，没有用例钉住。注入会「一调用就炸」的 WatchLaterStore，断言续播仍从 RecentPlay 得出。
+16. ✅ **Android 上不复活 watch_later 的提前返回无断言**：`player_controller.dart:462` 那句 `if (AppPlatform.isAndroid) return const WatchLaterSnapshot();` 是 AGENTS 承诺的行为，没有用例钉住。注入会「一调用就炸」的 WatchLaterStore，断言续播仍从 RecentPlay 得出。
 
 17. **`MainActivity` 选择器挂起时 `MethodChannel.Result` 可能永久不回**：`android/app/src/main/kotlin/com/lmc/localmediacenter/MainActivity.kt:26-27,173-211` 把 Result 存在 Activity 字段里等 `onActivityResult`；Activity 被销毁重建后 `folderResult == null` 直接 `return`，Dart 侧 Future 永不完成、「添加媒体库」永久卡住。`onCreate` 检测 pending 时回 `error("picker_lost")`，或 Dart 侧给 picker 加超时。顺带：`copyToCache` 拷进 `cacheDir/imports` 的导入副本 (`:264-276`) 没有任何清理路径，长期缓慢累积。
 
