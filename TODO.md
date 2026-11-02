@@ -42,7 +42,7 @@
 
 17. ✅ **`MainActivity` 选择器挂起时 `MethodChannel.Result` 可能永久不回**：`android/app/src/main/kotlin/com/lmc/localmediacenter/MainActivity.kt:26-27,173-211` 把 Result 存在 Activity 字段里等 `onActivityResult`；Activity 被销毁重建后 `folderResult == null` 直接 `return`，Dart 侧 Future 永不完成、「添加媒体库」永久卡住。`onCreate` 检测 pending 时回 `error("picker_lost")`，或 Dart 侧给 picker 加超时。顺带：`copyToCache` 拷进 `cacheDir/imports` 的导入副本 (`:264-276`) 没有任何清理路径，长期缓慢累积。
 
-18. **`WM_DPICHANGED` 后 `scale_factor_` 不更新**：`windows/runner/win32_window.cpp:149,228,207-215` —— 只在 Create 时赋值，拖到别的 DPI 屏后最小窗口尺寸仍按旧尺度钳制，AGENTS/README 承诺的 960 × 600 下限在混 DPI 多屏下不成立。在 `WM_DPICHANGED` 里重取窗口 DPI。
+18. ✅ **`WM_DPICHANGED` 后 `scale_factor_` 不更新**：`windows/runner/win32_window.cpp:149,228,207-215` —— 只在 Create 时赋值，拖到别的 DPI 屏后最小窗口尺寸仍按旧尺度钳制，AGENTS/README 承诺的 960 × 600 下限在混 DPI 多屏下不成立。在 `WM_DPICHANGED` 里重取窗口 DPI。
 
 19. ✅ **AGENTS「界面约定 (有测试守着)」段内有条目实际无测试**：① 「会换行的按钮组用 Wrap」没有窄窗溢出用例；② 「字体许可与关于声明必须保留」没有断言 `assets/fonts/LICENSE-HarmonyOS-Sans.txt` 存在、关于正文含字体声明。各补一条廉价用例，或把两条移出该段。顺带：同段说「详情页四个操作按钮」，实际是五个 (含「收藏」)，README 已写五个。
 

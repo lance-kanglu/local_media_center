@@ -226,6 +226,16 @@ Win32Window::MessageHandler(HWND hwnd,
       break;
 
     case WM_DPICHANGED: {
+      // The new DPI is in wparam (X in the high word, Y in the low word) and a
+      // suggested window rect is in lparam. The scale factor must follow it:
+      // WM_GETMINMAXINFO keeps using scale_factor_ to clamp the minimum window
+      // size, and dragging the window to a monitor with another DPI used to
+      // keep the factor of the monitor it was created on -- so on a 200%
+      // monitor the promised 960 x 600 logical floor became 480 x 300.
+      if (HIWORD(wparam) != 0) {
+        scale_factor_ = static_cast<double>(HIWORD(wparam)) / 96.0;
+      }
+
       auto newRectSize = reinterpret_cast<RECT*>(lparam);
       LONG newWidth = newRectSize->right - newRectSize->left;
       LONG newHeight = newRectSize->bottom - newRectSize->top;

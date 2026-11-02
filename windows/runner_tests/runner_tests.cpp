@@ -149,6 +149,19 @@ void TestWindow() {
   CHECK(mmi.ptMinTrackSize.x == 960);
   CHECK(mmi.ptMinTrackSize.y == 600);
 
+  // Dragging to a 200% monitor sends WM_DPICHANGED (new DPI in wparam, a
+  // suggested rect in lparam). The minimum size must follow the new scale:
+  // keeping the creation-time factor would promise 960 x 600 logical but clamp
+  // at half that on the high-DPI monitor.
+  RECT suggested{};
+  CHECK(GetWindowRect(hwnd, &suggested) != 0);
+  SendMessageW(hwnd, WM_DPICHANGED, MAKEWPARAM(192, 192),
+               reinterpret_cast<LPARAM>(&suggested));
+  MINMAXINFO scaled{};
+  SendMessageW(hwnd, WM_GETMINMAXINFO, 0, reinterpret_cast<LPARAM>(&scaled));
+  CHECK(scaled.ptMinTrackSize.x == 1920);
+  CHECK(scaled.ptMinTrackSize.y == 1200);
+
   // Centring lands the window at the middle of the primary work area.
   window.CenterOnScreen();
   RECT work{};
