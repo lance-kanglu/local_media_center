@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../models/media_entry.dart';
 import '../../models/media_episode.dart';
@@ -74,7 +75,7 @@ class EpisodeTile extends StatelessWidget {
   /// 的计算 —— 标记与续播是两条互不相交的路。
   final bool watched;
 
-  /// 切换「已看完」 (右键 / E 键)；为空时两种操作都不接。
+  /// 切换「已看完」 (右键 / E 键 / 长按)；为空时三种操作都不接。
   final VoidCallback? onToggleWatched;
 
   /// 键盘焦点变化时上报 (方向键移到这一集时主视觉也跟着换)。
@@ -95,9 +96,16 @@ class EpisodeTile extends StatelessWidget {
     return FocusableCard(
       // 选集卡片上「确认」与「播放」是同一件事：Enter 与空格都播这一集。
       onActivate: onTap,
-      // 右键与 E 键是同一件事：切换「已看完」。
+      // 右键、E 键与长按是同一件事：切换「已看完」。触摸端没有右键，长按是
+      // 它唯一的入口；那一下轻触觉是手势被识别到的即时反馈 (桌面端是空操作)。
       onToggle: onToggleWatched,
       onSecondaryActivate: onToggleWatched,
+      onLongPress: onToggleWatched == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              onToggleWatched!();
+            },
       focusNode: focusNode,
       onFocusChanged: onFocusChanged,
       builder: (BuildContext context, bool hovered, bool focused) {

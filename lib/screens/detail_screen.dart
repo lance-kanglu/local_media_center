@@ -15,6 +15,7 @@ import '../state/app_scope.dart';
 import '../state/app_state.dart';
 import '../state/watched_controller.dart';
 import '../theme/app_theme.dart';
+import '../utils/app_platform.dart';
 import 'detail/detail_backdrop.dart';
 import 'detail/detail_covers.dart';
 import 'detail/detail_episodes.dart';
@@ -64,6 +65,13 @@ class _DetailScreenState extends State<DetailScreen> {
   /// 已经预热过封面的版本 (`系列 id#版本序号`)。
   String? _prefetchedVersion;
 
+  /// 触摸端「长按标记已看完」的提示是否已经检查过。
+  ///
+  /// 只处理一次，避免每次 build 都排一个 post-frame 回调；它与配置里的
+  /// `watchedHintShown` 是两笔账：后者决定「弹没弹过」，这里只保证本次详情页
+  /// 不重复检查。
+  bool _watchedHintChecked = false;
+
   /// 页面滚动控制器，给「点封面条跳到对应集」用。
   final ScrollController _scrollController = ScrollController();
 
@@ -74,6 +82,34 @@ class _DetailScreenState extends State<DetailScreen> {
     }
     _scrollController.dispose();
     super.dispose();
+  }
+
+  /// 触摸端第一次真正看到选集时，弹一次「长按可标记已看完」。
+  ///
+  /// 桌面端有右键与 E 键，不弹 (这条提示教的是触摸手势)。提示是否弹过记在配置
+  /// 里，弹的当下就记账 —— 用户看完这条提示再进出详情页不会再看到第二次。
+  /// 没有选集可长按的页面不弹也不记账，留给下一次真正有选集的详情页。
+  void _maybeShowWatchedHint(AppState state, MediaSeries series) {
+    if (_watchedHintChecked) {
+      return;
+    }
+    if (!AppPlatform.isAndroid || state.watched.hintShown) {
+      _watchedHintChecked = true;
+      return;
+    }
+    if (series.versions.every((MediaEntry entry) => entry.episodes.isEmpty)) {
+      return;
+    }
+    _watchedHintChecked = true;
+    // 首帧后弹：这时 ScaffoldMessenger 才挂好，SnackBar 也有地方落。
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      unawaited(state.watched.markHintShown());
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('长按选集可标记「已看完」')));
+    });
   }
 
   @override
@@ -113,6 +149,8 @@ class _DetailScreenState extends State<DetailScreen> {
     // 「已看完」标记：把这一版还没算过指纹的集数排进后台队列，算完通知重画。
     // 一条标记都没有时它直接返回，不读盘 —— 没用这个功能的用户零成本。
     state.watched.prefetch(episodes);
+
+    _maybeShowWatchedHint(state, series);
 
     return Scaffold(
       backgroundColor: AppTheme.background,

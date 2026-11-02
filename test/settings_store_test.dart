@@ -42,6 +42,8 @@ void main() {
     expect(result.settings.dandanplayPath, '');
     // 首页统计默认四项全显示 (隐去集合为空)，旧配置读出来也是这个状态。
     expect(result.settings.hiddenHomeStats, isEmpty);
+    // 长按提示默认没弹过：升级/首次启动后进详情页会提示一次。
+    expect(result.settings.watchedHintShown, isFalse);
     expect(result.hasNotice, isFalse);
   });
 
@@ -89,6 +91,7 @@ void main() {
         HomeStat.scanElapsed,
         HomeStat.newEntries,
       },
+      watchedHintShown: true,
     );
     await store.save(saved);
 
@@ -125,6 +128,8 @@ void main() {
       loaded.hiddenHomeStats,
       unorderedEquals(<HomeStat>[HomeStat.scanElapsed, HomeStat.newEntries]),
     );
+    // 一次性提示的记账也随配置走。
+    expect(loaded.watchedHintShown, isTrue);
   });
 
   test('首页统计全部隐藏时读回来仍是全部隐藏，不会回落到全显示', () async {

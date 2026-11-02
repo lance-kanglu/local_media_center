@@ -16,6 +16,7 @@ import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/utils/app_platform.dart';
 
 import 'test_helpers.dart';
 
@@ -23,8 +24,8 @@ import 'test_helpers.dart';
 const String _coverPngBase64 =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
-/// 「已看完」标记在界面上的走法：右键或 E 键切换、已看完的分集常态压暗且序号换
-/// 对勾、悬停照常提亮。
+/// 「已看完」标记在界面上的走法：右键 / E 键 / 长按切换、已看完的分集常态压暗且
+/// 序号换对勾、悬停照常提亮；Android 第一次进详情页弹一次长按提示。
 ///
 /// 三条边界必须有测试守着：
 /// - **身份是文件指纹**：标记落盘的是 `VideoFingerprint` 的散列值 (这里注入替身，
@@ -188,6 +189,84 @@ void main() {
     expect(tileOf(tester, 0).watched, isFalse);
     expect(find.byIcon(Icons.check_rounded), findsNothing);
     expect(containerColorOf(tester, 0), AppTheme.surfaceHigh);
+  });
+
+  testWidgets('长按一集同样切换已看完，并给一下轻触觉', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+    await openDetail(tester, state);
+
+    // 接住平台通道，确认长按这条路径真的发了轻触觉。
+    final List<MethodCall> platformCalls = <MethodCall>[];
+    final TestDefaultBinaryMessenger messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (
+      MethodCall call,
+    ) async {
+      platformCalls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    await tester.longPress(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.pumpAndSettle();
+
+    expect(store.settings.watched, hasLength(1));
+    expect(store.settings.watched.single.hash, 'fp:${episodePath(0)}');
+    expect(tileOf(tester, 0).watched, isTrue);
+    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(
+      platformCalls.where(
+        (MethodCall call) =>
+            call.method == 'HapticFeedback.vibrate' &&
+            call.arguments == 'HapticFeedbackType.selectionClick',
+      ),
+      hasLength(1),
+      reason: '长按要有一下轻触觉，右键 / E 键不需要',
+    );
+
+    // 再长按一次取消 —— 同一个入口来回切换。
+    await tester.longPress(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.pumpAndSettle();
+    expect(store.settings.watched, isEmpty);
+    expect(tileOf(tester, 0).watched, isFalse);
+  });
+
+  testWidgets('Android 首次进详情页提示一次长按标记，之后不再提示', (WidgetTester tester) async {
+    AppPlatform.debugSetAndroid(true);
+    addTearDown(() => AppPlatform.debugSetAndroid(null));
+
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+    await openDetail(tester, state);
+    await tester.pump();
+
+    const String hint = '长按选集可标记「已看完」';
+    expect(find.text(hint), findsOneWidget);
+    expect(store.settings.watchedHintShown, isTrue, reason: '弹过就记账落盘');
+
+    // 等提示自己收掉，别让它的计时器跟着进下一页。
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('返回海报墙'));
+    await tester.pumpAndSettle();
+    await openDetail(tester, state);
+    await tester.pump();
+    expect(find.text(hint), findsNothing, reason: '提示只弹一次');
+  });
+
+  testWidgets('桌面端进详情页不弹长按提示，也不记账', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+    await openDetail(tester, state);
+    await tester.pump();
+
+    // 桌面端有右键与 E 键，这条提示教的是触摸手势，不该出现。
+    expect(find.text('长按选集可标记「已看完」'), findsNothing);
+    expect(state.config.settings.watchedHintShown, isFalse);
   });
 
   testWidgets('进详情页时把已标记的分集画成已看完', (WidgetTester tester) async {

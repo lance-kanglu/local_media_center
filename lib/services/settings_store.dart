@@ -116,6 +116,7 @@ class AppSettings {
     this.namingRules = const NamingRules(),
     this.favorites = const <String>[],
     this.watched = const <WatchedMark>[],
+    this.watchedHintShown = false,
     this.hiddenHomeStats = const <HomeStat>{},
   });
 
@@ -175,6 +176,12 @@ class AppSettings {
   /// [WatchedMark])，与续播逻辑完全无关 —— 标记不推进续播点，续播也不改标记。
   final List<WatchedMark> watched;
 
+  /// 触摸端「长按选集可标记已看完」的一次性提示是否已经弹过。
+  ///
+  /// 只在 Android 上弹 (桌面端有右键与 E 键，不需要教长按)；弹过就记下来，
+  /// 用户进出详情页不会再看到第二次。
+  final bool watchedHintShown;
+
   /// 首页顶部工具条里被隐去的统计项，空集合表示全部显示。
   ///
   /// 存「隐去哪几项」而不是「显示哪几项」：以后新增统计项时，旧配置与默认值
@@ -203,6 +210,7 @@ class AppSettings {
     List<String>? favorites,
     List<WatchedMark>? watched,
     Set<HomeStat>? hiddenHomeStats,
+    bool? watchedHintShown,
   }) {
     return AppSettings(
       libraries: libraries ?? this.libraries,
@@ -221,6 +229,7 @@ class AppSettings {
       favorites: favorites ?? this.favorites,
       watched: watched ?? this.watched,
       hiddenHomeStats: hiddenHomeStats ?? this.hiddenHomeStats,
+      watchedHintShown: watchedHintShown ?? this.watchedHintShown,
     );
   }
 
@@ -251,7 +260,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 10,
+    'version': 11,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
@@ -273,6 +282,7 @@ class AppSettings {
     'watched': <Map<String, dynamic>>[
       for (final WatchedMark mark in watched) mark.toJson(),
     ],
+    'watchedHintShown': watchedHintShown,
     // 按枚举顺序写，手改配置文件时看到的是与界面一致的四项，而不是集合的
     // 插入顺序。
     'hiddenHomeStats': <String>[
@@ -408,6 +418,7 @@ class AppSettings {
       namingRules: namingRules,
       favorites: List<String>.unmodifiable(favorites),
       watched: List<WatchedMark>.unmodifiable(watched),
+      watchedHintShown: _readBool(json, 'watchedHintShown', false),
       hiddenHomeStats: Set<HomeStat>.unmodifiable(hiddenHomeStats),
     );
   }
@@ -424,6 +435,8 @@ class AppSettings {
   /// ([dandanplayPath])，旧配置读到 mpv + 空路径 (等于升级前的行为，也是自动识别)。
   /// 版本 10 起多记「首页统计里隐去哪几项」 ([hiddenHomeStats])，旧配置读到空集合
   /// (四项全部显示)。
+  /// 版本 11 起多记「长按标记已看完的一次性提示是否弹过」 ([watchedHintShown])，
+  /// 旧配置读到 false (升级后第一次进详情页会弹一次，之后不再弹)。
   static int _configVersion(Map<String, dynamic> json) =>
       (json['version'] as num?)?.toInt() ?? 1;
 

@@ -59,6 +59,22 @@ class WatchedController extends ChangeNotifier {
   /// 有没有标记过任何一集；没有时 [prefetch] 直接返回，不读盘。
   bool get hasMarks => marks.isNotEmpty;
 
+  /// 触摸端「长按选集可标记已看完」的一次性提示是否已经弹过。
+  bool get hintShown => _settings.settings.watchedHintShown;
+
+  /// 记下提示已经弹过，立即落盘 (整个应用只弹一次)。
+  ///
+  /// 这条只服务于触摸端的可发现性，和标记本身的数据无关；单独存一个布尔，
+  /// 不碰 [marks]。
+  Future<void> markHintShown() {
+    if (_settings.settings.watchedHintShown) {
+      return Future<void>.value();
+    }
+    return _settings.update(
+      (AppSettings current) => current.copyWith(watchedHintShown: true),
+    );
+  }
+
   /// 这一集是不是已看完。
   ///
   /// 指纹还没算出来时按「没看过」算 —— 详情页因此会晚一拍变暗，而不是先暗后亮。
