@@ -112,7 +112,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - 图片解码由 `debugSkipMediaImageLoading` 关闭；
 - mpv 探测 / 控制台检查 / 播放动作 / 弹弹 play 探测 (真实现跑 `reg.exe`) 全部经 `AppState` 构造参数注入替身；
 - 存储权限状态注入已授权的 `StorageAccess` (`testAppState` 默认已注入)；Android 平台覆盖的用例不要真的发 `local_media_center/platform` 通道，FakeAsync 里等不到回复会让整个套件 `did not complete`；
-- 扫描缓存注入 `NullScanCacheStore` / `InMemoryScanCacheStore`（`FileScanCacheStore` 是真实异步文件 I/O）；
+- 扫描缓存注入 `NullScanCacheStore` / `InMemoryScanCacheStore` (`FileScanCacheStore` 是真实异步文件 I/O)；
 - **悬停 / 聚焦类的用例要在 `setUp` 里钉住高亮模式**：`FocusableActionDetector` 的悬停回调被 `FocusManager.highlightMode` 门控 —— 桌面端 (Windows) 初始是 `traditional`，鼠标一停上去就亮；测试环境按 android 解析、初始是 `touch`，而且一旦有过指针按下就更回不去，**悬停回调根本不会触发**。写 `FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional` 才测的是真机那一档 (`test/detail_episodes_test.dart` / `test/detail_cover_flow_test.dart` 都这么做)；不钉住的话，悬停相关的断言测的是一个真机上不存在的状态 (v1.17 踩过：悬停换封面的用例一直是「没换」)。
 
 新增用例前先读 `test/test_helpers.dart` 顶部的说明。
