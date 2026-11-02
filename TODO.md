@@ -26,7 +26,7 @@
 
 9. ✅ **平台判定绕过 `AppPlatform`**：`lib/services/mpv_launcher.dart:99`、`lib/services/dandanplay_launcher.dart:183`、`lib/screens/detail/detail_hero.dart:401` 直接读 `Platform.isWindows`，`debugSetAndroid` 覆盖不到，相关分支无法在 widget 测试里验。统一换 `AppPlatform` (`text_collator.dart:45` 那处有 FFI 取舍的注释，可留)。
 
-10. **JPEG SOF 尺寸读取过严一格**：`lib/services/image_header.dart:157-161` 最大访问下标是 `index+6`，合法条件是 `index + 7 <= bytes.length`，守卫却写 `index + 7 >= bytes.length` —— SOF 恰好贴着读窗边界时误判截断，封面读不出宽高比、裁切退回居中。改 `>`。
+10. ✅ **JPEG SOF 尺寸读取过严一格**：`lib/services/image_header.dart:157-161` 最大访问下标是 `index+6`，合法条件是 `index + 7 <= bytes.length`，守卫却写 `index + 7 >= bytes.length` —— SOF 恰好贴着读窗边界时误判截断，封面读不出宽高比、裁切退回居中。改 `>`。
 
 11. **同一文件多个数字方括号时「最后一个赢」**：`lib/services/episode_name_parser.dart:153-163` 循环里 `number` 被后一个覆盖，`某番 [01][02].mkv` 静默解析成第 02 集。first-wins 或记一条冲突标记更安全。
 

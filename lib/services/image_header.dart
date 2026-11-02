@@ -155,7 +155,10 @@ class ImageHeader {
           (marker >= 0xC9 && marker <= 0xCB) ||
           (marker >= 0xCD && marker <= 0xCF);
       if (isSof) {
-        if (index + 7 >= bytes.length) {
+        // 宽高在 index+3..index+6，最后一个字节是 index+6：只要 index+7 <= 长度
+        // 就够读。写成 `>=` 会把「SOF 恰好贴着读窗末尾」误判成截断 —— 封面读不出
+        // 宽高比、裁切退回居中。
+        if (index + 7 > bytes.length) {
           return null;
         }
         return _size(_uint16be(bytes, index + 5), _uint16be(bytes, index + 3));

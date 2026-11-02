@@ -98,6 +98,20 @@ void main() {
       expect(size!.aspectRatio, closeTo(1.494, 0.001));
     });
 
+    test('SOF 恰好贴着读窗末尾时照样读得出', () {
+      // 宽高的最后一个字节就是文件末尾：合法，只要 index+7 <= 长度。
+      // 守卫写成 `>=` 时这里会误判成截断，封面因此读不出宽高比。
+      final Uint8List tail = _bytes(<int>[
+        0xFF, 0xD8, // SOI
+        0xFF, 0xC0, // SOF0
+        0x00, 0x11, // 段长
+        0x08, // 精度
+        (502 >> 8) & 0xFF, 502 & 0xFF, // 高
+        (750 >> 8) & 0xFF, 750 & 0xFF, // 宽
+      ]);
+      expect(ImageHeader.parse(tail)?.toString(), 'ImageSize(750x502)');
+    });
+
     test('GIF / BMP / WEBP 三种子格式都能读', () {
       expect(
         ImageHeader.parse(_gifHeader(120, 90))?.toString(),
