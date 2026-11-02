@@ -28,7 +28,7 @@
 
 10. ✅ **JPEG SOF 尺寸读取过严一格**：`lib/services/image_header.dart:157-161` 最大访问下标是 `index+6`，合法条件是 `index + 7 <= bytes.length`，守卫却写 `index + 7 >= bytes.length` —— SOF 恰好贴着读窗边界时误判截断，封面读不出宽高比、裁切退回居中。改 `>`。
 
-11. **同一文件多个数字方括号时「最后一个赢」**：`lib/services/episode_name_parser.dart:153-163` 循环里 `number` 被后一个覆盖，`某番 [01][02].mkv` 静默解析成第 02 集。first-wins 或记一条冲突标记更安全。
+11. ✅ **同一文件多个数字方括号时「最后一个赢」**：`lib/services/episode_name_parser.dart:153-163` 循环里 `number` 被后一个覆盖，`某番 [01][02].mkv` 静默解析成第 02 集。first-wins 或记一条冲突标记更安全。
 
 12. **`_scanOneLibrary` 的错误返回路径丢掉已积累的指纹与诊断**：`lib/services/library_scanner.dart:592-609` 两个出错返回只带 entries/error，`entryFingerprints`、`unreadableDirs`、`skippedVideoDirs`、`reusedKeys` 全回落空值 —— 一旦走到，部分入口静默消失 + 诊断清零。错误路径也从 `context` 带全。
 

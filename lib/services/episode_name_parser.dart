@@ -152,13 +152,19 @@ class EpisodeNameParser {
       }
       final Match? numeric = _pureNumberRe.firstMatch(inner);
       if (numeric != null) {
+        // 同一文件名里出现多个数字方括号时取第一个 (first-wins)：后到者覆盖前一个
+        // 会把 `某番 [01][02].mkv` 静默解析成第 02 集，而方括号从左到右读下来时
+        // 第一个编号才是集数 (`[01][02]` 这种形态更像「集数 + 另一组编号」)。
+        //
         // number 是认出来的那一段原文；numberValue 是它的数值形式 —— 判据说
         // 「整段就是编号」，`[11.5]` 便是 11.5。整段解不出时 (自定义判据把编号
         // 裹在别的文本里) 退回捕获组 1。
-        number = inner;
-        numberValue =
-            _numericValue(inner) ??
-            _numericValue(NamingRules.groupOf(numeric, 1) ?? '');
+        if (number == null) {
+          number = inner;
+          numberValue =
+              _numericValue(inner) ??
+              _numericValue(NamingRules.groupOf(numeric, 1) ?? '');
+        }
         continue;
       }
       if (!_specRe.hasMatch(inner)) {

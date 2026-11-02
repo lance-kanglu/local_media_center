@@ -34,6 +34,13 @@ void main() {
       expect(episode.subtitle, 'OVA');
     });
 
+    test('同一文件名里多个数字方括号时取第一个', () {
+      // 后一个覆盖前一个的实现会静默解析成第 02 集 (顺序取决于方括号写法)。
+      final MediaEpisode episode = parser.parse(r'D:\lib\某番 [01][02].mkv')!;
+      expect(episode.number, '01');
+      expect(episode.numberValue, 1);
+    });
+
     test('mp4 与常见封装都能识别', () {
       for (final String name in <String>[
         'SSSS.古立特 [03].mp4',
