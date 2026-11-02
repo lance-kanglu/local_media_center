@@ -20,7 +20,7 @@
 
 7. ✅ **`clearCache()` 与在途烤图之间会误删新挂的 Future**：`cover_backdrop.dart:102-104` 的 `finally` 无条件 `_inFlight.remove(path)`，`clearCache` 清表后新 `load` 挂的同 key Future 会被旧 Future 的收尾删掉，导致再起一份并行烤图。`finally` 里只在 `identical(_inFlight[path], self)` 时删。
 
-8. **`PlaybackConfirmation.expect` 静默覆盖上一条待确认记录**：`lib/services/playback_confirmation.dart:33-39` 单槽 `_pending`，第二次播放直接顶掉第一次的 record，那条播放记录永远不落盘 (Android 上两次「交给系统播放」间隔内发起第二次就丢)。改队列，或覆盖前按 `dedupeKey` 语义先决定哪条该留，别无声丢数据。
+8. ✅ **`PlaybackConfirmation.expect` 静默覆盖上一条待确认记录**：`lib/services/playback_confirmation.dart:33-39` 单槽 `_pending`，第二次播放直接顶掉第一次的 record，那条播放记录永远不落盘 (Android 上两次「交给系统播放」间隔内发起第二次就丢)。改队列，或覆盖前按 `dedupeKey` 语义先决定哪条该留，别无声丢数据。
 
 ## 二、应该修 (潜在缺陷 / 测试缺口 / 约定违背)
 
