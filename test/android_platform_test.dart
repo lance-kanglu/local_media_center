@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/player_kind.dart';
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:local_media_center/screens/detail/detail_hero.dart';
@@ -61,6 +62,22 @@ void main() {
       final PickerResult result = await FolderPicker.pickFolder();
       expect(result.cancelled, isTrue);
       expect(result.error, isNull);
+    });
+
+    test('选择器一直不回时按「结果丢了」返回，不永久挂着', () async {
+      // 原生侧把 Result 挂在 Activity 上等 onActivityResult；Activity 被系统回收
+      // 重建之后那条回复可能永远不来。没有超时的话这个 Future 不完成，
+      // 「添加媒体库」就永久卡在等选择器上。
+      final Completer<Object?> never = Completer<Object?>();
+      handler = (MethodCall call) => never.future;
+      FolderPicker.timeout = const Duration(milliseconds: 20);
+      addTearDown(() => FolderPicker.timeout = const Duration(seconds: 90));
+
+      final PickerResult result = await FolderPicker.pickFolder();
+
+      expect(result.ok, isFalse);
+      expect(result.code, 'picker_lost');
+      expect(result.error, contains('没有返回结果'));
     });
 
     test('路径换算不出来时给中文说明', () async {

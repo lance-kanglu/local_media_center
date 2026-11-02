@@ -23,8 +23,6 @@ import java.io.File
 /// 应用私有目录、全盘访问权限、文件夹/文件选择器、把视频交给系统播放器。
 /// 通道实现在这里，Dart 封装见 `lib/services/platform_bridge.dart`。
 class MainActivity : FlutterActivity() {
-    private var folderResult: MethodChannel.Result? = null
-    private var fileResult: MethodChannel.Result? = null
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
@@ -103,28 +101,28 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun pickFolder(result: MethodChannel.Result) {
-        if (folderResult != null) {
+        if (pendingFolderResult != null) {
             result.error("busy", "选择器已经打开", null)
             return
         }
-        folderResult = result
+        pendingFolderResult = result
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         try {
             startActivityForResult(intent, REQUEST_FOLDER)
         } catch (error: ActivityNotFoundException) {
-            folderResult = null
+            pendingFolderResult = null
             result.error("picker_unavailable", "系统里没有文件夹选择器", null)
         }
     }
 
     private fun pickFile(result: MethodChannel.Result) {
-        if (fileResult != null) {
+        if (pendingFileResult != null) {
             result.error("busy", "选择器已经打开", null)
             return
         }
-        fileResult = result
+        pendingFileResult = result
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -132,8 +130,32 @@ class MainActivity : FlutterActivity() {
         try {
             startActivityForResult(intent, REQUEST_FILE)
         } catch (error: ActivityNotFoundException) {
-            fileResult = null
+            pendingFileResult = null
             result.error("picker_unavailable", "系统里没有文件选择器", null)
+        }
+    }
+
+    /// 销毁时把还挂着的选择器回复掉 (Activity 正在退出，用户看不到结果了)。
+    ///
+    /// 只是尽力而为：引擎可能已经先一步销毁，那条回复会抛异常 —— 吞掉即可，
+    /// Dart 侧还有超时兜底 (见 `FolderPicker.timeout`)。
+    override fun onDestroy() {
+        if (isFinishing) {
+            replyPending(pendingFolderResult, "picker_lost")
+            replyPending(pendingFileResult, "picker_lost")
+            pendingFolderResult = null
+            pendingFileResult = null
+        }
+        super.onDestroy()
+    }
+
+    /// 向一个可能已经失效的 Result 回错误；引擎没了就只记一笔。
+    private fun replyPending(result: MethodChannel.Result?, code: String) {
+        if (result == null) return
+        try {
+            result.error(code, "选择器没有返回结果", null)
+        } catch (_: Exception) {
+            // 引擎已销毁：Dart 侧收不到也无所谓，它有超时兜底。
         }
     }
 
@@ -174,8 +196,8 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
             REQUEST_FOLDER -> {
-                val result = folderResult ?: return
-                folderResult = null
+                val result = pendingFolderResult ?: return
+                pendingFolderResult = null
                 val uri = data?.data
                 if (resultCode != Activity.RESULT_OK || uri == null) {
                     result.success(null)
@@ -193,8 +215,8 @@ class MainActivity : FlutterActivity() {
                 result.success(path)
             }
             REQUEST_FILE -> {
-                val result = fileResult ?: return
-                fileResult = null
+                val result = pendingFileResult ?: return
+                pendingFileResult = null
                 val uri = data?.data
                 if (resultCode != Activity.RESULT_OK || uri == null) {
                     result.success(null)
@@ -261,10 +283,14 @@ class MainActivity : FlutterActivity() {
     }
 
     /// SAF 选中的文件先抄进应用缓存，再交给 Dart 侧按普通路径解析。
+    ///
+    /// 每次导入顺手清一遍旧副本：这个目录原先只进不出，用久了会慢慢堆满
+    /// (导入一次就是一份原文件)。过期界线给得很宽 (7 天)，只删确定没人再用的。
     private fun copyToCache(uri: Uri): String? {
         return try {
             val name = displayName(uri) ?: "import-${System.currentTimeMillis()}"
             val directory = File(cacheDir, "imports").apply { mkdirs() }
+            pruneImports(directory)
             val target = File(directory, name.replace('/', '_'))
             contentResolver.openInputStream(uri)?.use { input ->
                 target.outputStream().use { output -> input.copyTo(output) }
@@ -272,6 +298,18 @@ class MainActivity : FlutterActivity() {
             if (target.isFile) target.absolutePath else null
         } catch (error: Exception) {
             null
+        }
+    }
+
+    /// 删掉 [directory] 里超过 [IMPORT_MAX_AGE_MILLIS] 没动过的导入副本。
+    private fun pruneImports(directory: File) {
+        val deadline = System.currentTimeMillis() - IMPORT_MAX_AGE_MILLIS
+        directory.listFiles()?.forEach { file ->
+            try {
+                if (file.isFile && file.lastModified() < deadline) file.delete()
+            } catch (_: Exception) {
+                // 删不掉就算了：缓存目录由系统兜底清理，不值得影响导入本身。
+            }
         }
     }
 
@@ -297,5 +335,17 @@ class MainActivity : FlutterActivity() {
         const val CHANNEL = "local_media_center/platform"
         const val REQUEST_FOLDER = 0x4C10
         const val REQUEST_FILE = 0x4C11
+
+        /// 导入副本的保留期 (7 天)。
+        const val IMPORT_MAX_AGE_MILLIS = 7L * 24 * 60 * 60 * 1000
+
+        /// 待回复的选择器 Result。
+        ///
+        /// **放在伴生对象里而不是实例字段**：Activity 被系统回收重建 (低内存、
+        /// 或某些 ROM 上打开 SAF 时) 之后实例字段就没了，`onActivityResult` 回到
+        /// 新实例上却找不到 Result，Dart 侧那个 Future 便永远不完成 ——
+        /// 「添加媒体库」永久卡住。挂在类上就能跨这一次重建活下来。
+        var pendingFolderResult: MethodChannel.Result? = null
+        var pendingFileResult: MethodChannel.Result? = null
     }
 }

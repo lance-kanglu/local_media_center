@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../utils/app_platform.dart';
@@ -60,7 +63,18 @@ class FolderPicker {
     'picker_unavailable': '系统里没有文件选择器',
     'read_failed': '读取选中的文件失败',
     'busy': '选择器已经打开',
+    'picker_lost': '选择器没有返回结果，请重试',
   };
+
+  /// 等原生选择器的最长时间，超过就按「结果丢了」处理。
+  ///
+  /// 原生侧把 `MethodChannel.Result` 挂在 Activity 上等 `onActivityResult`；
+  /// Activity 被系统回收重建 (低内存、或某些 ROM 上打开 SAF 时) 之后那条回复
+  /// 不一定还会到 —— 不设上限的话 Dart 侧这个 Future 永远不完成，「添加媒体库」
+  /// 就永久卡在等选择器上。90 秒远大于正常操作时间 (用户挑目录通常几秒)，
+  /// 又短到不会让人以为按钮坏了。
+  @visibleForTesting
+  static Duration timeout = const Duration(seconds: 90);
 
   /// 弹出文件夹选择器。
   static Future<PickerResult> pickFolder({
@@ -99,9 +113,11 @@ class FolderPicker {
 
   static Future<PickerResult> _pickAndroid({required bool folders}) async {
     try {
-      final String? path = folders
-          ? await PlatformBridge.pickFolder()
-          : await PlatformBridge.pickFile();
+      final String? path =
+          await (folders
+                  ? PlatformBridge.pickFolder()
+                  : PlatformBridge.pickFile())
+              .timeout(timeout);
       if (path == null || path.isEmpty) {
         return const PickerResult.cancelled();
       }
@@ -110,6 +126,11 @@ class FolderPicker {
       return PickerResult.failed(
         _androidErrorMessages[error.code] ?? error.message ?? error.code,
         code: error.code,
+      );
+    } on TimeoutException {
+      return PickerResult.failed(
+        _androidErrorMessages['picker_lost']!,
+        code: 'picker_lost',
       );
     } on MissingPluginException {
       return const PickerResult.failed('当前平台不支持原生选择器');
