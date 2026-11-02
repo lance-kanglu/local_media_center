@@ -238,8 +238,12 @@ class LibraryScanner {
     '海报',
   ];
 
-  /// 认可的封面扩展名 (小写，不含点)。
-  static const Set<String> imageExtensions = <String>{
+  /// 封面扩展名的优先级顺序 (小写，不含点)：越靠前越优先。
+  ///
+  /// `jpg` 最像正经封面，其余按常见程度排。**[imageExtensions] 就是它派生出来的
+  /// 集合** —— 加新格式只改这一处，不会再出现「优先级表里没有 → 静默排到最后」
+  /// 那种「加了格式却等于没加」。
+  static const List<String> coverExtensionOrder = <String>[
     'jpg',
     'jpeg',
     'png',
@@ -248,7 +252,10 @@ class LibraryScanner {
     'gif',
     'avif',
     'jfif',
-  };
+  ];
+
+  /// 认可的封面扩展名 (小写，不含点)，由 [coverExtensionOrder] 派生。
+  static const Set<String> imageExtensions = <String>{...coverExtensionOrder};
 
   /// 外挂字幕扩展名 (小写，不含点)。
   static const Set<String> subtitleExtensions = <String>{
@@ -1031,10 +1038,31 @@ class _ScanContext {
       }
     }
 
-    // 编号组的判据：同一主干下 ≥2 张 (去重后即 ≥2 个不同序号)。孤立的编号文件
-    // 不配叫组 —— 一张 `screenshot_2024.jpg` 就把正牌 `Cover.jpg` 挤出去的事
-    // (判据太松) 到此为止。多个主干都够格时取张数最多的那个，再按主干名排，
-    // 保证同一份 Thumbs 每次扫出同一组。
+    // 编号组优先；没有够格的组才退回「常见封面名挑一张」。
+    final List<File>? group = _numberedCoverGroup(numbered, numberedBase);
+    if (group == null) {
+      return _coversFromCommonNames(numbered, unnumbered);
+    }
+
+    group.sort((File a, File b) {
+      final int na = _splitTrailingNumber(_stemOf(a.path)).$2!;
+      final int nb = _splitTrailingNumber(_stemOf(b.path)).$2!;
+      if (na != nb) {
+        return na.compareTo(nb);
+      }
+      return TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path));
+    });
+    return <MediaCover>[for (final File image in group) _coverOf(image)];
+  }
+
+  /// 编号组：同一主干下 ≥2 张不同序号的图，按张数取最多的那个 (并列按主干名排)。
+  ///
+  /// 孤立的编号文件不配叫组 —— 一张 `screenshot_2024.jpg` 就把正牌 `Cover.jpg`
+  /// 挤出去的事 (判据太松) 到此为止。返回 null 表示没有够格的组。
+  List<File>? _numberedCoverGroup(
+    Map<String, File> numbered,
+    Map<String, String> numberedBase,
+  ) {
     final Map<String, List<File>> clusters = <String, List<File>>{};
     for (final MapEntry<String, File> entry in numbered.entries) {
       final String base = numberedBase[entry.key]!.toLowerCase();
@@ -1056,16 +1084,21 @@ class _ScanContext {
         group = cluster;
       }
     }
+    return group;
+  }
 
-    if (group == null) {
-      // 常见封面名按「主干去掉序号」比对：孤立的 `Cover 01.jpg` 也算 `Cover`
-      // (判据收紧后它进不了编号组，但仍然该被认下)。同名命中多张时编号的排前，
-      // 保持「带编号的优先」的老语义。
-      final List<File> pool =
-          <File>[
-            for (final File image in numbered.values) image,
-            ...unnumbered,
-          ]..sort((File a, File b) {
+  /// 没有编号组时按常见封面名挑一张；都挑不出来就按文件名排。
+  ///
+  /// 比对时用「主干去掉序号」：孤立的 `Cover 01.jpg` 也算 `Cover` (判据收紧后
+  /// 它进不了编号组，但仍然该被认下)。同名命中多张时编号的排前，保持「带编号的
+  /// 优先」的老语义。
+  List<MediaCover> _coversFromCommonNames(
+    Map<String, File> numbered,
+    List<File> unnumbered,
+  ) {
+    final List<File> pool =
+        <File>[for (final File image in numbered.values) image, ...unnumbered]
+          ..sort((File a, File b) {
             final int? na = _splitTrailingNumber(_stemOf(a.path)).$2;
             final int? nb = _splitTrailingNumber(_stemOf(b.path)).$2;
             if ((na == null) != (nb == null)) {
@@ -1076,50 +1109,32 @@ class _ScanContext {
             }
             return TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path));
           });
-      for (final String preferred in LibraryScanner.coverNames) {
-        for (final File image in pool) {
-          if (_splitTrailingNumber(_stemOf(image.path)).$1.toLowerCase() ==
-              preferred) {
-            return <MediaCover>[_coverOf(image)];
-          }
+    for (final String preferred in LibraryScanner.coverNames) {
+      for (final File image in pool) {
+        if (_splitTrailingNumber(_stemOf(image.path)).$1.toLowerCase() ==
+            preferred) {
+          return <MediaCover>[_coverOf(image)];
         }
       }
-      pool.sort(
-        (File a, File b) =>
-            TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path)),
-      );
-      return <MediaCover>[for (final File image in pool) _coverOf(image)];
     }
-
-    group.sort((File a, File b) {
-      final int na = _splitTrailingNumber(_stemOf(a.path)).$2!;
-      final int nb = _splitTrailingNumber(_stemOf(b.path)).$2!;
-      if (na != nb) {
-        return na.compareTo(nb);
-      }
-      return TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path));
-    });
-    return <MediaCover>[for (final File image in group) _coverOf(image)];
+    pool.sort(
+      (File a, File b) =>
+          TextCollator.compare(baseNameOf(a.path), baseNameOf(b.path)),
+    );
+    return <MediaCover>[for (final File image in pool) _coverOf(image)];
   }
 
   /// 同号多张图取舍用的扩展名优先级，越小越优先 (jpg 最像正经封面)。
+  ///
+  /// 顺序的唯一来源是 [coverExtensionOrder] —— 以前这里手抄了一份表，加新格式时
+  /// 忘了同步就会静默变成最低优先级。
   static int _coverExtRank(File image) {
-    const List<String> order = <String>[
-      'jpg',
-      'jpeg',
-      'png',
-      'webp',
-      'bmp',
-      'gif',
-      'avif',
-      'jfif',
-    ];
     final int dot = image.path.lastIndexOf('.');
     final String ext = dot <= 0
         ? ''
         : image.path.substring(dot + 1).toLowerCase();
-    final int index = order.indexOf(ext);
-    return index < 0 ? order.length : index;
+    final int index = LibraryScanner.coverExtensionOrder.indexOf(ext);
+    return index < 0 ? LibraryScanner.coverExtensionOrder.length : index;
   }
 
   /// 文件名主干与它末尾的序号 (`Cover 01` → ('Cover', 1)、`screenshot_2024`

@@ -58,7 +58,7 @@
 
 24. ✅ **重复实现收口**：FNV-1a 64 有两份 (`library_scanner.dart:710-720` 与 `video_fingerprint.dart:69-101`，都是跨版本持久化契约，漂移即事故)；方括号分词器两份 (`folder_name_parser.dart:150-178` 与 `episode_name_parser.dart:247-278`，只差未闭合尾括号的处置)；`folder_picker.cpp:32-41` 的 UTF-16→UTF-8 是 `utils.cpp:50 Utf8FromUtf16` 的第二份分叉实现，且写入长度含 NUL 槽，脆弱。各抽一份。
 
-25. **`_coverExtRank` 的优先级表复制了 `imageExtensions`** (`library_scanner.dart:1107-1124` vs `:241-250`)：加新格式不会跟着长，静默变最低优先级。从集合派生或加一致性断言；顺带把 106 行的 `_findCovers` 拆成编号组 / 常见名两个私有函数。
+25. ✅ **`_coverExtRank` 的优先级表复制了 `imageExtensions`** (`library_scanner.dart:1107-1124` vs `:241-250`)：加新格式不会跟着长，静默变最低优先级。从集合派生或加一致性断言；顺带把 106 行的 `_findCovers` 拆成编号组 / 常见名两个私有函数。
 
 26. **`NamingRules.fromJson` 分不清「键缺失」与「用户清空」** (`naming_rules.dart:184-186`)：空列表被吞成默认兜底，用户想禁用一切兜底规则做不到。区分两种语义。
 

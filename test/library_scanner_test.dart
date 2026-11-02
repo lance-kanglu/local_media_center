@@ -244,6 +244,16 @@ void main() {
         ..createSync();
     });
 
+    test('扩展名优先级表覆盖全部认可的封面格式', () {
+      // `_coverExtRank` 只认 `coverExtensionOrder`：表里漏一种格式，它就会在
+      // 「同号多张」的取舍里静默排到最后 (等于加了格式却用不上)。
+      expect(
+        LibraryScanner.imageExtensions,
+        LibraryScanner.coverExtensionOrder.toSet(),
+        reason: 'imageExtensions 由 coverExtensionOrder 派生，两者必须一致',
+      );
+    });
+
     void writeThere(String entry, String name, [List<int>? bytes]) {
       final File file = File(
         '${covers.path}${Platform.pathSeparator}$entry'
