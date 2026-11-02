@@ -17,6 +17,7 @@ import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
 import 'package:local_media_center/widgets/device_pixel_snap.dart';
+import 'package:local_media_center/widgets/dropdown_indicator.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
 import 'package:local_media_center/widgets/tag_chip.dart';
 
@@ -170,6 +171,17 @@ void main() {
     final double fieldCenter = tester.getCenter(find.byType(TextField)).dy;
     expect(tester.getCenter(find.byIcon(Icons.search_rounded)).dy, fieldCenter);
     expect(tester.getCenter(find.text('搜索标题 / 标签 / 文件名')).dy, fieldCenter);
+
+    // 排序按钮右侧的下拉符号与设置页所有下拉共用一颗 (kDropdownIndicator)，
+    // 两处并排看才是一套图形。
+    final Icon arrow = tester.widget<Icon>(
+      find.descendant(
+        of: find.byType(PopupMenuButton<SortMode>),
+        matching: find.byIcon(Icons.expand_more_rounded),
+      ),
+    );
+    expect(arrow.icon, kDropdownIndicator.icon);
+    expect(arrow.size, kDropdownIndicator.size);
   });
 
   testWidgets('排序按钮的水波纹与按下高亮被裁进按钮圆角，不会露出方角', (WidgetTester tester) async {

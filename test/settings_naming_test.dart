@@ -9,6 +9,7 @@ import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/dropdown_indicator.dart';
 
 import 'test_helpers.dart';
 
@@ -188,6 +189,16 @@ void main() {
       paintedHeight(field),
       reason: '与同一行的输入框画出来一样高',
     );
+
+    // 3) 右侧的下拉符号：与首页顶部工具条「排序方式」那颗是同一个图形与尺寸
+    //    (共用 kDropdownIndicator)。框架缺省给 DropdownButton 画的是实心三角
+    //    Icons.arrow_drop_down，两处并排看不是一套；设置页两个下拉都走
+    //    SettingsDropdown，所以这一条同时守住了播放器面板那个。
+    final Icon arrow = tester.widget<Icon>(
+      find.descendant(of: dropdown, matching: find.byType(Icon)),
+    );
+    expect(arrow.icon, kDropdownIndicator.icon);
+    expect(arrow.size, kDropdownIndicator.size);
   });
 
   testWidgets('改判据后点应用，落盘并用新判据重新扫描', (WidgetTester tester) async {

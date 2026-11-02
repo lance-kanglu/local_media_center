@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../theme/app_theme.dart';
+import '../../widgets/dropdown_indicator.dart';
 
 /// 设置页统一样式的下拉框。
 ///
@@ -68,7 +69,13 @@ class SettingsDropdown<T> extends StatelessWidget {
                 ),
               ),
           ],
-          iconSize: 18,
+          // 右侧的下拉符号与首页顶部工具条「排序方式」那颗保持一致 (见
+          // [kDropdownIndicator])：框架缺省给 DropdownButton 画的是实心三角
+          // `Icons.arrow_drop_down`，与首页的线性 V 形不是一套图形。
+          // iconSize 仍要显式给 16 —— 它同时是 suffixIcon 的最小宽高，缺省的 24
+          // 会把下拉撑得比同栏输入框高。
+          iconSize: 16,
+          icon: kDropdownIndicator,
           iconEnabledColor: AppTheme.textSecondary,
           // 这份 style 必须带上 AppTheme.fontBase：`DropdownButton` 会把它**整份**塞进
           // 自己的 `DefaultTextStyle` (框架 dropdown.dart 的

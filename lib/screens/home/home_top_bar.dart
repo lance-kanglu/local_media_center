@@ -1,4 +1,5 @@
 import '../../widgets/control_text_field.dart';
+import '../../widgets/dropdown_indicator.dart';
 
 import 'package:flutter/material.dart';
 
@@ -277,7 +278,7 @@ class _SortButtonState extends State<_SortButton> {
                 style: const TextStyle(fontSize: 13),
               ),
               const SizedBox(width: 4),
-              const Icon(Icons.expand_more_rounded, size: 16),
+              kDropdownIndicator,
             ],
           ),
         ),
