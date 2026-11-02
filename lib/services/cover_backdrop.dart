@@ -100,7 +100,11 @@ class CoverBackdropLoader {
       // 封面读不动不是什么大事：没有背景图，页面底色照样能看。
       return null;
     } finally {
-      _inFlight.remove(path);
+      // 只摘自己这一份：clearCache 清表之后新挂的同 key 烤图不能被旧收尾删掉，
+      // 否则同一张封面会并行再烤一份。代数变了就说明表已经换过一轮。
+      if (generation == _generation) {
+        _inFlight.remove(path);
+      }
     }
   }
 
