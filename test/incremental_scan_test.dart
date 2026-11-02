@@ -92,6 +92,39 @@ void main() {
     expect(changed.episodes, hasLength(2));
   });
 
+  test('增量结果仍按目录名排序 (命中项插回应有位置)', () {
+    // 命中项由主 isolate 用上次的对象补回，新解析的这批在 isolate 里排过 ——
+    // 两边必须按同一个键归并，否则「只改中间那一部」会让墙上的顺序乱掉。
+    // 这里把库根的枚举顺序反过来，制造「命中项的枚举顺序 ≠ 目录名顺序」：
+    // 直接按枚举顺序拼回去的实现会在这里露馅。
+    const String a = '作品 A [组]';
+    const String b = '作品 B [组]';
+    const String c = '作品 C [组]';
+    writeEntry(a);
+    writeEntry(b);
+    writeEntry(c);
+    final ScanReport first = scan();
+    expect(first.libraries.single.entries, hasLength(3));
+
+    final List<FileSystemEntity> Function(Directory) fallback =
+        LibraryScanner.listDirectory;
+    LibraryScanner.debugSetDirectoryLister((Directory dir) {
+      final List<FileSystemEntity> children = fallback(dir);
+      return dir.path == library.path ? children.reversed.toList() : children;
+    });
+    addTearDown(() => LibraryScanner.debugSetDirectoryLister(null));
+
+    writeFile('$b${Platform.pathSeparator}ep [02].mp4', <int>[0]);
+    final ScanReport second = scan(previous: first);
+    expect(second.reusedEntryCount, 2);
+    expect(
+      second.libraries.single.entries
+          .map((MediaEntry entry) => entry.folderName)
+          .toList(),
+      <String>[a, b, c],
+    );
+  });
+
   test('删除的入口不残留，新增的入口被解析', () {
     writeEntry(avc);
     final ScanReport first = scan();

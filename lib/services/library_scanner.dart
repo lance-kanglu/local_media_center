@@ -27,7 +27,7 @@ class _LibraryScanPayload {
     this.unreadableDirCount = 0,
     this.unreadableDirs = const <ScanIssue>[],
     this.entryFingerprints = const <String, String>{},
-    this.reusedEntryCount = 0,
+    this.reusedKeys = const <String>[],
   });
 
   final List<MediaEntry> entries;
@@ -47,27 +47,51 @@ class _LibraryScanPayload {
   /// 每个入口的指纹 (目录路径 → 指纹)，见 [LibraryScanResult.entryFingerprints]。
   final Map<String, String> entryFingerprints;
 
-  /// 这次扫描里指纹命中、直接复用旧解析结果的入口数。
-  final int reusedEntryCount;
+  /// 指纹命中、可以整条复用的入口 (小写目录路径)。
+  ///
+  /// 旧条目对象留在主 isolate 里 —— 隔离线程只回 key，比把上次全部条目序列化
+  /// 送进来、再把命中项反序列化出去便宜一个量级 (2000 入口约 2 MB / 每轮 60 ms)。
+  final List<String> reusedKeys;
+}
+
+/// 上次结果里可复用的部分：每个媒体库的「入口路径 (小写) → 指纹」与同一批
+/// 入口的旧条目对象。两张表用同一把 key，命中时主 isolate 直接取对象。
+class _PreviousScan {
+  const _PreviousScan({
+    this.fingerprints = const <String, Map<String, String>>{},
+    this.entries = const <String, Map<String, MediaEntry>>{},
+  });
+
+  /// 没有可复用的上次结果 (首扫、或解析上下文变了)。
+  static const _PreviousScan none = _PreviousScan();
+
+  final Map<String, Map<String, String>> fingerprints;
+  final Map<String, Map<String, MediaEntry>> entries;
+
+  Map<String, String> fingerprintsOf(String libraryPath) =>
+      fingerprints[libraryPath.toLowerCase()] ?? const <String, String>{};
+
+  Map<String, MediaEntry> entriesOf(String libraryPath) =>
+      entries[libraryPath.toLowerCase()] ?? const <String, MediaEntry>{};
 }
 
 /// 一次扫描的编排输入 (见 `LibraryScanner._plan`)：跳过停用的库之后的清单、
-/// 两份纯数据判据、解析上下文指纹与旧条目表。
+/// 两份纯数据判据、解析上下文指纹与上次结果。
 typedef _ScanPlan = ({
   List<LibraryConfig> active,
   Map<String, dynamic> knowledgeJson,
   Map<String, dynamic> rulesJson,
   String parseContext,
-  Map<String, dynamic>? previousJson,
+  _PreviousScan previous,
 });
 
 /// 一个媒体库的扫描输入 (见 `LibraryScanner._workOf`)：全是纯数据，闭包里
-/// 只捕获它就能送进 isolate —— 领域对象一律不进闭包。
+/// 只捕获它就能送进 isolate —— 领域对象一律不进闭包，旧条目只带指纹不带对象。
 typedef _ScanWork = ({
   Map<String, dynamic> libraryJson,
   Map<String, dynamic> knowledgeJson,
   Map<String, dynamic> rulesJson,
-  Object? previousJson,
+  Map<String, String> previousFingerprints,
 });
 
 /// 扫描用户指定的媒体库文件夹，找出全部「海报入口」。
@@ -114,6 +138,40 @@ class LibraryScanner {
 
   static List<FileSystemEntity> _defaultListDirectory(Directory directory) {
     return directory.listSync(followLinks: false);
+  }
+
+  /// 文件 / 目录 stat 的唯一入口。
+  ///
+  /// 与 [listDirectory] 同理，抽出来是为了测「一次扫描里每个文件只 stat 一次」
+  /// 这条不变量：测试换一个计数的包装，不必碰真实文件系统之外的东西。
+  static FileStat? Function(FileSystemEntity entity) statEntity = _defaultStat;
+
+  /// 测试用：替换 [statEntity]；传 null 恢复默认。
+  @visibleForTesting
+  static void debugSetStatReader(
+    FileStat? Function(FileSystemEntity entity)? reader,
+  ) {
+    statEntity = reader ?? _defaultStat;
+  }
+
+  static FileStat? _defaultStat(FileSystemEntity entity) {
+    try {
+      return entity.statSync();
+    } on FileSystemException {
+      return null;
+    }
+  }
+
+  /// 目录的真实路径 (断环与去重都用它)。
+  ///
+  /// 解析不出来 (目录刚被删、权限不足) 时退化成字面路径：断环在这类目录上
+  /// 失效，但 [maxDepth] 仍能兜底。
+  static String _realPathOf(Directory dir) {
+    try {
+      return dir.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return dir.path;
+    }
   }
 
   /// 列一个目录，并把符号链接 / 目录联接解析成它指向的 `Directory` / `File`。
@@ -167,9 +225,6 @@ class LibraryScanner {
         throw FileSystemException('链接指向的不是文件或目录', link.path);
     }
   }
-
-  /// 入口目录内部再下探的层数。
-  static const int episodeSubLevels = 1;
 
   /// 封面候选名 (不含扩展名，小写)，按优先级排列。
   static const List<String> coverNames = <String>[
@@ -279,7 +334,11 @@ class LibraryScanner {
       // isolate 只收纯数据：活儿先装进 _ScanWork，闭包里不捕获领域对象。
       final _ScanWork work = _workOf(plan, library);
       results.add(
-        _toResult(library, await Isolate.run(() => _scanOneLibrary(work))),
+        _toResult(
+          library,
+          await Isolate.run(() => _scanOneLibrary(work)),
+          plan.previous.entriesOf(library.path),
+        ),
       );
       onProgress?.call(i, results.last);
     }
@@ -311,14 +370,20 @@ class LibraryScanner {
 
     for (int i = 0; i < plan.active.length; i++) {
       final LibraryConfig library = plan.active[i];
-      results.add(_toResult(library, _scanOneLibrary(_workOf(plan, library))));
+      results.add(
+        _toResult(
+          library,
+          _scanOneLibrary(_workOf(plan, library)),
+          plan.previous.entriesOf(library.path),
+        ),
+      );
       onProgress?.call(i, results.last);
     }
     return _toReport(results, stopwatch, plan.parseContext);
   }
 
   /// [scan] 与 [scanSync] 共用的准备步骤：跳过停用的库、算解析上下文指纹、
-  /// 把上次结果整编成纯数据的旧条目表。
+  /// 挑出上次结果里还能复用的入口。
   static _ScanPlan _plan(
     List<LibraryConfig> libraries, {
     TagKnowledge? knowledge,
@@ -335,20 +400,17 @@ class LibraryScanner {
       knowledgeJson: knowledgeJson,
       rulesJson: rulesJson,
       parseContext: parseContext,
-      previousJson: _previousJson(previous, parseContext),
+      previous: _previousOf(previous, parseContext),
     );
   }
 
-  /// 一个媒体库的活儿：库清单 JSON + 两份判据 + 这个库的旧条目表，全是纯数据。
+  /// 一个媒体库的活儿：库清单 JSON + 两份判据 + 这个库的入口指纹表，全是纯数据。
   static _ScanWork _workOf(_ScanPlan plan, LibraryConfig library) {
-    final Map<String, dynamic>? previousJson = plan.previousJson;
     return (
       libraryJson: library.toJson(),
       knowledgeJson: plan.knowledgeJson,
       rulesJson: plan.rulesJson,
-      previousJson: previousJson == null
-          ? null
-          : previousJson[library.path.toLowerCase()],
+      previousFingerprints: plan.previous.fingerprintsOf(library.path),
     );
   }
 
@@ -380,31 +442,35 @@ class LibraryScanner {
     });
   }
 
-  /// 把上次结果整编成「媒体库 → (入口路径 → 指纹 + 旧条目)」的纯数据表，
-  /// 喂给 isolate。上下文不一致、或旧条目没有指纹 (更早版本的缓存) 时返回 null。
-  static Map<String, dynamic>? _previousJson(
-    ScanReport? previous,
-    String parseContext,
-  ) {
+  /// 上次结果里还能复用的部分。
+  ///
+  /// 上下文不一致、或旧条目没有指纹 (更早版本的缓存) 时返回空表 —— 后者等于
+  /// 「一律重解析」，不会拿旧结果凑数。
+  static _PreviousScan _previousOf(ScanReport? previous, String parseContext) {
     if (previous == null || previous.parseContext != parseContext) {
-      return null;
+      return _PreviousScan.none;
     }
-    final Map<String, dynamic> byLibrary = <String, dynamic>{};
+    final Map<String, Map<String, String>> fingerprints =
+        <String, Map<String, String>>{};
+    final Map<String, Map<String, MediaEntry>> entries =
+        <String, Map<String, MediaEntry>>{};
     for (final LibraryScanResult result in previous.libraries) {
-      final Map<String, dynamic> entries = <String, dynamic>{};
+      final String libraryKey = result.library.path.toLowerCase();
+      final Map<String, String> byEntry = <String, String>{};
+      final Map<String, MediaEntry> entryObjects = <String, MediaEntry>{};
       for (final MediaEntry entry in result.entries) {
         final String? fingerprint = result.entryFingerprints[entry.dirPath];
         if (fingerprint == null) {
           continue;
         }
-        entries[entry.dirPath.toLowerCase()] = <String, dynamic>{
-          'fingerprint': fingerprint,
-          'entry': entry.toJson(),
-        };
+        final String entryKey = entry.dirPath.toLowerCase();
+        byEntry[entryKey] = fingerprint;
+        entryObjects[entryKey] = entry;
       }
-      byLibrary[result.library.path.toLowerCase()] = entries;
+      fingerprints[libraryKey] = byEntry;
+      entries[libraryKey] = entryObjects;
     }
-    return byLibrary;
+    return _PreviousScan(fingerprints: fingerprints, entries: entries);
   }
 
   static List<LibraryConfig> _activeLibraries(List<LibraryConfig> libraries) {
@@ -414,13 +480,26 @@ class LibraryScanner {
     ];
   }
 
+  /// 把一个媒体库的原始产物组装成结果：命中的入口由主 isolate 用上次的对象
+  /// 补齐 (隔离线程只回了 key)，最后按目录名归并成一个有序列表。
   static LibraryScanResult _toResult(
     LibraryConfig library,
     _LibraryScanPayload raw,
+    Map<String, MediaEntry> previousEntries,
   ) {
+    // 命中的条目按「上次结果里的顺序」取，而不是按隔离线程回来的枚举顺序：
+    // 上次的结果自己就是按目录名排好的，照它取出来直接有序，归并才有前提。
+    final Set<String> reusedKeys = raw.reusedKeys.toSet();
+    final List<MediaEntry> reused = <MediaEntry>[
+      for (final MapEntry<String, MediaEntry> previous
+          in previousEntries.entries)
+        if (reusedKeys.contains(previous.key)) previous.value,
+    ];
     return LibraryScanResult(
       library: library,
-      entries: List<MediaEntry>.unmodifiable(raw.entries),
+      entries: List<MediaEntry>.unmodifiable(
+        _mergeEntries(raw.entries, reused),
+      ),
       error: raw.error,
       scannedDirectories: raw.scannedDirectories,
       skippedVideoDirCount: raw.skippedVideoDirCount,
@@ -430,15 +509,49 @@ class LibraryScanner {
       entryFingerprints: Map<String, String>.unmodifiable(
         raw.entryFingerprints,
       ),
-      reusedEntryCount: raw.reusedEntryCount,
+      reusedEntryCount: reused.length,
     );
+  }
+
+  /// 把「这次新解析的」与「命中的旧条目」按目录名归并。
+  ///
+  /// 两份输入各自已经按同一个键排好 (新结果在 isolate 里排过，旧结果上一轮就是
+  /// 排好的)，归并是 O(n) 次比较；在主 isolate 里重排 2000 条要走一遍中文
+  /// 排序 FFI，正是「增量重扫别卡界面」要避开的开销。
+  static List<MediaEntry> _mergeEntries(
+    List<MediaEntry> fresh,
+    List<MediaEntry> reused,
+  ) {
+    if (reused.isEmpty) {
+      return fresh;
+    }
+    if (fresh.isEmpty) {
+      return reused;
+    }
+    final List<MediaEntry> merged = <MediaEntry>[];
+    int i = 0;
+    int j = 0;
+    while (i < fresh.length && j < reused.length) {
+      final int order = TextCollator.compare(
+        fresh[i].folderName,
+        reused[j].folderName,
+      );
+      if (order <= 0) {
+        merged.add(fresh[i++]);
+      } else {
+        merged.add(reused[j++]);
+      }
+    }
+    merged.addAll(fresh.skip(i));
+    merged.addAll(reused.skip(j));
+    return merged;
   }
 
   /// 扫描单个媒体库，运行在隔离线程里，只能返回可跨线程传输的纯数据对象。
   ///
   /// [work] 是这一个库的全部输入 (见 [_workOf])，全是纯数据，闭包里只捕获它
-  /// 就能送进 isolate；[work.previousJson] 是这个媒体库上次的
-  /// 「入口路径 → 指纹 + 旧条目」表，只在解析上下文没变时非空，见 [_previousJson]。
+  /// 就能送进 isolate；[work.previousFingerprints] 是这个媒体库上次的
+  /// 「入口路径 → 指纹」表，只在解析上下文没变时非空，见 [_PreviousScan]。
   static _LibraryScanPayload _scanOneLibrary(_ScanWork work) {
     final LibraryConfig library = LibraryConfig.fromJson(work.libraryJson);
     final Directory root = Directory(library.path);
@@ -464,7 +577,6 @@ class LibraryScanner {
 
     final TagKnowledge knowledge = TagKnowledge.fromJson(work.knowledgeJson);
     final NamingRules rules = NamingRules.fromJson(work.rulesJson);
-    final Object? previousJson = work.previousJson;
     final _ScanContext context = _ScanContext(
       folderParser: FolderNameParser(
         groups: knowledge.normalizedGroups,
@@ -472,9 +584,7 @@ class LibraryScanner {
         rules: rules,
       ),
       episodeParser: EpisodeNameParser(rules: rules),
-      previous: previousJson is Map
-          ? Map<String, dynamic>.from(previousJson)
-          : const <String, dynamic>{},
+      previousFingerprints: work.previousFingerprints,
     );
     final List<MediaEntry> entries = <MediaEntry>[];
     try {
@@ -511,7 +621,7 @@ class LibraryScanner {
       unreadableDirCount: context.unreadableDirCount,
       unreadableDirs: context.unreadableDirs,
       entryFingerprints: context.entryFingerprints,
-      reusedEntryCount: context.reusedEntryCount,
+      reusedKeys: context.reusedKeys,
     );
   }
 
@@ -538,85 +648,57 @@ class LibraryScanner {
   ///
   /// 用文件元数据而不是内容哈希：stat 一次就够，而「同大小同 mtime 的不同内容」
   /// 在真实媒体库里基本不存在 (复制工具保 mtime 也保大小)。
+  ///
+  /// 扫描内部**不再走这条函数** —— 它把列举与 stat 的结果收进
+  /// [_EntrySnapshot]，用 [_fingerprintFrom] 算出同一串结果 (少列 2 遍目录、
+  /// 少 stat 一倍文件)。这里给自己列一遍的调用方 (测试 / 外部核对) 留着，两边
+  /// 算的是同一套 parts，`test/incremental_scan_test.dart` 拿它对账。
   static String fingerprintOf(Directory entryDir) {
-    final List<String> parts = <String>[];
+    final _EntrySnapshot? snapshot = _EntrySnapshot.capture(
+      entryDir,
+      list: listResolved,
+    );
+    if (snapshot != null) {
+      return _fingerprintFrom(
+        snapshot.dirPath,
+        snapshot.dirStat,
+        snapshot.stamps,
+      );
+    }
+    // 入口目录自己列不出来：与历来的行为一致 —— 只留目录 mtime，读不到记 `?`。
+    return _fingerprintFrom(
+      entryDir.path,
+      statEntity(entryDir),
+      const <String, FileStat?>{},
+    );
+  }
+
+  /// 指纹的算法本体：`|dir|` 一行 + 每个文件一行，整体排序后哈希。
+  ///
+  /// [dirPath] 是入口目录路径 (可带尾部分隔符)，相对名按它截；[stamps] 是
+  /// 「文件绝对路径 → stat 结果」，读不到时为 null (记成 `?`)。
+  static String _fingerprintFrom(
+    String dirPath,
+    FileStat? dirStat,
+    Map<String, FileStat?> stamps,
+  ) {
     // 入参可能带尾部分隔符 (`dir\`)：`listSync` 回来的子路径与它之间只有一个
     // 分隔符，先裁掉尾部分隔符再 +1 才是相对名的起点，否则每个相对名都多截
     // 一个字符 (指纹照样稳定，只是与不带尾部分隔符的入参对不上)。
-    final String root = entryDir.path.replaceAll(RegExp(r'[\\/]+$'), '');
-    final int rootLength = root.length + 1;
-    String dirStat = '?';
-    try {
-      final FileStat info = entryDir.statSync();
-      dirStat = '${info.modified.microsecondsSinceEpoch}';
-    } on FileSystemException {
-      // 同下：指纹宁可失准也不要让整个库扫不出来。
-    }
-    parts.add('|dir|$dirStat');
-
-    final List<FileSystemEntity> children;
-    try {
-      children = listResolved(entryDir);
-    } on FileSystemException {
-      parts.sort();
-      return _fnv1a64(parts.join('\n'));
-    }
-
-    Directory? thumbsDir;
-    final List<Directory> subDirectories = <Directory>[];
-    for (final FileSystemEntity child in children) {
-      if (child is Directory) {
-        final String name = baseNameOf(child.path);
-        if (name.toLowerCase() == 'thumbs') {
-          thumbsDir = child;
-        } else if (!_ScanContext._shouldSkipDirectory(child.path)) {
-          subDirectories.add(child);
-        }
-      } else if (child is File) {
-        _addFingerprintFile(child, rootLength, parts);
-      }
-    }
-    // 下探一层：与 [_collectMedia] 同一深度，更深的文件解析时不读。
-    for (final Directory sub in subDirectories) {
-      try {
-        for (final FileSystemEntity child in listResolved(sub)) {
-          if (child is File) {
-            _addFingerprintFile(child, rootLength, parts);
-          }
-        }
-      } on FileSystemException {
-        continue;
-      }
-    }
-    // Thumbs 直下的封面：与 [_findCovers] 同一范围 (它只列一层)。
-    if (thumbsDir != null) {
-      try {
-        for (final FileSystemEntity child in listResolved(thumbsDir)) {
-          if (child is File) {
-            _addFingerprintFile(child, rootLength, parts);
-          }
-        }
-      } on FileSystemException {
-        // 同上。
-      }
+    final int rootLength =
+        dirPath.replaceAll(RegExp(r'[\\/]+$'), '').length + 1;
+    final List<String> parts = <String>[
+      '|dir|${dirStat == null ? '?' : dirStat.modified.microsecondsSinceEpoch}',
+    ];
+    for (final MapEntry<String, FileStat?> file in stamps.entries) {
+      final FileStat? info = file.value;
+      final String stat = info == null
+          ? '?'
+          : '${info.size}|${info.modified.microsecondsSinceEpoch}';
+      parts.add('${file.key.substring(rootLength)}|$stat');
     }
     parts.sort();
     return _fnv1a64(parts.join('\n'));
-  }
-
-  static void _addFingerprintFile(
-    File file,
-    int rootLength,
-    List<String> parts,
-  ) {
-    String stat = '?';
-    try {
-      final FileStat info = file.statSync();
-      stat = '${info.size}|${info.modified.microsecondsSinceEpoch}';
-    } on FileSystemException {
-      // stat 不到就记成问号，见 [fingerprintOf] 的说明。
-    }
-    parts.add('${file.path.substring(rootLength)}|$stat');
   }
 
   /// FNV-1a 64 位，定长 16 位十六进制。选它是因为几行就能写对、无依赖、跨进程
@@ -643,16 +725,16 @@ class _ScanContext {
   _ScanContext({
     required this.folderParser,
     required this.episodeParser,
-    this.previous = const <String, dynamic>{},
+    this.previousFingerprints = const <String, String>{},
   });
 
   final FolderNameParser folderParser;
 
   final EpisodeNameParser episodeParser;
 
-  /// 上次扫描的「入口路径 (小写) → {fingerprint, entry}」表，纯数据。
-  /// 空表表示没有可用的上次结果，全部入口按完整解析走。
-  final Map<String, dynamic> previous;
+  /// 上次扫描的「入口路径 (小写) → 指纹」。空表表示没有可用的上次结果，
+  /// 全部入口按完整解析走。
+  final Map<String, String> previousFingerprints;
 
   int scannedDirectories = 0;
 
@@ -664,8 +746,10 @@ class _ScanContext {
   /// 本次扫到的每个入口的指纹 (目录路径 → 指纹)，随结果落缓存供下次增量。
   final Map<String, String> entryFingerprints = <String, String>{};
 
-  /// 指纹命中、直接复用旧解析结果的入口数。
-  int reusedEntryCount = 0;
+  /// 指纹命中、可以整条复用的入口 (小写目录路径)。
+  ///
+  /// 旧条目对象留在主 isolate，这里只带 key —— 见 [_PreviousScan]。
+  final List<String> reusedKeys = <String>[];
 
   /// 扫描途中读不了的目录：数量给全，样本封顶。
   int unreadableDirCount = 0;
@@ -716,21 +800,11 @@ class _ScanContext {
 
   /// 把一个目录压进下探栈，返回它的真实路径；已经在栈上 (成环) 时返回 null。
   String? _enterDirectory(Directory dir) {
-    final String real = _realPathOf(dir);
+    final String real = LibraryScanner._realPathOf(dir);
     if (!_walkingRealPaths.add(real)) {
       return null;
     }
     return real;
-  }
-
-  /// 目录的真实路径。解析不出来 (目录刚被删、权限不足) 时退化成字面路径：
-  /// 断环在这种目录上失效，但 [LibraryScanner.maxDepth] 仍能兜底。
-  static String _realPathOf(Directory dir) {
-    try {
-      return dir.resolveSymbolicLinksSync();
-    } on FileSystemException {
-      return dir.path;
-    }
   }
 
   /// 递归遍历目录，命中海报入口即收集并停止深入。
@@ -784,44 +858,22 @@ class _ScanContext {
       }
 
       if (thumbsDir != null) {
-        // 指纹先算：它只读文件元数据，比重解析 (图片头 + 逐个文件名解析) 便宜得多。
-        final String fingerprint = LibraryScanner.fingerprintOf(dir);
-        entryFingerprints[dir.path] = fingerprint;
-
-        // 指纹命中就整条复用：解析上下文没变 (调用方保证) 且语义范围内的文件
-        // 没动过，旧 MediaEntry 与现算的结果逐字段一致。
-        final Map<String, dynamic>? reuse =
-            previous[dir.path.toLowerCase()] as Map<String, dynamic>?;
-        if (reuse != null && reuse['fingerprint'] == fingerprint) {
-          final MediaEntry? entry = MediaEntry.fromJson(
-            Map<String, dynamic>.from(reuse['entry'] as Map),
-          );
-          if (entry != null) {
-            out.add(entry);
-            reusedEntryCount++;
-            return;
-          }
-        }
-
-        final MediaMeta meta = folderParser.parse(baseNameOf(dir.path));
-        // 作品名要交给集数解析：去掉方括号后，文件名里与它同名的那一段是作品名本身，
-        // 剩下的一段才是单集名称 (见 `EpisodeNameParser.parse`)。
-        final _CollectedMedia media = _collectMedia(
+        // 一次列举把「指纹要的元数据」与「解析要的清单」一起收齐：入口目录
+        // 刚在上面列过 (children 就在手上)，Thumbs 与下探一层只列这一次。
+        final _EntrySnapshot? snapshot = _EntrySnapshot.capture(
           dir,
-          seriesTitle: meta.title,
+          list: _childrenOf,
+          entryChildren: children,
+          onUnreadable: _noteUnreadable,
         );
-        final List<MediaCover> covers = _findCovers(thumbsDir);
-        if (covers.isNotEmpty || media.episodes.isNotEmpty) {
-          out.add(
-            MediaEntry(
-              dirPath: dir.path,
-              meta: meta,
-              covers: covers,
-              episodes: media.episodes,
-              modifiedAt: _modifiedAt(dir),
-              subtitleDirs: media.subtitleDirs,
-            ),
-          );
+        if (snapshot == null) {
+          // 入口目录这一轮刚列出来，再列一次不该失败；真失败就按读不了收场。
+          _noteUnreadable(dir.path, const FileSystemException('目录读不了'));
+          return;
+        }
+        final MediaEntry? entry = _buildEntry(dir, snapshot);
+        if (entry != null) {
+          out.add(entry);
         }
         return;
       }
@@ -844,33 +896,54 @@ class _ScanContext {
     }
   }
 
+  /// 解析一个入口：指纹命中时只记下 key (旧条目由主 isolate 用现成对象补回)，
+  /// 返回 null 表示「不用新解析」。
+  MediaEntry? _buildEntry(Directory dir, _EntrySnapshot snapshot) {
+    final String fingerprint = _EntrySnapshot.fingerprint(snapshot);
+    entryFingerprints[dir.path] = fingerprint;
+
+    // 指纹命中就整条复用：解析上下文没变 (调用方保证) 且语义范围内的文件没动过，
+    // 旧 MediaEntry 与现算的结果逐字段一致 —— 连图片头都不必读。
+    final String key = dir.path.toLowerCase();
+    if (previousFingerprints[key] == fingerprint) {
+      reusedKeys.add(key);
+      return null;
+    }
+
+    final MediaMeta meta = folderParser.parse(baseNameOf(dir.path));
+    // 作品名要交给集数解析：去掉方括号后，文件名里与它同名的那一段是作品名本身，
+    // 剩下的一段才是单集名称 (见 `EpisodeNameParser.parse`)。
+    final _CollectedMedia media = _collectMedia(
+      snapshot,
+      seriesTitle: meta.title,
+    );
+    final List<MediaCover> covers = _findCovers(snapshot);
+    if (covers.isEmpty && media.episodes.isEmpty) {
+      return null;
+    }
+    return MediaEntry(
+      dirPath: dir.path,
+      meta: meta,
+      covers: covers,
+      episodes: media.episodes,
+      modifiedAt: snapshot.dirStat?.modified,
+      subtitleDirs: media.subtitleDirs,
+    );
+  }
+
   /// 收集入口目录下的视频与存放外挂字幕的子目录名。
   ///
   /// [seriesTitle] 是入口目录名解析出的作品名，随视频文件一起交给集数解析。
   _CollectedMedia _collectMedia(
-    Directory entry, {
+    _EntrySnapshot snapshot, {
     required String seriesTitle,
   }) {
     final List<MediaEpisode> collected = <MediaEpisode>[];
     final Set<String> subtitleDirs = <String>{};
 
-    // 链接可能把同一个真实目录指两遍 (`SP` 指回入口目录本身)：按真实路径去重，
-    // 否则同一集会被列两遍 —— 下探只有一层，去重用一个集合就够 (不必像 walk
-    // 那样维护下探栈)。
-    final Set<String> visited = <String>{};
-
-    void visit(Directory dir, int level) {
-      if (!visited.add(_realPathOf(dir))) {
-        return;
-      }
-      final List<FileSystemEntity> children;
-      try {
-        children = _childrenOf(dir);
-      } on FileSystemException catch (error) {
-        _noteUnreadable(dir.path, error);
-        return;
-      }
-
+    /// [subtitleDir] 非空表示这批文件在子目录里：那里的字幕要记下目录名，
+    /// 播放器才知道去哪儿找。
+    void collect(List<FileSystemEntity> children, {String? subtitleDir}) {
       for (final FileSystemEntity child in children) {
         if (child is! File) {
           continue;
@@ -889,33 +962,23 @@ class _ScanContext {
               number: episode.number,
               numberValue: episode.numberValue,
               marks: episode.marks,
-              sizeBytes: _sizeOf(child),
+              // 大小来自快照里那一次 stat，不再为每个视频单读一遍。
+              sizeBytes: snapshot.stamps[child.path]?.size ?? 0,
             ),
           );
           continue;
         }
-        if (level > 0 && _isSubtitle(child.path)) {
-          subtitleDirs.add(baseNameOf(dir.path));
+        if (subtitleDir != null && _isSubtitle(child.path)) {
+          subtitleDirs.add(subtitleDir);
         }
-      }
-
-      if (level >= LibraryScanner.episodeSubLevels) {
-        return;
-      }
-      for (final FileSystemEntity child in children) {
-        if (child is! Directory) {
-          continue;
-        }
-        final String name = baseNameOf(child.path);
-        if (name.toLowerCase() == 'thumbs' ||
-            _shouldSkipDirectory(child.path)) {
-          continue;
-        }
-        visit(child, level + 1);
       }
     }
 
-    visit(entry, 0);
+    collect(snapshot.entryChildren);
+    for (final _SubDirectoryScan sub in snapshot.subDirectories) {
+      collect(sub.children, subtitleDir: baseNameOf(sub.dir.path));
+    }
+
     collected.sort(EpisodeNameParser.compare);
     final List<String> dirs = subtitleDirs.toList()..sort();
     return _CollectedMedia(episodes: collected, subtitleDirs: dirs);
@@ -932,12 +995,11 @@ class _ScanContext {
   /// 挑单张那条与「一张封面」时代的规则完全一致；编号组内不带编号的图不参与
   /// (`Cover 01.jpg` 旁边的 `fanart.jpg` 不会被当成第 2 张)；同号的多张图
   /// (`Cover 01.jpg` 与 `Cover 01.png`) 只留扩展名优先级最高的那张。
-  List<MediaCover> _findCovers(Directory thumbs) {
-    final List<FileSystemEntity> children;
-    try {
-      children = _childrenOf(thumbs);
-    } on FileSystemException catch (error) {
-      _noteUnreadable(thumbs.path, error);
+  List<MediaCover> _findCovers(_EntrySnapshot snapshot) {
+    final List<FileSystemEntity>? children = snapshot.thumbChildren;
+    if (children == null) {
+      // Thumbs 列不出来 (权限 / 坏链接)：封面为空，入口照常收录 —— 读不了
+      // 那笔账在 [_EntrySnapshot.capture] 里已经记过。
       return const <MediaCover>[];
     }
 
@@ -1128,22 +1190,146 @@ class _ScanContext {
     }
     return LibraryScanner.isSystemDirectoryPath(path);
   }
+}
 
-  static int _sizeOf(File file) {
-    try {
-      return file.statSync().size;
-    } on FileSystemException {
-      return 0;
+/// 一次入口目录列举收齐的原始数据：指纹与解析共用同一份。
+///
+/// 以前是「指纹列 3 遍目录、解析再列 2 遍、每个视频 stat 2 次」，同一个入口
+/// 目录被列 3 次、`Thumbs` 2 次、每个视频 stat 2 次。这里一次列举就把指纹要的
+/// 元数据 ([stamps]、[dirStat]) 与解析要的清单 ([entryChildren]、
+/// [subDirectories]、[thumbChildren]) 全收下来 —— 指纹退化成纯计算。
+class _EntrySnapshot {
+  const _EntrySnapshot({
+    required this.dirPath,
+    required this.dirStat,
+    required this.stamps,
+    required this.entryChildren,
+    required this.subDirectories,
+    required this.thumbChildren,
+  });
+
+  /// 入口目录路径 (已裁掉尾部分隔符)：指纹里的相对名以它为起点。
+  final String dirPath;
+
+  /// 入口目录自己的 stat (它的 mtime 进 [MediaEntry.modifiedAt] 与指纹)。
+  final FileStat? dirStat;
+
+  /// 语义范围内每个文件的 stat：绝对路径 → stat 结果 (读不到时 null)。
+  final Map<String, FileStat?> stamps;
+
+  /// 入口目录直下的实体。
+  final List<FileSystemEntity> entryChildren;
+
+  /// 下探一层的子目录与它们直下的实体 (`SP/`、`CD1/`、`Subs/`)。
+  final List<_SubDirectoryScan> subDirectories;
+
+  /// `Thumbs` 直下的实体；null 表示 `Thumbs` 列不出来。
+  final List<FileSystemEntity>? thumbChildren;
+
+  /// 列一个入口目录并收齐语义范围内的元数据；入口目录自己列不出来时返回 null。
+  ///
+  /// [list] 是目录列举入口 (扫描用它带「坏链接记一笔」的那一层，测试与
+  /// [LibraryScanner.fingerprintOf] 用不带回调的默认实现)；[entryChildren] 是
+  /// 调用方已经列好的入口直下实体 —— 传进来就不必再列一遍。
+  static _EntrySnapshot? capture(
+    Directory dir, {
+    required List<FileSystemEntity> Function(Directory dir) list,
+    List<FileSystemEntity>? entryChildren,
+    void Function(String path, FileSystemException error)? onUnreadable,
+  }) {
+    final List<FileSystemEntity> children;
+    if (entryChildren != null) {
+      children = entryChildren;
+    } else {
+      try {
+        children = list(dir);
+      } on FileSystemException {
+        return null;
+      }
     }
+
+    final Map<String, FileStat?> stamps = <String, FileStat?>{};
+    final List<_SubDirectoryScan> subDirectories = <_SubDirectoryScan>[];
+    Directory? thumbs;
+
+    // 链接可能把同一个真实目录指两遍 (`SP` 指回入口目录本身)：按真实路径去重，
+    // 否则同一批视频会被解析成两遍集数。入口目录自己先占位。
+    final Set<String> visited = <String>{LibraryScanner._realPathOf(dir)};
+
+    for (final FileSystemEntity child in children) {
+      if (child is Directory) {
+        if (baseNameOf(child.path).toLowerCase() == 'thumbs') {
+          thumbs = child;
+          continue;
+        }
+        if (_ScanContext._shouldSkipDirectory(child.path)) {
+          continue;
+        }
+        if (!visited.add(LibraryScanner._realPathOf(child))) {
+          continue;
+        }
+        final List<FileSystemEntity> subChildren;
+        try {
+          subChildren = list(child);
+        } on FileSystemException catch (error) {
+          onUnreadable?.call(child.path, error);
+          continue;
+        }
+        subDirectories.add(
+          _SubDirectoryScan(dir: child, children: subChildren),
+        );
+        for (final FileSystemEntity sub in subChildren) {
+          if (sub is File) {
+            stamps[sub.path] = LibraryScanner.statEntity(sub);
+          }
+        }
+      } else if (child is File) {
+        stamps[child.path] = LibraryScanner.statEntity(child);
+      }
+    }
+
+    List<FileSystemEntity>? thumbChildren;
+    if (thumbs != null) {
+      try {
+        thumbChildren = list(thumbs);
+      } on FileSystemException catch (error) {
+        // Thumbs 读不了：封面为空，入口照常收录。
+        onUnreadable?.call(thumbs.path, error);
+      }
+      for (final FileSystemEntity child
+          in thumbChildren ?? const <FileSystemEntity>[]) {
+        if (child is File) {
+          stamps[child.path] = LibraryScanner.statEntity(child);
+        }
+      }
+    }
+
+    return _EntrySnapshot(
+      dirPath: dir.path.replaceAll(RegExp(r'[\\/]+$'), ''),
+      dirStat: LibraryScanner.statEntity(dir),
+      stamps: stamps,
+      entryChildren: children,
+      subDirectories: subDirectories,
+      thumbChildren: thumbChildren,
+    );
   }
 
-  static DateTime? _modifiedAt(Directory dir) {
-    try {
-      return dir.statSync().modified;
-    } on FileSystemException {
-      return null;
-    }
+  /// 这个入口的指纹 (见 [LibraryScanner.fingerprintOf] 的口径)，纯计算。
+  static String fingerprint(_EntrySnapshot snapshot) {
+    return LibraryScanner._fingerprintFrom(
+      snapshot.dirPath,
+      snapshot.dirStat,
+      snapshot.stamps,
+    );
   }
+}
+
+/// 入口目录下探一层的一个子目录，连同它直下的实体。
+class _SubDirectoryScan {
+  const _SubDirectoryScan({required this.dir, required this.children});
+
+  final Directory dir;
+  final List<FileSystemEntity> children;
 }
 
 /// 一次入口目录收集的产物：视频列表 + 存有外挂字幕的子目录名。
