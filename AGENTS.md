@@ -43,7 +43,9 @@ lib/
   services/
     library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)；
                              #   顺带数出「有视频但缺 Thumbs」的未收录目录；
-                             #   符号链接 / 目录联接按目标解析，环按下探栈断
+                             #   符号链接 / 目录联接按目标解析，环按下探栈断；
+                             #   一次列举收齐指纹与解析的元数据 (每个入口只列
+                             #   一次目录、每个文件只 stat 一次，见 scan_io_test)
     folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析 (判据见 NamingRules)
     episode_name_parser.dart # 集数、单集名称与标记解析 (判据见 NamingRules)
     mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查；
@@ -144,7 +146,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - **平台判定只走 `AppPlatform`** (`utils/app_platform.dart`)，业务代码里别散落 `Platform.isAndroid`；测试用 `debugSetAndroid(true/false)` 覆盖。`main.dart` 的启动分支是例外 (只在真机跑)。
 - **播放**：Android 只有 `PlayerKind.system` (`PlayerKind.available` 是唯一来源)，配置里的 mpv / 弹弹 play 在读取时夹到 `system`。`ShellOpen` → `PlatformBridge.openFile` → Kotlin `FileProvider` + `ACTION_VIEW`；一次只起播一集，**没有集内进度**。别在 Android 上复活 `watch_later` (`PlayerController._watchLaterSnapshot` 里有提前返回)。
 - **配置目录**：只认 `AppPaths.dataDirectory` (壳给的 `Context.filesDir`)。`resolveAppDataDirectory()` 的 `%APPDATA%` 分支只服务 Windows；Android 上读环境变量会落到临时目录，重启即丢。
-- **全盘访问**：扫描前 `StorageAccess` 必须已授权；未授权时首页显示 `StoragePermissionPane`，不许退化成「没有找到海报入口」。从系统设置回来靠 `AppState.onResumed` 重查并补扫。
+- **全盘访问**：扫描前 `StorageAccess` 必须已授权；未授权时首页显示 `StoragePermissionPane`，不许退化成「没有找到海报入口」。从系统设置回来靠 `AppState.onResumed` 重查并补扫。**真机冒烟 (`flutter test integration_test/...`) 跑完会把包卸掉**，于是下次跑是全新安装、没有这个授权 → `bootstrap()` 直接跳过扫描，用例卡在「收下预置的那个入口」上且看不出原因；重跑前先 `adb install -r build/app/outputs/flutter-apk/app-debug.apk` 再 `adb shell appops set com.lmc.localmediacenter MANAGE_EXTERNAL_STORAGE allow`，随后测试自己的 `install -r` 覆盖安装不会丢这个授权。
 - **选目录**：`FolderPicker.pickFolder` 在 Android 上走 SAF，Kotlin 把 tree URI 换算成真实路径；换算不出来返回 `unmappable_path`。**外置卷 (U 盘 / SD 卡) 的挂载点不能按 `/storage/<卷 id>` 硬拼**：本机 (TB371FC / ZUI, 2026-11-02 实测 U 盘 `1231-100E`) 应用能读的是 `/mnt/media_rw/1231-100E`，`/storage/1231-100E` 不存在 —— 硬拼出来的路径一路传到 `canRead()` 就变成「读不了这个目录，请先开启「所有文件访问」」，把用户引到权限设置里白转一圈。取卷根一律走 `StorageManager.storageVolumes` 的 `directory` (见 `volumeRoot` / `storageRoots`)。`file_paths.xml` 用 `<root-path>` 是为了覆盖 SD 卡，读权限只随单次 Intent 下发。该 ROM 上物理拔插 U 盘时动态注册的接收器收不到 `MEDIA_MOUNTED/UNMOUNTED` (拔插两次无记录)，所以**不要**把自动重扫挂在挂载广播上：手动「重新扫描」与「上一轮扫描有错时回前台补扫」才是可靠的两条路。
 - **触摸替代悬停**：任何「悬停才出现」的操作在 Android 上都要有长按或常驻入口 (继续观看的小叉 = 长按卡片；标签归类 = 长按后拖)。`Tooltip` 触摸端会吃长按、与 `LongPressDraggable` 抢手势，用 `tagTooltipTriggerMode()` 关掉。
 - **字体与排序**：双端都使用随包的 `HarmonyOS Sans SC` (见「字体」约束)；`TextCollator` 在 Android 上走 `PinyinCollator`，表由 `tool/generate_pinyin_table.py` 生成，**别手改 `pinyin_table.dart`**。Windows 的 `CompareStringEx` 路径不动。
