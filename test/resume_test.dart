@@ -417,6 +417,32 @@ void main() {
       ],
     );
 
+    testWidgets('「清空记录」是带图标的标题行动作 (与设置页同一档)', (WidgetTester tester) async {
+      // 标题行的动作按钮统一是「裸文字 + 前置图标」(TextButton.icon)：
+      // 不带图标的话它与设置页那些「重新扫描」「关于」看着不是一档。
+      final AppState state = await bootState(settings: twoRecords());
+      await pumpApp(tester, state);
+
+      final Finder clear = find.widgetWithText(TextButton, '清空记录');
+      expect(clear, findsOneWidget);
+      expect(
+        find.descendant(
+          of: clear,
+          matching: find.byIcon(Icons.delete_sweep_rounded),
+        ),
+        findsOneWidget,
+        reason: '要带前置图标',
+      );
+      expect(
+        find.descendant(
+          of: find.byType(ContinueWatching),
+          matching: find.byType(OutlinedButton),
+        ),
+        findsNothing,
+        reason: '这一档不该出现带框按钮',
+      );
+    });
+
     testWidgets('小叉只在悬停时出现，点它只拿掉这一条记录、不打开详情页', (WidgetTester tester) async {
       // 悬停 / 聚焦类用例按 AGENTS.md 钉住高亮模式，测的才是真机那一档：卡片
       // 自身的悬停高亮与焦点环都被 `FocusManager.highlightMode` 门控。注意小叉的

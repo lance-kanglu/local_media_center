@@ -21,8 +21,15 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   // Initialize COM, so that it is available for use in the library and/or
-  // plugins.
-  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  // plugins. A failure (RPC_E_CHANGED_MODE when something already initialised
+  // this thread with another apartment model) would break the file dialogs
+  // later, so say so instead of continuing silently.
+  const HRESULT com_result =
+      ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+  if (FAILED(com_result)) {
+    OutputDebugStringW(
+        L"CoInitializeEx failed; the folder picker may not work.\n");
+  }
 
   flutter::DartProject project(L"data");
 

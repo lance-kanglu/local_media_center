@@ -83,7 +83,10 @@ def render(data: bytes, syllables: list[str]) -> str:
 
 def main() -> None:
     data, syllables = build_table()
-    OUTPUT.write_text(render(data, syllables), encoding="utf-8")
+    # newline="\n" 是硬要求：Windows 上默认按 os.linesep 写 CRLF，
+    # 重新生成一次就会把整份表变成「每一行都改了」的 diff。
+    with OUTPUT.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(render(data, syllables))
     print(f"写好 {OUTPUT}：{len(data) // 2} 个码点、{len(syllables)} 个音节")
 
 

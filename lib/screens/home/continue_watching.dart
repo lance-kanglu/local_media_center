@@ -49,9 +49,12 @@ class ContinueWatching extends StatelessWidget {
                 style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
               ),
               const Spacer(),
-              TextButton(
+              // 标题行的动作按钮统一是「裸文字 + 前置图标」(`TextButton.icon`)，
+              // 与设置页各面板标题行同一档 (见 AGENTS「界面约定」)。
+              TextButton.icon(
                 onPressed: state.player.clearRecent,
-                child: const Text('清空记录'),
+                icon: const Icon(Icons.delete_sweep_rounded, size: 15),
+                label: const Text('清空记录'),
               ),
             ],
           ),

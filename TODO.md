@@ -62,7 +62,7 @@
 
 26. ✅ **`NamingRules.fromJson` 分不清「键缺失」与「用户清空」** (`naming_rules.dart:184-186`)：空列表被吞成默认兜底，用户想禁用一切兜底规则做不到。区分两种语义。
 
-27. **杂项**：`dropdown_indicator.dart:6-8` 注释仍说首页排序是 `PopupMenuButton` (实为 `ControlDropdown`)；AGENTS 项目结构写「四个领域控制器」实为五个 (watched 已存在)；「继续观看」标题行的「清空记录」是无图标的 `TextButton`，与「标题行动作按钮统一 TextButton.icon」不一致；`utils/build-droid.cmd` 缺 flutter 依赖检查与编译失败提示 (与 .sh 不对称)；`android/app/build.gradle.kts:46-52` key.properties 缺键时抛 Kotlin NPE 而非中文提示；`windows/runner/main.cpp:28` `CoInitializeEx` 返回值未检查；`tool/generate_pinyin_table.py:85` / `generate_icon.py:104` 未钉 `newline='\n'`，重新生成会造成整文件行尾 diff；`utils/smoke_shell.ps1:86` `GetWindowLongPtrW` 返回类型声明成 `int`。
+27. ✅ **杂项**：`dropdown_indicator.dart:6-8` 注释仍说首页排序是 `PopupMenuButton` (实为 `ControlDropdown`)；AGENTS 项目结构写「四个领域控制器」实为五个 (watched 已存在)；「继续观看」标题行的「清空记录」是无图标的 `TextButton`，与「标题行动作按钮统一 TextButton.icon」不一致；`utils/build-droid.cmd` 缺 flutter 依赖检查与编译失败提示 (与 .sh 不对称)；`android/app/build.gradle.kts:46-52` key.properties 缺键时抛 Kotlin NPE 而非中文提示；`windows/runner/main.cpp:28` `CoInitializeEx` 返回值未检查；`tool/generate_pinyin_table.py:85` / `generate_icon.py:104` 未钉 `newline='\n'`，重新生成会造成整文件行尾 diff；`utils/smoke_shell.ps1:86` `GetWindowLongPtrW` 返回类型声明成 `int`。
 
 28. **文档漂移**：CHANGELOG 近两版条目数字堆到 6~8 个、把判据正则写进条目，违背自家「一句结论 + 一两个关键数字 + root cause 一段内、判据下沉测试注释」的约定 (`CHANGELOG.md:11,34`)；AGENTS.md 已 273 行，越过自己写的「229 行就该拆」阈值 —— 下次动它时先把工具脚本/打包细节挪去独立文档或测试注释，回到阈值内。
 

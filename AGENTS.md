@@ -71,9 +71,9 @@ lib/
     cover_backdrop.dart      # 详情页背景：解码 → 烘焙 Mica → 树外模糊 + 缓存
     image_decode_switch.dart # 测试用的全局图片解码开关
   state/app_state.dart       # 组合根：启动编排与跨领域规则 (bootstrap、删库前先撤
-                             #   选中的守卫、dispose)；四个领域控制器在同级文件
-                             #   (config / library / catalog / player)，界面直接找
-                             #   对应控制器，别再往门面上加转发
+                             #   选中的守卫、dispose)；五个领域控制器在同级文件
+                             #   (config / library / catalog / player / watched)，
+                             #   界面直接找对应控制器，别再往门面上加转发
   theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
   utils/app_platform.dart    # 平台判定 (测试可 debugSetAndroid 覆盖)
   utils/app_paths.dart       # 应用数据目录：Android 取 Context.filesDir

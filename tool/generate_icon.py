@@ -99,7 +99,14 @@ def write_android_xml() -> None:
     anydpi = android_res("mipmap-anydpi-v26")
     os.makedirs(anydpi, exist_ok=True)
     for name in ("ic_launcher", "ic_launcher_round"):
-        with open(os.path.join(anydpi, f"{name}.xml"), "w", encoding="utf-8") as handle:
+        # newline="\n" 钉住行尾：Windows 默认写 CRLF，重新生成一次 XML
+        # 就是全文件 diff (与 generate_pinyin_table.py 同一个理由)。
+        with open(
+            os.path.join(anydpi, f"{name}.xml"),
+            "w",
+            encoding="utf-8",
+            newline="\n",
+        ) as handle:
             handle.write(
                 '<?xml version="1.0" encoding="utf-8"?>\n'
                 "<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n"

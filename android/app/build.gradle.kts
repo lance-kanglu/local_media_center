@@ -46,11 +46,20 @@ android {
 
     signingConfigs {
         if (hasReleaseKey) {
+            // 缺键时报一句中文，别让 `file(null)` 抛一句 Kotlin NPE —— 那串
+            // 「lateinit property ... is null」对配置签名的人毫无帮助。
+            fun requiredProperty(key: String): String =
+                keystoreProperties.getProperty(key)?.takeIf { it.isNotBlank() }
+                    ?: throw GradleException(
+                        "android/key.properties 缺少 $key：release 签名需要 " +
+                            "storeFile / storePassword / keyAlias / keyPassword 四项，" +
+                            "缺了就删掉整个文件退回 debug 密钥。",
+                    )
             create("release") {
-                storeFile = file(keystoreProperties.getProperty("storeFile"))
-                storePassword = keystoreProperties.getProperty("storePassword")
-                keyAlias = keystoreProperties.getProperty("keyAlias")
-                keyPassword = keystoreProperties.getProperty("keyPassword")
+                storeFile = file(requiredProperty("storeFile"))
+                storePassword = requiredProperty("storePassword")
+                keyAlias = requiredProperty("keyAlias")
+                keyPassword = requiredProperty("keyPassword")
             }
         }
     }

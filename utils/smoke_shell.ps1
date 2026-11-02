@@ -83,7 +83,7 @@ function Invoke-NativeTests {
 
 Add-Type -Namespace LmcSmoke -Name Native -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-public static extern int GetWindowLongPtrW(System.IntPtr hWnd, int nIndex);
+public static extern System.IntPtr GetWindowLongPtrW(System.IntPtr hWnd, int nIndex);
 [DllImport("user32.dll", SetLastError = true)]
 public static extern bool SendMessageTimeout(System.IntPtr hWnd, uint Msg, System.UIntPtr wParam, System.IntPtr lParam, uint fuFlags, uint uTimeout, out System.IntPtr lpdwResult);
 '@
@@ -99,7 +99,9 @@ public static extern bool SendMessageTimeout(System.IntPtr hWnd, uint Msg, Syste
 function Get-HasCaption {
     param([intptr]$Window)
     if ($Window -eq [intptr]::Zero) { return $false }
-    $style = [LmcSmoke.Native]::GetWindowLongPtrW($Window, $GwlStyle)
+    # GetWindowLongPtrW 返回 LONG_PTR (64 位)：声明成 int 时高 32 位被截掉，
+    # 样式位恰好都落在低位上才没出事 —— 但没有理由继续按 int 读。
+    $style = [long][LmcSmoke.Native]::GetWindowLongPtrW($Window, $GwlStyle)
     return (($style -band $WsCaption) -eq $WsCaption)
 }
 

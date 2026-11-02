@@ -43,6 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+# Gradle 自己在 android/ 下写的构建产物 (problems-report.html 等)
+/android/build/
 
 # Widget Preview related
 .widget_preview/
