@@ -136,21 +136,26 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// 取输入框真正画出来的高度。
+  /// 取搜索输入框真正画出来的高度。
   ///
   /// `InputDecorator` 自己的盒子会被外层 `SizedBox` 撑到 36，但画底色与边框的
   /// 是它内部一个 `CustomPaint`，高度只按「内容高度」算 —— 量 `InputDecorator`
-  /// 的尺寸看不出问题，必须量这个 `CustomPaint`。
+  /// 的尺寸看不出问题，必须量这个 `CustomPaint`。顶部工具条上现在有两个
+  /// `InputDecorator` (搜索框与排序下拉)，按 `TextField` 收窄到搜索框那一个。
   double paintedFieldHeight(WidgetTester tester) {
+    final Finder decorator = find.descendant(
+      of: find.byType(TextField),
+      matching: find.byType(InputDecorator),
+    );
     final Finder paint = find.descendant(
-      of: find.byType(InputDecorator),
+      of: decorator,
       matching: find.byType(CustomPaint),
     );
     expect(paint, findsOneWidget, reason: '常态下输入框里只应有一个画底色与边框的 CustomPaint');
     return tester.getSize(paint).height;
   }
 
-  testWidgets('顶部工具条的搜索框与排序按钮等高，框内内容垂直居中', (WidgetTester tester) async {
+  testWidgets('顶部工具条的搜索框与排序下拉等高，框内内容垂直居中', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     // 桌面端主题的 VisualDensity 是 compact，测试环境默认按 android 解析成 standard，
     // 而 compact 的 baseSizeAdjustment.dy = -8 正是「输入框比旁边矮一截」的触发条件，
@@ -161,9 +166,8 @@ void main() {
       theme: AppTheme.dark().copyWith(visualDensity: VisualDensity.compact),
     );
 
-    final double sortHeight = tester
-        .getSize(find.byType(PopupMenuButton<SortMode>))
-        .height;
+    final Finder dropdown = find.byType(DropdownButton<SortMode>);
+    final double sortHeight = tester.getSize(dropdown).height;
     expect(sortHeight, AppTheme.controlHeight);
     expect(paintedFieldHeight(tester), sortHeight);
 
@@ -172,36 +176,70 @@ void main() {
     expect(tester.getCenter(find.byIcon(Icons.search_rounded)).dy, fieldCenter);
     expect(tester.getCenter(find.text('搜索标题 / 标签 / 文件名')).dy, fieldCenter);
 
-    // 排序按钮右侧的下拉符号与设置页所有下拉共用一颗 (kDropdownIndicator)，
-    // 两处并排看才是一套图形。
+    // 下拉左侧保留排序图标，右侧与设置页共用 kDropdownIndicator，两者都与字段同心中。
+    final Finder sortIcon = find.descendant(
+      of: dropdown,
+      matching: find.byIcon(Icons.sort_rounded),
+    );
+    expect(sortIcon, findsOneWidget);
+    expect(tester.getCenter(sortIcon).dy, tester.getCenter(dropdown).dy);
+
     final Icon arrow = tester.widget<Icon>(
       find.descendant(
-        of: find.byType(PopupMenuButton<SortMode>),
+        of: dropdown,
         matching: find.byIcon(Icons.expand_more_rounded),
       ),
     );
     expect(arrow.icon, kDropdownIndicator.icon);
     expect(arrow.size, kDropdownIndicator.size);
+
+    // 收起时显示当前档位的名称 (默认是标题升序)。
+    expect(find.text(SortMode.titleAsc.label), findsOneWidget);
   });
 
-  testWidgets('排序按钮的水波纹与按下高亮被裁进按钮圆角，不会露出方角', (WidgetTester tester) async {
+  testWidgets('排序下拉展开后的菜单与控件同宽、左右对齐，选项用新名称', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);
 
-    final Finder button = find.byType(PopupMenuButton<SortMode>);
-    // PopupMenuButton 会把 child 包进自己的 InkWell，ink (水波纹 + 按下/悬停高亮) 画在
-    // 按钮本体底下的 Material 上：不传 borderRadius 时它按整个矩形裁剪，圆角外那四块
-    // 方角就会从按钮外面露出来。两处圆角必须一致。
-    final InkWell ink = tester.widget<InkWell>(
-      find.descendant(of: button, matching: find.byType(InkWell)),
-    );
-    final Container body = tester.widget<Container>(
-      find.descendant(of: button, matching: find.byType(Container)),
-    );
-    final BoxDecoration decoration = body.decoration! as BoxDecoration;
+    final Finder dropdown = find.byType(DropdownButton<SortMode>);
+    final Rect control = tester.getRect(dropdown);
 
-    expect(ink.borderRadius, isNotNull, reason: '不给 borderRadius，ink 就会按矩形裁剪');
-    expect(ink.borderRadius, decoration.borderRadius);
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+
+    // 当前档位是「标题拼音」，所以「最近修改」只可能出现在展开的菜单里。
+    // 从它往上找 ListView，就是菜单自己 (海报墙是 GridView，继续观看此时为空)。
+    final Finder menu = find.ancestor(
+      of: find.text(SortMode.recent.label),
+      matching: find.byType(ListView),
+    );
+    expect(menu, findsOneWidget);
+
+    // 菜单宽度取按钮自己的宽度 (ButtonTheme.alignedDropdown)：展开前后不能错位。
+    final Rect menuRect = tester.getRect(menu);
+    expect(menuRect.width, control.width, reason: '菜单该与控件同宽');
+    expect(menuRect.left, control.left);
+    expect(menuRect.right, control.right);
+
+    // 四个选项按 SortMode.values 的顺序排列，名称是产品定的那四个。
+    for (final SortMode mode in SortMode.values) {
+      expect(
+        find.descendant(of: menu, matching: find.text(mode.label)),
+        findsOneWidget,
+        reason: '菜单里应有「${mode.label}」',
+      );
+    }
+
+    await tester.tap(
+      find.descendant(of: menu, matching: find.text(SortMode.recent.label)),
+    );
+    await tester.pumpAndSettle();
+    expect(state.catalog.sortMode, SortMode.recent);
+    expect(
+      find.text(SortMode.recent.label),
+      findsOneWidget,
+      reason: '收起后显示新档位',
+    );
   });
 
   testWidgets('海报卡片不画描边，悬停放大时海报边缘不会渗出细线', (WidgetTester tester) async {
@@ -347,38 +385,6 @@ void main() {
       paintedButtonHeight(tester, find.byType(FilledButton)),
       reason: '引导页并列的两个按钮必须等高',
     );
-  });
-
-  testWidgets('排序按钮悬停时底色与边框一起高亮', (WidgetTester tester) async {
-    final AppState state = await bootState(tester);
-    await pumpApp(tester, state);
-
-    final Finder button = find.byType(PopupMenuButton<SortMode>);
-    // AnimatedContainer 内部生成的正是 Container，悬停前后各取一次它的 BoxDecoration。
-    BoxDecoration bodyDecoration() {
-      final Container body = tester.widget<Container>(
-        find.descendant(of: button, matching: find.byType(Container)),
-      );
-      return body.decoration! as BoxDecoration;
-    }
-
-    final BoxDecoration idle = bodyDecoration();
-    expect(idle.color, AppTheme.surfaceHigh);
-    expect((idle.border! as Border).top.color, AppTheme.divider);
-
-    final TestGesture gesture = await tester.createGesture(
-      kind: PointerDeviceKind.mouse,
-    );
-    await gesture.addPointer(location: Offset.zero);
-    addTearDown(gesture.removePointer);
-    await gesture.moveTo(tester.getCenter(button));
-    await tester.pumpAndSettle();
-
-    // 按钮本体是一层不透明的底色，ink 层的悬停高亮被它整个盖住，所以高亮只能靠自己改
-    // 底色与边框，否则鼠标移上去毫无反馈。
-    final BoxDecoration hovered = bodyDecoration();
-    expect(hovered.color, AppTheme.surfaceHover, reason: '悬停要让底色亮一档');
-    expect((hovered.border! as Border).top.color, isNot(AppTheme.divider));
   });
 
   testWidgets('「打开目录」把目录本身交给 explorer，不带 /select 前缀', (
@@ -766,9 +772,9 @@ void main() {
     expect(live.settings.activeLibraryPath, second.path, reason: '选中要落盘');
 
     // 排序方式同样落盘 (这两项都是「下次打开还在这儿」的会话状态)。
-    await tester.tap(find.byType(PopupMenuButton<SortMode>));
+    await tester.tap(find.byType(DropdownButton<SortMode>));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('最近修改').last);
+    await tester.tap(find.text(SortMode.recent.label).last);
     await tester.pumpAndSettle();
     expect(live.settings.sortMode, SortMode.recent);
 

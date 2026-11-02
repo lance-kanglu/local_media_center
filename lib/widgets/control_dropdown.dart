@@ -25,6 +25,7 @@ class ControlDropdown<T> extends StatelessWidget {
     required this.items,
     required this.labelOf,
     required this.onChanged,
+    this.leading,
   });
 
   /// 当前选中项。
@@ -37,6 +38,12 @@ class ControlDropdown<T> extends StatelessWidget {
   final String Function(T value) labelOf;
 
   final ValueChanged<T> onChanged;
+
+  /// 字段内容最前面的前置图标 (首页排序控件用它保留那颗排序图标)。
+  ///
+  /// 只画在选择结果里，菜单项不重复画 —— 菜单是一列选项，每行再顶一个同样的
+  /// 图标只是噪声。
+  final Widget? leading;
 
   @override
   Widget build(BuildContext context) {
@@ -60,13 +67,25 @@ class ControlDropdown<T> extends StatelessWidget {
           // 的 minHeight)。
           selectedItemBuilder: (BuildContext context) => <Widget>[
             for (final T item in items)
-              Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  labelOf(item),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              Row(
+                children: <Widget>[
+                  if (leading != null) ...<Widget>[
+                    leading!,
+                    const SizedBox(width: 8),
+                  ],
+                  // 首页把它收在 IntrinsicWidth 里按内容取宽，设置页则被 Expanded
+                  // 拉满整行 —— 两条路都得让文字放不下时以省略号收尾。
+                  Flexible(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        labelOf(item),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                ],
               ),
           ],
           // 右侧的下拉符号与首页顶部工具条「排序方式」那颗保持一致 (见

@@ -1,5 +1,4 @@
 import '../../widgets/control_text_field.dart';
-import '../../widgets/dropdown_indicator.dart';
 
 import 'package:flutter/material.dart';
 
@@ -7,13 +6,9 @@ import '../../models/media_library.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/control_dropdown.dart';
 import '../page_layout.dart';
 import '../settings_screen.dart';
-
-/// 顶部工具条里排序按钮的圆角。
-///
-/// 按钮本体的圆角与它内部 InkWell 的圆角必须一致，见 [_SortButton]。
-const double _kTopBarControlRadius = 8;
 
 /// 顶部工具条：应用名、统计、搜索、收藏筛选、排序、刷新、设置。
 class HomeTopBar extends StatefulWidget {
@@ -96,7 +91,7 @@ class _HomeTopBarState extends State<HomeTopBar> {
           const SizedBox(width: 10),
           const _FavoritesToggle(),
           const SizedBox(width: 6),
-          const _SortButton(),
+          const _SortDropdown(),
           const SizedBox(width: 6),
           IconButton(
             tooltip: state.library.scanning ? '正在扫描' : '重新扫描媒体库',
@@ -181,7 +176,7 @@ class _SearchField extends StatelessWidget {
           // InputDecorator 只按「内容高度」画底色与边框：它自己的盒子被外层
           // SizedBox 撑到 36，画出来的框却只有内容那么高；桌面端主题的
           // VisualDensity.compact 又把内容高度压掉 8 像素 (baseSizeAdjustment.dy)，
-          // 于是常态下只看得到一个 28 高的框，比旁边 36 高的排序按钮矮一截。
+          // 于是常态下只看得到一个 28 高的框，比旁边 36 高的排序下拉矮一截。
           // 把前缀图标的盒子撑到控件高度，内容高度就不会低于 36，边框正好填满插槽。
           prefixIconConstraints: const BoxConstraints(
             minWidth: 32,
@@ -204,84 +199,26 @@ class _SearchField extends StatelessWidget {
   }
 }
 
-class _SortButton extends StatefulWidget {
-  const _SortButton();
-
-  @override
-  State<_SortButton> createState() => _SortButtonState();
-}
-
-class _SortButtonState extends State<_SortButton> {
-  bool _hovered = false;
+/// 顶部工具条的排序方式下拉。
+///
+/// 与设置页同一套 [ControlDropdown] (surfaceHigh 底、divider 描边、8 圆角、36 高)，
+/// 左侧保留原来那颗排序图标。外层的 [IntrinsicWidth] 是给顶部工具条的 Row 兜底：
+/// 它给非 flex 子节点的是无界宽，而 InputDecorator 断言宽度必须有限；按内容收缩
+/// 出来的宽度又正好是展开菜单的宽度 (ButtonTheme.alignedDropdown)，收起与展开
+/// 左右边界一致，菜单不会比控件宽。
+class _SortDropdown extends StatelessWidget {
+  const _SortDropdown();
 
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    return PopupMenuButton<SortMode>(
-      tooltip: '排序方式',
-      onSelected: state.catalog.setSortMode,
-      position: PopupMenuPosition.under,
-      color: AppTheme.surfaceHigh,
-      // PopupMenuButton 的 child 会被它内部的 InkWell 包住，水波纹 (splash) 与按下高亮
-      // (highlight) 都画在 Material 的 ink 层上，也就是按钮本体底下：一旦 ink 的裁剪形状
-      // 与按钮圆角不一致 (不传 borderRadius 时它按整个矩形裁剪)，圆角处那四块矩形边角
-      // 就会从按钮外面露出来。传进与按钮本体相同的圆角，ink 才会被裁进按钮自己的形状里。
-      borderRadius: BorderRadius.circular(_kTopBarControlRadius),
-      itemBuilder: (BuildContext context) => <PopupMenuEntry<SortMode>>[
-        for (final SortMode mode in SortMode.values)
-          PopupMenuItem<SortMode>(
-            value: mode,
-            height: 38,
-            child: Row(
-              children: <Widget>[
-                Icon(
-                  state.catalog.sortMode == mode
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  size: 15,
-                  color: state.catalog.sortMode == mode
-                      ? AppTheme.accent
-                      : AppTheme.textSecondary,
-                ),
-                const SizedBox(width: 10),
-                Text(mode.label, style: const TextStyle(fontSize: 13)),
-              ],
-            ),
-          ),
-      ],
-      // 悬停高亮只能靠自己改底色：按钮本体是一层不透明的 Container，ink 层的悬停高亮
-      // 被它整个盖住，看不见 (与按下高亮露出方角是同一个成因)。旁边图标按钮的悬停高亮
-      // 就是一层 8% 白，这里用同一强度的 [AppTheme.surfaceHover] 提亮底色。
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: AppTheme.controlHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: _hovered ? AppTheme.surfaceHover : AppTheme.surfaceHigh,
-            borderRadius: BorderRadius.circular(_kTopBarControlRadius),
-            border: Border.all(
-              color: _hovered
-                  ? AppTheme.accent.withValues(alpha: 0.45)
-                  : AppTheme.divider,
-            ),
-          ),
-          child: Row(
-            children: <Widget>[
-              const Icon(Icons.sort_rounded, size: 16),
-              const SizedBox(width: 8),
-              Text(
-                state.catalog.sortMode.label,
-                style: const TextStyle(fontSize: 13),
-              ),
-              const SizedBox(width: 4),
-              kDropdownIndicator,
-            ],
-          ),
-        ),
+    return IntrinsicWidth(
+      child: ControlDropdown<SortMode>(
+        value: state.catalog.sortMode,
+        items: SortMode.values,
+        labelOf: (SortMode mode) => mode.label,
+        leading: const Icon(Icons.sort_rounded, size: 16),
+        onChanged: state.catalog.setSortMode,
       ),
     );
   }

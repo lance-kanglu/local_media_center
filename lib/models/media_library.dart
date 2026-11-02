@@ -5,10 +5,13 @@ import 'package:flutter/foundation.dart';
 import 'media_entry.dart';
 
 /// 海报墙排序方式。
+///
+/// 标签是首页排序下拉里显示的名字：标题按拼音比较，首播方向写进「最近 / 最早」，
+/// 不再用「(新 → 旧)」这种括号箭头。
 enum SortMode {
-  titleAsc('标题'),
-  yearDesc('首播 (新 → 旧)'),
-  yearAsc('首播 (旧 → 新)'),
+  titleAsc('标题拼音'),
+  yearDesc('最近首播'),
+  yearAsc('最早首播'),
   recent('最近修改');
 
   const SortMode(this.label);
