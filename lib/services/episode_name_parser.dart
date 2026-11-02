@@ -10,6 +10,7 @@ import '../utils/text_collator.dart';
 /// - `星际牛仔 [02][DTS + FLAC].mkv`
 /// - `为美好的世界献上祝福！ [OVA][11].mkv`
 /// - `[2016.11] 八尺八话快乐轮回 ～异形怪异谈～ [01] 八尺大人.mp4`
+/// - `海贼王 [1000].mkv` (标题之后的裸四位是集数，不是年份)
 ///
 /// 认哪些形态由 [rules] 说了算 (见 [NamingRules])，解析器只做按表比对。
 class EpisodeNameParser {
@@ -84,6 +85,31 @@ class EpisodeNameParser {
     NamingRules.defaultEpisodeNoisePattern,
   );
 
+  /// 裸四位：没有月 / 日分隔的年份写法，只能靠位置与集数区分。
+  static final RegExp _bareYearRe = RegExp(r'^\d{4}$');
+
+  /// 这个方括号能不能当首播日期。
+  ///
+  /// 判据是「形态 × 位置」两条，不猜哪些数字像分辨率：
+  /// - 带月 / 日分隔 (`[2027.10]`、`[2016-11-04]`)：日期，写在哪儿都算；
+  /// - 裸四位 (`[2016]`、`[1000]`)：只在文件名开头 (前面没有标题) 时才是首播
+  ///   年份，跟在标题后面的四位是集数 (`海贼王 [1000]` → 第 1000 集)。
+  ///
+  /// 依据是整理习惯：日期一定写在最前面且带月份，清晰度一定带 `p` (`1080p`，
+  /// 它命中的是噪音判据而不是日期)，所以 `[1080]` 这种裸四位也算集数。
+  ///
+  /// [atStart] 判断的是「这个方括号是不是文件名的第一个字符」：`[2016] 某番`
+  /// 算开头，`某番 [2016]` 不算 —— 后者按集数处理 (已知取舍，见用例注释)。
+  bool _isPremiere(String inner, {required bool atStart}) {
+    if (!_premiereRe.hasMatch(inner)) {
+      return false;
+    }
+    if (_bareYearRe.hasMatch(inner)) {
+      return atStart;
+    }
+    return true;
+  }
+
   /// 文件名是否为可播放的视频。
   static bool isVideoFile(String fileName) {
     final int dot = fileName.lastIndexOf('.');
@@ -115,12 +141,13 @@ class EpisodeNameParser {
     String? number;
     double? numberValue;
     final List<String> marks = <String>[];
-    for (final String inner in parts.brackets) {
+    for (int i = 0; i < parts.brackets.length; i++) {
+      final String inner = parts.brackets[i];
       if (inner.isEmpty) {
         continue;
       }
-      // 日期先判：`[1080]` 这类四位数方括号是分辨率或年份，不是集数。
-      if (_premiereRe.hasMatch(inner)) {
+      // 日期先判：形态与位置都对上时它属于整部作品，不是这一集的集数。
+      if (_isPremiere(inner, atStart: parts.bracketsAtStart[i])) {
         continue;
       }
       final Match? numeric = _pureNumberRe.firstMatch(inner);
@@ -219,6 +246,7 @@ class EpisodeNameParser {
   /// 比丢掉它更糟。
   static _StemParts _splitBrackets(String stem) {
     final List<String> brackets = <String>[];
+    final List<bool> bracketsAtStart = <bool>[];
     final List<String> plains = <String>[];
     final int length = stem.length;
     int cursor = 0;
@@ -229,6 +257,7 @@ class EpisodeNameParser {
           break;
         }
         brackets.add(stem.substring(cursor + 1, close).trim());
+        bracketsAtStart.add(cursor == 0);
         cursor = close + 1;
       } else {
         final int next = stem.indexOf('[', cursor);
@@ -241,7 +270,11 @@ class EpisodeNameParser {
         cursor = next < 0 ? length : next;
       }
     }
-    return _StemParts(brackets: brackets, plains: plains);
+    return _StemParts(
+      brackets: brackets,
+      bracketsAtStart: bracketsAtStart,
+      plains: plains,
+    );
   }
 
   /// 集数原文的数值形式：`11.5` → 11.5。解不出、或不是有限值 (自定义判据可能
@@ -274,10 +307,18 @@ class EpisodeNameParser {
 
 /// 文件名主干按方括号切开后的两串内容。
 class _StemParts {
-  const _StemParts({required this.brackets, required this.plains});
+  const _StemParts({
+    required this.brackets,
+    required this.bracketsAtStart,
+    required this.plains,
+  });
 
   /// 方括号里的内容，保持原顺序。
   final List<String> brackets;
+
+  /// 与 [brackets] 一一对应：这个方括号是不是文件名的第一个字符。
+  /// 裸四位只能靠它区分「首播年份」与「集数」。
+  final List<bool> bracketsAtStart;
 
   /// 方括号之间的普通文本，保持原顺序：`[2016.11] 作品名 [01] 单集名` 切出
   /// `[作品名, 单集名]`。

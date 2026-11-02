@@ -6,7 +6,7 @@
 
 ## P0 修复
 
-### 1. 四位方括号的「年份 / 集数」歧义
+### ✅ 1. 四位方括号的「年份 / 集数」歧义 (已修)
 
 **现状**：`NamingRules.defaultPremierePattern` 是 `^(\d{4})(?:[.\-/](\d{1,2}))?...$`，集数判据是 `^(\d{1,4})(?:\.(\d))?$`，两者在 4 位数上重叠；`EpisodeNameParser.parse` (`lib/services/episode_name_parser.dart:123`) 对**每一个**方括号都先判日期、命中就 `continue`，于是标题后面的四位数集数被整口吞掉。目录名侧没有这个问题——`FolderNameParser` 只拿**前导**方括号去比日期 (`lib/services/folder_name_parser.dart:76-79`)。
 

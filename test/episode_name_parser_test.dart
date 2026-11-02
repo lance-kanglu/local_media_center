@@ -130,9 +130,51 @@ void main() {
       expect(episode.label, '第 01 集');
     });
 
-    test('四位数的方括号是年份或分辨率，不当集数', () {
-      expect(parser.parse(r'E:\里番\片名 [1080].mp4')!.number, isNull);
-      expect(parser.parse(r'E:\里番\片名 [2016].mp4')!.number, isNull);
+    test('标题之后的裸四位是集数，不是年份', () {
+      final MediaEpisode long = parser.parse(r'E:\里番\海贼王 [1000].mkv')!;
+      expect(long.number, '1000');
+      expect(long.numberValue, 1000);
+
+      // 集数原文照旧保留 (与 `[01]` → 「第 01 集」一致)，去零只发生在排序值上。
+      final MediaEpisode padded = parser.parse(r'E:\里番\某番 [0010].mkv')!;
+      expect(padded.number, '0010');
+      expect(padded.numberValue, 10);
+      expect(padded.label, '第 0010 集');
+
+      // 已知取舍，不修：裸四位没有 `p` 时与年份无从区分，一律按集数。
+      expect(parser.parse(r'E:\里番\片名 [1080].mp4')!.number, '1080');
+    });
+
+    test('带月日的方括号写在哪儿都是首播日期，不是集数也不是标记', () {
+      final MediaEpisode episode = parser.parse(
+        r'E:\里番\[2027.10] 海贼王 [1000].mkv',
+      )!;
+      expect(episode.number, '1000');
+      expect(episode.numberValue, 1000);
+      expect(episode.marks, isEmpty, reason: '首播日期属于整部作品');
+
+      // 带日的那种写法 (`[2016-11-04]`) 同样成立。
+      final MediaEpisode dated = parser.parse(
+        r'E:\里番\[2016-11-04] 某番 [02].mkv',
+      )!;
+      expect(dated.number, '02');
+      expect(dated.marks, isEmpty);
+    });
+
+    test('文件名开头的裸四位是首播年份，不是集数', () {
+      final MediaEpisode episode = parser.parse(r'E:\里番\[2016] 片名 [01].mkv')!;
+      expect(episode.number, '01');
+      expect(episode.marks, isEmpty);
+
+      // 已知取舍，不修：没有标题、裸四位打头的 `[1000].mkv` 仍算前导年份 ——
+      // 这种写法不在整理习惯里 (日期一定写在最前且带月份)。
+      expect(parser.parse(r'E:\里番\[1000].mkv')!.number, isNull);
+    });
+
+    test('带 p 的分辨率仍然是噪音，不当集数', () {
+      final MediaEpisode episode = parser.parse(r'E:\里番\某番 [1080p].mkv')!;
+      expect(episode.number, isNull);
+      expect(episode.marks, isEmpty);
     });
   });
 
