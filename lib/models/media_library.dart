@@ -85,13 +85,30 @@ class LibraryConfig {
 }
 
 /// 取路径末段，兼容 Windows 反斜杠与结尾斜杠。
+///
+/// 手写分隔符扫描而不是正则：扫描器对每个目录 / 文件都要取一次末段，全量扫
+/// 数千个文件就是上万次正则编译 (原来这里有两条)，与 v1.52「I/O 砍半」的方向相反。
 String baseNameOf(String path) {
-  final String trimmed = path.replaceAll(RegExp(r'[\\/]+$'), '');
-  if (trimmed.isEmpty) {
-    return path;
+  int end = path.length;
+  while (end > 0) {
+    final int unit = path.codeUnitAt(end - 1);
+    if (unit != 0x2F && unit != 0x5C) {
+      break; // '/' 或 '\'
+    }
+    end--;
   }
-  final int index = trimmed.lastIndexOf(RegExp(r'[\\/]'));
-  return index < 0 ? trimmed : trimmed.substring(index + 1);
+  if (end == 0) {
+    return path; // 全是分隔符 (`/`、`C:\`) 时保持原样
+  }
+  int start = end;
+  while (start > 0) {
+    final int unit = path.codeUnitAt(start - 1);
+    if (unit == 0x2F || unit == 0x5C) {
+      break;
+    }
+    start--;
+  }
+  return path.substring(start, end);
 }
 
 /// 扫描时「目录读不了」的类别。

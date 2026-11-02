@@ -690,8 +690,7 @@ class LibraryScanner {
     // 入参可能带尾部分隔符 (`dir\`)：`listSync` 回来的子路径与它之间只有一个
     // 分隔符，先裁掉尾部分隔符再 +1 才是相对名的起点，否则每个相对名都多截
     // 一个字符 (指纹照样稳定，只是与不带尾部分隔符的入参对不上)。
-    final int rootLength =
-        dirPath.replaceAll(RegExp(r'[\\/]+$'), '').length + 1;
+    final int rootLength = _trimTrailingSeparators(dirPath).length + 1;
     final List<String> parts = <String>[
       '|dir|${dirStat == null ? '?' : dirStat.modified.microsecondsSinceEpoch}',
     ];
@@ -724,6 +723,18 @@ class LibraryScanner {
         '${lo.toRadixString(16).padLeft(8, '0')}';
   }
 }
+
+/// 扫描热路径上的三条正则：文件名末尾的序号、主干尾部隔断、目录尾分隔符。
+///
+/// 它们每次调用都要用 (`_splitTrailingNumber` 还会被封面排序比较器按
+/// O(n log n) 次调用)，逐次 `RegExp(...)` 是白付的编译开销 —— 全量扫数千个
+/// 文件就是上万次。
+final RegExp _trailingNumberRe = RegExp(r'^(.*?)(\d+)\s*$');
+final RegExp _trailingPunctuationRe = RegExp(r'[\s._\-]+$');
+final RegExp _trailingSeparatorsRe = RegExp(r'[\\/]+$');
+
+String _trimTrailingSeparators(String path) =>
+    path.replaceAll(_trailingSeparatorsRe, '');
 
 /// 扫描过程中的可变计数，避免在递归里到处传引用。
 class _ScanContext {
@@ -1133,7 +1144,7 @@ class _ScanContext {
   ///
   /// 主干与序号之间的分隔符归到分隔符里：`Cover 01` 与 `Cover01` 同组。
   static (String, int?) _splitTrailingNumber(String stem) {
-    final Match? match = RegExp(r'^(.*?)(\d+)\s*$').firstMatch(stem);
+    final Match? match = _trailingNumberRe.firstMatch(stem);
     if (match == null) {
       return (stem, null);
     }
@@ -1141,7 +1152,7 @@ class _ScanContext {
     if (number == null) {
       return (stem, null);
     }
-    final String base = match.group(1)!.replaceAll(RegExp(r'[\s._\-]+$'), '');
+    final String base = match.group(1)!.replaceAll(_trailingPunctuationRe, '');
     return (base, number);
   }
 
@@ -1310,7 +1321,7 @@ class _EntrySnapshot {
     }
 
     return _EntrySnapshot(
-      dirPath: dir.path.replaceAll(RegExp(r'[\\/]+$'), ''),
+      dirPath: _trimTrailingSeparators(dir.path),
       dirStat: LibraryScanner.statEntity(dir),
       stamps: stamps,
       entryChildren: children,

@@ -120,12 +120,19 @@ class MediaMeta {
   String get seriesKey => '${year ?? 0}|${normalizedTitle(title)}';
 
   /// 标题归一化：去掉空白与结尾标点，仅用于比较。
+  ///
+  /// 两条正则提成 static final：`seriesKey` 在扫描时对每个入口都要求一次，
+  /// 逐次编译是白付的开销。
   static String normalizedTitle(String value) {
     var result = value.toLowerCase();
-    result = result.replaceAll(RegExp(r'[\s\u3000]+'), '');
-    result = result.replaceAll(RegExp(r'[!！?？.。,，、~～\-—_]+$'), '');
+    result = result.replaceAll(_whitespaceRe, '');
+    result = result.replaceAll(_trailingPunctuationRe, '');
     return result;
   }
+
+  static final RegExp _whitespaceRe = RegExp(r'[\s\u3000]+');
+
+  static final RegExp _trailingPunctuationRe = RegExp(r'[!！?？.。,，、~～\-—_]+$');
 
   Map<String, dynamic> toJson() => <String, dynamic>{
     'folderName': folderName,

@@ -48,7 +48,7 @@
 
 20. ✅ **其余测试缺口 (按性价比)**：搜索 `_matches` 的五路命中只测了标题与标签 (`catalog_controller.dart:265`)；`resolveAppDataDirectory()` 的 APPDATA/回落分支全靠真机 (`settings_store.dart:514-528`)；封面条缩略图键盘不可达 (`detail_covers.dart:144-149` 只有 MouseRegion/GestureDetector) —— 要么套 `FocusableCard`，要么像标签胶囊那样写注释声明产品豁免。
 
-21. **扫描热路径反复编译正则**：`baseNameOf` 每次调用编 2 个 (`lib/models/media_library.dart:88-95`)、`normalizedTitle` 每次 2 个 (`lib/models/media_meta.dart:123-128`)、`_splitTrailingNumber` 在封面排序比较器里被 O(n log n) 次调用 (`library_scanner.dart:1130-1141`)、指纹捕获每次 1 个 (`:688,1308`)。全量扫数千文件是数万次正则编译，与 v1.52「I/O 砍半」的方向相反。都提成 `static final`；`baseNameOf` 直接手写分隔符扫描。
+21. ✅ **扫描热路径反复编译正则**：`baseNameOf` 每次调用编 2 个 (`lib/models/media_library.dart:88-95`)、`normalizedTitle` 每次 2 个 (`lib/models/media_meta.dart:123-128`)、`_splitTrailingNumber` 在封面排序比较器里被 O(n log n) 次调用 (`library_scanner.dart:1130-1141`)、指纹捕获每次 1 个 (`:688,1308`)。全量扫数千文件是数万次正则编译，与 v1.52「I/O 砍半」的方向相反。都提成 `static final`；`baseNameOf` 直接手写分隔符扫描。
 
 22. **`ScanIssueKind.fromOsErrorCode` 两套错误码硬合并**：`lib/models/media_library.dart:118-130` 把 `1/5/13` 一律判 `permissionDenied`，但 Windows 上 `1` 是 `ERROR_INVALID_FUNCTION`、`13` 是 `ERROR_INVALID_DATA` —— 诊断面板把用户引去开权限，真实原因无关。按平台分流两张码表。
 

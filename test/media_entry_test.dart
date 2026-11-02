@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_entry.dart';
+import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_meta.dart';
 
@@ -38,5 +39,40 @@ void main() {
     expect(series.primary.meta.title, '作品');
     expect(series.episodeCount, 1);
     expect(series.versionCount, 1);
+  });
+
+  group('路径末段 (baseNameOf)', () {
+    test('反斜杠与正斜杠都认，结尾的分隔符先裁掉', () {
+      expect(baseNameOf(r'D:\media\[1995.10] EVA'), '[1995.10] EVA');
+      expect(baseNameOf('/mnt/media_rw/1231-100E/动画/'), '动画');
+      expect(baseNameOf(r'D:\media\作品'), '作品');
+      expect(baseNameOf(r'D:\media/混合\分隔/'), '分隔');
+    });
+
+    test('没有分隔符时整段就是末段', () {
+      expect(baseNameOf('作品'), '作品');
+      expect(baseNameOf(''), '');
+    });
+
+    test('全是分隔符与盘符根保持原样 (不返回空串)', () {
+      expect(baseNameOf('/'), '/');
+      expect(baseNameOf(r'\'), r'\');
+      // `D:\` 裁掉尾分隔符后是 `D:`，末段就是 `D:`。
+      expect(baseNameOf(r'D:\'), 'D:');
+    });
+  });
+
+  group('标题归一化 (normalizedTitle)', () {
+    test('空白 (含全角空格) 全去掉，大小写不敏感', () {
+      expect(MediaMeta.normalizedTitle('SSSS.古立特'), 'ssss.古立特');
+      expect(MediaMeta.normalizedTitle('进击 的 巨人'), '进击的巨人');
+      expect(MediaMeta.normalizedTitle('进击\u3000的巨人'), '进击的巨人');
+    });
+
+    test('只去结尾标点，中间的保留', () {
+      expect(MediaMeta.normalizedTitle('凉宫春日的忧郁！'), '凉宫春日的忧郁');
+      expect(MediaMeta.normalizedTitle('Re:Zero'), 're:zero');
+      expect(MediaMeta.normalizedTitle('问号在中间？结尾'), '问号在中间？结尾');
+    });
   });
 }
