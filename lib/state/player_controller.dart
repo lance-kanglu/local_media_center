@@ -64,6 +64,10 @@ class PlayerController extends ChangeNotifier {
   WatchLaterSnapshot? _watchLaterSnapshotCache;
   String? _watchLaterSignature;
 
+  /// 这份快照已经跟磁盘对过指纹了：同一轮界面重建里再读就只拿缓存，
+  /// 见 [invalidateWatchLaterSnapshot]。
+  bool _watchLaterVerified = false;
+
   String? _mpvExecutable;
   bool _mpvConsoleBuild = false;
   DandanplayProbe? _dandanplayProbe;
@@ -125,8 +129,19 @@ class PlayerController extends ChangeNotifier {
   ///
   /// 读不出来的那些条目对应的作品会退回应用内播放记录 (或从头开始)，续播本身
   /// 不值得报错；这里只是把降级说出来 —— 静默降级的表现是「续播忽然回到第一集」，
-  /// 用户无从排查。走 [ _watchLaterSnapshot] 的同一份缓存，指纹没变时不重读文件。
+  /// 用户无从排查。走 [_watchLaterSnapshot] 的同一份缓存，指纹没变时不重读文件。
   String? get watchLaterNotice => _noticeOf(_watchLaterSnapshot());
+
+  /// 丢掉「快照已对过指纹」的信任，下一次查询重新给 watch_later 目录算一轮指纹。
+  ///
+  /// 由 `AppState` 在每次通知界面重建之前调用 (见它的 `notifyListeners` 覆写)：
+  /// 一轮 build 里「续播提示 + 海报墙 + 继续观看」会读好几遍，每遍都
+  /// `listSync` + 逐条 `statSync` 是白付的同步 I/O；而两次通知之间必须重新对一次
+  /// 指纹 —— mpv 退出写完条目后，正是「下一次重建」这一刻要看到新数据
+  /// (看完第 7 集退出、回来点续播)。
+  void invalidateWatchLaterSnapshot() {
+    _watchLaterVerified = false;
+  }
 
   /// 最近的播放记录，最新的在最前；**一部作品只有一条** (见 [RecentPlay.dedupeKey])。
   List<RecentPlay> get recentPlays => _settings.settings.recent;
@@ -451,7 +466,7 @@ class PlayerController extends ChangeNotifier {
   };
 
   /// 续播快照按「目录指纹」记忆化：指纹没变时不重读文件内容，只做一次
-  /// listSync + statSync。
+  /// listSync + statSync；同一轮界面重建里连这轮指纹也省掉。
   ///
   /// 指纹里含最新修改时间，所以 mpv 退出写完条目之后下一次查询就会重读 —— 这正是
   /// 「看完第 7 集退出，回来点续播」那条路径必须拿到新数据的地方。海报墙每张卡
@@ -462,8 +477,12 @@ class PlayerController extends ChangeNotifier {
     if (AppPlatform.isAndroid) {
       return const WatchLaterSnapshot();
     }
-    final String signature = _watchLater.signatureSync();
     final WatchLaterSnapshot? cached = _watchLaterSnapshotCache;
+    if (cached != null && _watchLaterVerified) {
+      return cached;
+    }
+    final String signature = _watchLater.signatureSync();
+    _watchLaterVerified = true;
     if (cached != null && signature == _watchLaterSignature) {
       return cached;
     }

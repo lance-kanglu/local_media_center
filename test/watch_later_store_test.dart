@@ -152,12 +152,15 @@ void main() {
       expect(player.watchLaterNotice, isNull);
     });
 
-    test('条目被修好 (删除) 之后指纹变化，提示跟着消失', () {
+    test('条目被修好 (删除) 后重新对指纹，提示跟着消失', () {
       writeEntry('A', 'garbage\n');
       final PlayerController player = makePlayer();
       addTearDown(player.dispose);
       expect(player.watchLaterNotice, isNotNull);
       File('${watchLaterDir.path}${Platform.pathSeparator}A').deleteSync();
+      // 同一轮界面重建里快照是记忆化的，AppState 在通知重建前会作废它；
+      // 这里手动做同一件事，模拟「下一次重建」。
+      player.invalidateWatchLaterSnapshot();
       expect(player.watchLaterNotice, isNull);
     });
   });

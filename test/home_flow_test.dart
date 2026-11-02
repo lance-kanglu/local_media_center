@@ -910,7 +910,7 @@ void main() {
     expect(label.style?.color, AppTheme.textSecondary);
   });
 
-  testWidgets('续播点一次算完整墙，不是每张卡各算一轮目录指纹', (WidgetTester tester) async {
+  testWidgets('续播点一轮 build 只对一次目录指纹，不是每张卡各算一轮', (WidgetTester tester) async {
     // resumePointFor 每调一次就给 watch_later 目录做一轮指纹 (listSync + 每条目
     // 一次 statSync，同步 I/O 全在 UI 线程上)。逐卡调用 = 一屏十几张海报翻十几遍。
     final _CountingWatchLater counter = _CountingWatchLater();
@@ -932,12 +932,11 @@ void main() {
 
     expect(
       counter.signatureCalls,
-      lessThanOrEqualTo(3),
+      1,
       reason:
-          '一轮 build 里指纹最多算几次 (整墙批量 + 横幅 + 继续观看)，'
-          '而不是每张卡一次 (6 张卡就该 6 次以上)',
+          '一轮 build 里指纹只算一次 (通知时作废、首次读取对一次指纹，'
+          '之后续播提示 / 整墙 / 继续观看共用)，不是每张卡或每个读者各算一轮',
     );
-    expect(counter.signatureCalls, greaterThan(0), reason: '确实走了续播点');
   });
 
   testWidgets('续播条目读不出来时首页挂降级提示并写明个数', (WidgetTester tester) async {

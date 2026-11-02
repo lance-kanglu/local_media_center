@@ -113,15 +113,15 @@ void main() {
     });
 
     test('同名不同年份的重制版按系列 id 兜底', () {
-      final List<MediaSeries> copy =
-          <MediaSeries>[
-            series(title: '相同标题', year: 2019),
-            series(title: '相同标题', year: 2001),
-          ]..sort(CatalogController.comparatorFor(SortMode.titleAsc));
-      expect(<String>[for (final MediaSeries s in copy) s.id], <String>[
-        '2001|相同标题',
-        '2019|相同标题',
-      ], reason: '标题相同，旧实现返回 0，顺序停在插入序 (2019 在前)');
+      final List<MediaSeries> copy = <MediaSeries>[
+        series(title: '相同标题', year: 2019),
+        series(title: '相同标题', year: 2001),
+      ]..sort(CatalogController.comparatorFor(SortMode.titleAsc));
+      expect(
+        <String>[for (final MediaSeries s in copy) s.id],
+        <String>['2001|相同标题', '2019|相同标题'],
+        reason: '标题相同，旧实现返回 0，顺序停在插入序 (2019 在前)',
+      );
     });
   });
 }

@@ -79,6 +79,17 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// 任一领域控制器变化时把整棵树标脏。
+  ///
+  /// 顺带让续播快照重新对一次 watch_later 目录的指纹：一轮界面重建会读好几遍
+  /// (续播提示、海报墙、继续观看)，读盘只该付一次，但两次通知之间必须重新对
+  /// 指纹 —— mpv 退出写完条目后，正是下一次重建这一刻要看到新数据。
+  @override
+  void notifyListeners() {
+    player.invalidateWatchLaterSnapshot();
+    super.notifyListeners();
+  }
+
   /// 配置域：读配置 / 换配置 / 落盘。
   final SettingsController config;
 

@@ -47,6 +47,9 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     final bool hasLibraries = state.library.hasLibraries;
+    // 只求值一次：两次独立求值之间 mpv 可能正好写完 watch_later 条目，
+    // 第二次拿到 null 就被下面的 `!` 解包崩掉 (顶栏这一行因此见过空断言)。
+    final String? watchLaterNotice = state.player.watchLaterNotice;
     return Scaffold(
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -68,11 +71,11 @@ class _HomeScreenState extends State<HomeScreen> {
               color: AppTheme.accent,
               message: state.config.configNotice!,
             ),
-          if (state.player.watchLaterNotice != null)
+          if (watchLaterNotice != null)
             NoticeBar(
               icon: Icons.watch_later_outlined,
               color: AppTheme.textSecondary,
-              message: state.player.watchLaterNotice!,
+              message: watchLaterNotice,
             ),
           if (state.storage.granted &&
               !state.library.scanning &&

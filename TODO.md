@@ -10,7 +10,7 @@
 
 2. ✅ **按首播排序在「同年同月」时返回 0，违反自己注释里的全序约定**：`_byYearAsc` / `_byYearDesc` (`lib/state/catalog_controller.dart:335-370`) 注释写「其次按月，最后按标题」，实际同月即 `return 0`，`_byTitle` 只在双年份缺失分支才用上。同一季度首播的一簇作品互相 tie，相对顺序退化为分组插入序，增删作品或重扫后墙内顺序可能整体重排。`TextCollator` 自己都为等值补了 tie-break，这两处破坏了同一条约定；`_byTitle` 对同名不同年份的重制版也返回 0。month 比较为 0 时落到标题、标题再以 `series.id` 兜底。
 
-3. **首页 build 里做同步磁盘 I/O，且 `watchLaterNotice` 同一帧求值两次、第二次强解包**：`lib/screens/home_screen.dart:71-76` 先 `!= null` 判空再 `!`，两次独立求值之间若 mpv 正好写完 watch_later 条目 (常态场景)，第二次可能拿到 null → 空断言崩溃。底层 `WatchLaterStore.signatureSync()` 每次都是 `existsSync + listSync + 每条一次 statSync` (`lib/state/player_controller.dart:459-474`)，指纹本身没被缓存，首页一轮 build 至少跑 4 轮 (notice ×2 + 海报墙 + 继续观看)。先把 getter 存进局部变量消掉双次求值；再把「指纹 + 快照」按 notify 周期整份缓存，别在 build 里重算。
+3. ✅ **首页 build 里做同步磁盘 I/O，且 `watchLaterNotice` 同一帧求值两次、第二次强解包**：`lib/screens/home_screen.dart:71-76` 先 `!= null` 判空再 `!`，两次独立求值之间若 mpv 正好写完 watch_later 条目 (常态场景)，第二次可能拿到 null → 空断言崩溃。底层 `WatchLaterStore.signatureSync()` 每次都是 `existsSync + listSync + 每条一次 statSync` (`lib/state/player_controller.dart:459-474`)，指纹本身没被缓存，首页一轮 build 至少跑 4 轮 (notice ×2 + 海报墙 + 继续观看)。先把 getter 存进局部变量消掉双次求值；再把「指纹 + 快照」按 notify 周期整份缓存，别在 build 里重算。
 
 4. **详情页选集按下标打 key，切版本时状态串台**：`key: ValueKey<String>('episode-$i')` 与 `_episodeFocusNodes` 按下标持有 (`lib/screens/detail_screen.dart:63,257,266`)。切版本后第 i 集的 Element/State (悬停态、播放图标动画进度、焦点节点) 原样接盘给另一集；焦点停在第 5 集时切到 2 集的版本，节点连焦点一起掉出树，预览与焦点环错位。`continue_watching.dart` 已经用身份 key 修过同一类「槽位接盘」，这里漏了。key 与焦点节点都按集身份 (路径或 `dirPath|i`) 来。
 
