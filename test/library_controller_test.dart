@@ -352,6 +352,56 @@ void main() {
     expect(scans, 1, reason: '已经销毁就不该再补扫一轮');
   });
 
+  group('删库前的「先撤选中」守卫', () {
+    /// 两个库、都在扫描结果里 (空的也行)，扫描走同步替身。
+    Future<AppState> twoLibraries() async {
+      final AppState state = testAppState(
+        settings: const AppSettings(
+          libraries: <LibraryConfig>[
+            LibraryConfig(path: 'D:/a'),
+            LibraryConfig(path: 'D:/b'),
+          ],
+          hasCompletedFirstRun: true,
+        ),
+        scanHandler: (
+          List<LibraryConfig> libraries, {
+          void Function(int index, LibraryScanResult result)? onProgress,
+          TagKnowledge? knowledge,
+          NamingRules? rules,
+          ScanReport? previous,
+        }) async => emptyReport(),
+      );
+      await state.config.load();
+      return state;
+    }
+
+    test('删掉正被选中的库时先撤掉选择，不把墙过滤成空的', () async {
+      final AppState state = await twoLibraries();
+      await state.catalog.setActiveLibrary('D:/a');
+      expect(state.catalog.activeLibraryPath, 'D:/a');
+
+      await state.removeLibrary('D:/a');
+
+      // 选中项若还挂在被删的路径上，重扫的每一帧都会按它过滤出空墙 ——
+      // 这正是 AGENTS 点名的跨领域故障形态。
+      expect(state.catalog.activeLibraryPath, isNull);
+      expect(state.config.settings.activeLibraryPath, isEmpty);
+      expect(state.library.libraries.map((LibraryConfig l) => l.path), <String>[
+        'D:/b',
+      ]);
+    });
+
+    test('删的是别的库时选择原样留着', () async {
+      final AppState state = await twoLibraries();
+      await state.catalog.setActiveLibrary('D:/b');
+
+      await state.removeLibrary('D:/a');
+
+      expect(state.catalog.activeLibraryPath, 'D:/b');
+      expect(state.config.settings.activeLibraryPath, 'D:/b');
+    });
+  });
+
   test('把 Android 系统目录填成媒体库时直接拦住，不留一个 0 入口的库', () async {
     // `Android/data`、`Android/obb` 在 Android 11+ 上读不了，扫出来只会是空墙。
     // 拦住不必等文件系统：判据在路径文本上 (见 LibraryScanner.isSystemDirectoryPath)。
