@@ -590,25 +590,29 @@ class LibraryScanner {
     try {
       context.walk(root, 0, entries);
     } on FileSystemException catch (error) {
-      return _LibraryScanPayload(
-        entries: entries,
-        scannedDirectories: context.scannedDirectories,
-        error: '扫描中断：${error.message}',
-      );
+      return _payloadOf(context, entries, error: '扫描中断：${error.message}');
     }
 
     final ScanIssue? rootIssue = context.rootIssue;
     if (rootIssue != null) {
       // 库根自己都列不出来：整库等于 0 个入口，必须说清是哪一类 (权限不足 /
       // 目录不存在 / 其它)，否则用户只看到一面空墙。
-      return _LibraryScanPayload(
-        entries: entries,
-        scannedDirectories: context.scannedDirectories,
-        error: _describeRootIssue(rootIssue),
-      );
+      return _payloadOf(context, entries, error: _describeRootIssue(rootIssue));
     }
+    return _payloadOf(context, entries);
+  }
 
-    // 目录名按系统排序规则排，保证扫描结果顺序稳定。
+  /// 把 [context] 攒下的东西整份装进结果，**出错路径也一样**。
+  ///
+  /// 中断 / 根目录读不了时，已经扫到的入口、指纹与诊断必须跟着出去：只带
+  /// entries 与 error 的话，下一轮重扫会丢掉「哪些入口指纹没变」(全部重解析)，
+  /// 而「跳过 / 读不了的目录」计数也清零 —— 界面上像是那些入口凭空消失了。
+  static _LibraryScanPayload _payloadOf(
+    _ScanContext context,
+    List<MediaEntry> entries, {
+    String? error,
+  }) {
+    // 目录名按系统排序规则排，保证扫描结果顺序稳定 (出错中断时也排)。
     entries.sort(
       (MediaEntry a, MediaEntry b) =>
           TextCollator.compare(a.folderName, b.folderName),
@@ -616,6 +620,7 @@ class LibraryScanner {
     return _LibraryScanPayload(
       entries: entries,
       scannedDirectories: context.scannedDirectories,
+      error: error,
       skippedVideoDirCount: context.skippedVideoDirCount,
       skippedVideoDirs: context.skippedVideoDirs,
       unreadableDirCount: context.unreadableDirCount,

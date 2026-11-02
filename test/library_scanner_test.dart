@@ -587,6 +587,56 @@ void main() {
       expect(result.unreadableDirs.single.kind, ScanIssueKind.permissionDenied);
     });
 
+    test('扫到一半被打断时，已攒的入口与诊断一起带出来', () {
+      // 扫到一半中断 (此处用 stat 抛 FileSystemException 模拟意外 I/O 失败)
+      // 时，旧实现只带 entries 与 error：指纹表与「跳过 / 读不了」全回落空值，
+      // 下一轮重扫于是丢掉增量信息，界面上那些入口像是凭空消失。
+      writeFile('半途/A 入口/Thumbs/Cover.jpg');
+      writeFile('半途/A 入口/A 入口 [01].mp4');
+      writeFile('半途/B 散装/B 散装 [01].mp4');
+      writeFile('半途/Z 入口/Thumbs/Cover.jpg');
+      writeFile('半途/Z 入口/Z 入口 [01].mp4');
+
+      final String library = '${root.path}${Platform.pathSeparator}半途';
+      final String breaking = '$library${Platform.pathSeparator}Z 入口';
+
+      // 列举顺序决定走到哪一步才炸：这里按名字排序，保证 A、B 先被扫完。
+      final List<FileSystemEntity> Function(Directory) fallback =
+          LibraryScanner.listDirectory;
+      LibraryScanner.debugSetDirectoryLister((Directory dir) {
+        final List<FileSystemEntity> children = fallback(dir);
+        children.sort(
+          (FileSystemEntity a, FileSystemEntity b) =>
+              a.path.toLowerCase().compareTo(b.path.toLowerCase()),
+        );
+        return children;
+      });
+      addTearDown(() => LibraryScanner.debugSetDirectoryLister(null));
+
+      final FileStat? Function(FileSystemEntity) defaultStat =
+          LibraryScanner.statEntity;
+      LibraryScanner.debugSetStatReader((FileSystemEntity entity) {
+        if (entity.path == breaking) {
+          throw FileSystemException('读不了', entity.path, OSError('I/O', 5));
+        }
+        return defaultStat(entity);
+      });
+      addTearDown(() => LibraryScanner.debugSetStatReader(null));
+
+      final LibraryScanResult result = scanLibrary(library).libraries.single;
+
+      expect(result.ok, isFalse, reason: '中途失败要让用户知道这一轮不完整');
+      expect(result.error, contains('扫描中断'));
+      expect(result.entries.single.folderName, 'A 入口');
+      expect(result.skippedVideoDirCount, 1, reason: '已攒下的「未收录」计数不许清零');
+      expect(result.skippedVideoDirs.single, endsWith('B 散装'));
+      expect(
+        result.entryFingerprints.keys.single,
+        endsWith('A 入口'),
+        reason: '已攒下的指纹不许丢，否则下一轮重扫全部重解析',
+      );
+    });
+
     test('读不了的样本封顶但计数给全', () {
       final int total = LibraryScanner.maxUnreadableDirSamples + 5;
       for (int i = 1; i <= total; i++) {

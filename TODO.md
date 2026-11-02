@@ -30,7 +30,7 @@
 
 11. ✅ **同一文件多个数字方括号时「最后一个赢」**：`lib/services/episode_name_parser.dart:153-163` 循环里 `number` 被后一个覆盖，`某番 [01][02].mkv` 静默解析成第 02 集。first-wins 或记一条冲突标记更安全。
 
-12. **`_scanOneLibrary` 的错误返回路径丢掉已积累的指纹与诊断**：`lib/services/library_scanner.dart:592-609` 两个出错返回只带 entries/error，`entryFingerprints`、`unreadableDirs`、`skippedVideoDirs`、`reusedKeys` 全回落空值 —— 一旦走到，部分入口静默消失 + 诊断清零。错误路径也从 `context` 带全。
+12. ✅ **`_scanOneLibrary` 的错误返回路径丢掉已积累的指纹与诊断**：`lib/services/library_scanner.dart:592-609` 两个出错返回只带 entries/error，`entryFingerprints`、`unreadableDirs`、`skippedVideoDirs`、`reusedKeys` 全回落空值 —— 一旦走到，部分入口静默消失 + 诊断清零。错误路径也从 `context` 带全。
 
 13. **三个控制器缺 `_disposed` 守卫**：`library_controller.dart:207-211,237-247` (扫描回调与补扫递归)、`player_controller.dart:180` (探测 await 之后)、`settings_controller.dart:38,44` 都会在跨 await 后 `notifyListeners()`；`watched_controller.dart:54` 已经用 `_disposed` 防同一问题，没贯彻到全部。应用退出 / 测试 teardown 时 debug 断言崩溃。统一补守卫。
 
