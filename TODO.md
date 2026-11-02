@@ -60,7 +60,7 @@
 
 25. ✅ **`_coverExtRank` 的优先级表复制了 `imageExtensions`** (`library_scanner.dart:1107-1124` vs `:241-250`)：加新格式不会跟着长，静默变最低优先级。从集合派生或加一致性断言；顺带把 106 行的 `_findCovers` 拆成编号组 / 常见名两个私有函数。
 
-26. **`NamingRules.fromJson` 分不清「键缺失」与「用户清空」** (`naming_rules.dart:184-186`)：空列表被吞成默认兜底，用户想禁用一切兜底规则做不到。区分两种语义。
+26. ✅ **`NamingRules.fromJson` 分不清「键缺失」与「用户清空」** (`naming_rules.dart:184-186`)：空列表被吞成默认兜底，用户想禁用一切兜底规则做不到。区分两种语义。
 
 27. **杂项**：`dropdown_indicator.dart:6-8` 注释仍说首页排序是 `PopupMenuButton` (实为 `ControlDropdown`)；AGENTS 项目结构写「四个领域控制器」实为五个 (watched 已存在)；「继续观看」标题行的「清空记录」是无图标的 `TextButton`，与「标题行动作按钮统一 TextButton.icon」不一致；`utils/build-droid.cmd` 缺 flutter 依赖检查与编译失败提示 (与 .sh 不对称)；`android/app/build.gradle.kts:46-52` key.properties 缺键时抛 Kotlin NPE 而非中文提示；`windows/runner/main.cpp:28` `CoInitializeEx` 返回值未检查；`tool/generate_pinyin_table.py:85` / `generate_icon.py:104` 未钉 `newline='\n'`，重新生成会造成整文件行尾 diff；`utils/smoke_shell.ps1:86` `GetWindowLongPtrW` 返回类型声明成 `int`。
 

@@ -36,13 +36,46 @@ void main() {
       expect(rules.isDefault, isTrue);
     });
 
-    test('空字符串与空兜底列表按默认处理', () {
+    test('空字符串与坏枚举按默认处理，但空兜底列表是「用户清空」', () {
       final NamingRules rules = NamingRules.fromJson(<String, dynamic>{
         'premiere': '',
         'episodeFallbacks': <String>[],
         'titleSplit': '不存在的策略',
       });
+      // 单条判据写空白回落默认；兜底列表是**键在但空**，说明用户故意关掉了
+      // 全部兜底写法 —— 收下空表，别再悄悄塞回默认那三条。
+      expect(rules.premierePattern, NamingRules.defaultPremierePattern);
+      expect(rules.titleSplit, TitleSplitPolicy.matchThenFirst);
+      expect(rules.episodeFallbackPatterns, isEmpty);
+      expect(rules.isDefault, isFalse);
+    });
+
+    test('旧配置里没有兜底键时才回落默认三条', () {
+      final NamingRules rules = NamingRules.fromJson(<String, dynamic>{
+        'premiere': NamingRules.defaultPremierePattern,
+      });
+      expect(
+        rules.episodeFallbackPatterns,
+        NamingRules.defaultEpisodeFallbackPatterns,
+      );
       expect(rules, NamingRules.defaults);
+    });
+
+    test('兜底列表类型写坏时按没写处理，不拖崩配置', () {
+      final NamingRules rules = NamingRules.fromJson(<String, dynamic>{
+        'episodeFallbacks': 'not-a-list',
+      });
+      expect(
+        rules.episodeFallbackPatterns,
+        NamingRules.defaultEpisodeFallbackPatterns,
+      );
+    });
+
+    test('清空兜底后往返仍是空 (不会重启后又长回来)', () {
+      final NamingRules cleared = NamingRules.defaults.copyWith(
+        episodeFallbackPatterns: const <String>[],
+      );
+      expect(NamingRules.fromJson(cleared.toJson()), cleared);
     });
 
     test('命名判据随 AppSettings 落盘并读回', () {

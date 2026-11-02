@@ -155,15 +155,16 @@ class NamingRules {
   };
 
   static NamingRules fromJson(Map<String, dynamic> json) {
-    final List<String> fallbacks = <String>[];
+    // 「键不存在」与「用户清空」是两回事：旧配置里没有这个键 (或值类型写坏了)
+    // 才回落默认兜底判据；键在、值是空列表时是用户**故意**关掉了全部兜底写法 ——
+    // 以前两者都按默认处理，用户在设置页清空后重启又全回来了。
     final Object? rawFallbacks = json['episodeFallbacks'];
-    if (rawFallbacks is List) {
-      for (final Object? item in rawFallbacks) {
-        if (item is String && item.trim().isNotEmpty) {
-          fallbacks.add(item);
-        }
-      }
-    }
+    final List<String>? fallbacks = rawFallbacks is List
+        ? <String>[
+            for (final Object? item in rawFallbacks)
+              if (item is String && item.trim().isNotEmpty) item,
+          ]
+        : null;
     TitleSplitPolicy split = TitleSplitPolicy.matchThenFirst;
     final Object? rawSplit = json['titleSplit'];
     if (rawSplit is String) {
@@ -181,7 +182,7 @@ class NamingRules {
         'episodeNumber',
         defaultEpisodeNumberPattern,
       ),
-      episodeFallbackPatterns: fallbacks.isEmpty
+      episodeFallbackPatterns: fallbacks == null
           ? defaultEpisodeFallbackPatterns
           : List<String>.unmodifiable(fallbacks),
       episodeNoisePattern: _readPattern(
