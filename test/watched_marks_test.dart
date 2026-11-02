@@ -126,13 +126,17 @@ void main() {
     expect(find.byType(DetailScreen), findsOneWidget);
   }
 
-  EpisodeTile tileOf(WidgetTester tester, int index) => tester
-      .widget<EpisodeTile>(find.byKey(ValueKey<String>('episode-$index')));
+  /// 选集卡片的 key 是集身份 (文件路径) 而不是下标，见 `lib/screens/detail_screen.dart`。
+  Finder tileFinder(int index) =>
+      find.byKey(ValueKey<String>(episodePath(index)));
+
+  EpisodeTile tileOf(WidgetTester tester, int index) =>
+      tester.widget<EpisodeTile>(tileFinder(index));
 
   Color? containerColorOf(WidgetTester tester, int index) {
     final AnimatedContainer container = tester.widget<AnimatedContainer>(
       find.descendant(
-        of: find.byKey(ValueKey<String>('episode-$index')),
+        of: tileFinder(index),
         matching: find.byType(AnimatedContainer),
       ),
     );
@@ -148,10 +152,7 @@ void main() {
     expect(containerColorOf(tester, 0), AppTheme.surface);
     expect(find.byIcon(Icons.check_rounded), findsNothing);
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('episode-0')),
-      buttons: kSecondaryButton,
-    );
+    await tester.tap(tileFinder(0), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
 
     // 落盘的是这一集文件的取样指纹，不是路径。
@@ -173,17 +174,12 @@ void main() {
     );
     await pointer.addPointer();
     addTearDown(pointer.removePointer);
-    await pointer.moveTo(
-      tester.getCenter(find.byKey(const ValueKey<String>('episode-0'))),
-    );
+    await pointer.moveTo(tester.getCenter(tileFinder(0)));
     await tester.pumpAndSettle();
     expect(containerColorOf(tester, 0), AppTheme.surfaceHigh);
 
     // 再右键一次取消：标记清空、对勾消失、底色回到常态。
-    await tester.tap(
-      find.byKey(const ValueKey<String>('episode-0')),
-      buttons: kSecondaryButton,
-    );
+    await tester.tap(tileFinder(0), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
     expect(store.settings.watched, isEmpty);
     expect(tileOf(tester, 0).watched, isFalse);
@@ -210,7 +206,7 @@ void main() {
       () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
     );
 
-    await tester.longPress(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.longPress(tileFinder(0));
     await tester.pumpAndSettle();
 
     expect(store.settings.watched, hasLength(1));
@@ -228,7 +224,7 @@ void main() {
     );
 
     // 再长按一次取消 —— 同一个入口来回切换。
-    await tester.longPress(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.longPress(tileFinder(0));
     await tester.pumpAndSettle();
     expect(store.settings.watched, isEmpty);
     expect(tileOf(tester, 0).watched, isFalse);
@@ -313,10 +309,7 @@ void main() {
     expect(find.text('续播 第 03 集'), findsOneWidget);
     expect(state.player.resumePointFor(series)!.episode.number, '03');
 
-    await tester.tap(
-      find.byKey(const ValueKey<String>('episode-0')),
-      buttons: kSecondaryButton,
-    );
+    await tester.tap(tileFinder(0), buttons: kSecondaryButton);
     await tester.pumpAndSettle();
 
     // 标记落盘了，续播点一动不动。
