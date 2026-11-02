@@ -272,6 +272,54 @@ void main() {
     expect(scans, 1, reason: '授权后回到前台补扫一轮');
   });
 
+  test('上一轮扫描出错时，回到前台会补扫一轮 (没出错就不白扫)', () async {
+    // 外置卷的挂载广播在部分 ROM 上收不到：拔了 U 盘再插回来、切回应用这条最常见的
+    // 动作靠「回前台 + 上次扫失败」兜住。
+    bool fail = true;
+    int scans = 0;
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/usb')],
+        hasCompletedFirstRun: true,
+      ),
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async {
+            scans++;
+            if (!fail) {
+              return emptyReport();
+            }
+            return const ScanReport(
+              libraries: <LibraryScanResult>[
+                LibraryScanResult(
+                  library: LibraryConfig(path: 'D:/usb'),
+                  entries: <MediaEntry>[],
+                  error: '目录不存在',
+                ),
+              ],
+              elapsed: Duration.zero,
+            );
+          },
+    );
+    await state.config.load();
+    await state.library.rescan();
+    expect(state.library.scanError, isNotNull);
+    expect(scans, 1);
+
+    fail = false;
+    await state.onResumed();
+    expect(scans, 2, reason: '出错后回前台补扫一轮');
+    expect(state.library.scanError, isNull);
+
+    await state.onResumed();
+    expect(scans, 2, reason: '一切正常时切前台不该再扫一遍大库');
+  });
+
   test('把 Android 系统目录填成媒体库时直接拦住，不留一个 0 入口的库', () async {
     // `Android/data`、`Android/obb` 在 Android 11+ 上读不了，扫出来只会是空墙。
     // 拦住不必等文件系统：判据在路径文本上 (见 LibraryScanner.isSystemDirectoryPath)。

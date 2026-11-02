@@ -37,6 +37,9 @@ class PosterWall extends StatelessWidget {
       return _NoResultPane(
         query: state.catalog.query,
         onlyFavorites: state.catalog.onlyFavorites,
+        // 扫描出错 (U 盘拔了、目录被删、权限被撤) 时不能只写「没有找到海报入口」——
+        // 那像是在说库里真的没东西，而实际是这一轮根本没读成。
+        scanFailed: state.library.scanError != null,
       );
     }
 
@@ -156,33 +159,45 @@ Future<void> _playPreferred(
 }
 
 class _NoResultPane extends StatelessWidget {
-  const _NoResultPane({required this.query, this.onlyFavorites = false});
+  const _NoResultPane({
+    required this.query,
+    this.onlyFavorites = false,
+    this.scanFailed = false,
+  });
 
   final String query;
 
   /// 「只看收藏」开着却没有收藏时的空态，文案与「搜不到」不同。
   final bool onlyFavorites;
 
+  /// 最近一轮扫描有库没读成 (见 `LibraryController.scanError`)。
+  final bool scanFailed;
+
   @override
   Widget build(BuildContext context) {
     final bool searching = query.trim().isNotEmpty;
     final bool emptyFavorites = onlyFavorites && !searching;
+    final bool failed = scanFailed && !searching && !emptyFavorites;
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
           Icon(
-            emptyFavorites
+            failed
+                ? Icons.folder_off_rounded
+                : emptyFavorites
                 ? Icons.star_border_rounded
                 : searching
                 ? Icons.search_off_rounded
                 : Icons.image_not_supported_outlined,
             size: 40,
-            color: AppTheme.textSecondary,
+            color: failed ? AppTheme.errorColor : AppTheme.textSecondary,
           ),
           const SizedBox(height: 16),
           Text(
-            emptyFavorites
+            failed
+                ? '媒体库现在读不了'
+                : emptyFavorites
                 ? '还没有收藏的作品'
                 : searching
                 ? '没有匹配「$query」的作品'
@@ -193,7 +208,10 @@ class _NoResultPane extends StatelessWidget {
           SizedBox(
             width: 420,
             child: Text(
-              emptyFavorites
+              failed
+                  ? '原因见上方提示。插好 U 盘 / SD 卡、恢复「所有文件访问」权限或把目录改回来，'
+                        '然后点右上角的「重新扫描」(或切到别的应用再切回来) 即可。'
+                  : emptyFavorites
                   ? '进详情页点「收藏」，收藏的作品会出现在这里。'
                   : '请确认媒体库目录下的子文件夹里直接含有 Thumbs 文件夹，且 Thumbs 下有 Cover 图片。',
               textAlign: TextAlign.center,

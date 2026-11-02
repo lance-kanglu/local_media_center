@@ -46,10 +46,10 @@ Android 移植的后续工作。当前基线是 **v1.37** (commit `246a095`，ta
 
 ## P2 SD 卡 / U 盘 (暂缓)
 
-- [ ] 真实 SD 卡 / U 盘上用 SAF 选根目录，验证 `treeUriToPath` 的 volume id 分支。
-- [ ] `FileProvider` 的 `<root-path>` 能否把外置存储上的视频正常交给 VLC / MX。
-- [ ] 外置存储上的中文、空格、方括号目录名扫描与播放。
-- [ ] 慢卡上的扫描耗时与失败重试。
+- [x] 真实 SD 卡 / U 盘上用 SAF 选根目录，验证 `treeUriToPath` 的 volume id 分支 (发现并修了：外置卷不能按 `/storage/<卷 id>` 硬拼，本机应用可见的是 `/mnt/media_rw/<卷 id>`)。
+- [x] `FileProvider` 的 `<root-path>` 能否把外置存储上的视频正常交给 VLC / MX (能：VLC 播了 U 盘上的 mkv)。
+- [x] 外置存储上的中文、空格、方括号目录名扫描与播放。
+- [x] 慢卡上的扫描耗时与失败重试。
 
 ## P3 打磨 (可选，按体感排)
 
@@ -66,6 +66,15 @@ Android 移植的后续工作。当前基线是 **v1.37** (commit `246a095`，ta
 - **真机冒烟**：`flutter test integration_test/android_smoke_test.dart -d HA20V1TT` 1 条通过 (首次 Gradle 编译 196 s，之后安装 6 s)。注意它会把 `app-debug.apk` 换成测试入口包并在收尾卸载应用 —— 之后要重新 `flutter build apk --debug` 安装并重授「所有文件访问」。
 - **release 对照** (同一台机、同一个 500 入口的库)：冷启动 `am start -W` TotalTime **326 / 333 / 385 ms** (debug 1454 ms)；500 入口冷扫 **2451 ms** (debug 2473 ms) —— 扫描是 I/O + isolate 主导，AOT 没带来差别；整墙 PSS 约 **302 MB** (debug 338 MB)；启动画面深色段 debug 约 1.4 s、release 约 0.3 s。
 - **APK 体积**：debug 全 ABI **171.1 MB**；release 全 ABI **67.2 MB**；`--split-per-abi` 的 arm64 **33.3 MB** / armv7 30.7 MB / x86_64 34.8 MB。
+
+## 第四组实测记录 (2026-11-02, TB371FC + HIKSEMI U 盘 `1231-100E`)
+
+- **U 盘挂载点**：这台机器上应用能读的外置卷路径是 `/mnt/media_rw/1231-100E`，`/storage/1231-100E` 根本不存在。`treeUriToPath` 原来按 `/storage/<卷 id>` 硬拼，于是 SAF 选 U 盘一律报「读不了这个目录，请先开启「所有文件访问」」(把用户引到权限设置里白转一圈)。改成先问 `StorageManager.storageVolumes` 的 `directory`，再退回两个常见挂载点；`getStorageRoots` 同步改成按卷列举 —— 改之前快捷入口里根本看不到 U 盘 (`getExternalFilesDirs` 只给已经有应用私有目录的卷)。
+- **SAF**：选 U 盘根 → `/mnt/media_rw/1231-100E`；选 `待定` 子目录 → `/mnt/media_rw/1231-100E/待定`，两个都进了媒体库并扫出 29 个入口。
+- **播放**：logcat 里 `START u0 {act=VIEW dat=content://com.lmc.localmediacenter.fileprovider/... typ=video/x-matroska}` → VLC 打开并播放 U 盘上的 `[2026.08] Re: …` 那集，说明 `file_paths.xml` 的 `<root-path>` 覆盖到外置卷。
+- **目录名**：`待定/动画/[1995.10] 新世纪福音战士 [タツノコプロ][GAINAX][BDRip 1080p HEVC-10bit AAC][zh-Hans][zh-Hant]` 这类中文 + 空格 + 方括号 + 日文的目录名扫出 29 部作品，详情页标题 / 标签 / 集数（78~85 集、5.3 GB）都对。
+- **扫描与失败**：U 盘库 29 入口 / 48 个目录冷扫 **787 ms** (冷启动 `am start -W` 1222~1260 ms)；`sm unmount` 后点「重新扫描」→ 首页红条「1231-100E：目录不存在」、空墙写明「媒体库现在读不了」，重新挂载后再扫即恢复 29 个入口。
+- **挂载广播收不到**：这台 ROM 上物理拔插 U 盘时，动态注册的接收器一条 `MEDIA_MOUNTED/UNMOUNTED` 都没收到 (拔插两次、含 `RECEIVER_EXPORTED` 对照，logcat 无记录；`sm unmount` 与 `am broadcast` 也都验证不了 —— 后者因为是受保护广播被系统拒发)。因此**没有**做「插拔后自动重扫」，改成两条可靠兜底：手动「重新扫描」，以及**上一轮扫描有错时回前台自动补扫一轮** (已单测；真机这条因设备锁屏没能跑完)。
 
 ## 明确不做
 

@@ -143,8 +143,13 @@ class AppState extends ChangeNotifier {
     // 回到前台 = 播放器没起来 (「打开方式」被取消)：丢掉待写的播放记录。
     player.noteAppForeground();
     final bool before = storage.granted;
+    // 上一轮有库没读成 (U 盘拔了 / 目录被删 / 权限被撤) 时，回前台也补一轮：
+    // 外置卷的挂载广播在部分 ROM 上收不到，「拔了再插、切回应用」这条最常见的
+    // 动作就靠这里兜住。没有错误时不动，免得每次切前台都白扫一遍大库。
+    final bool retryFailedScan = library.scanError != null;
     await storage.refresh();
-    if (!before && storage.granted && config.settings.libraries.isNotEmpty) {
+    if (config.settings.libraries.isNotEmpty &&
+        ((!before && storage.granted) || retryFailedScan)) {
       await library.rescan();
     }
   }

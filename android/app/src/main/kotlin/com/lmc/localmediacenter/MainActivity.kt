@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Environment
+import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.provider.Settings
@@ -24,7 +25,6 @@ import java.io.File
 class MainActivity : FlutterActivity() {
     private var folderResult: MethodChannel.Result? = null
     private var fileResult: MethodChannel.Result? = null
-
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
@@ -77,15 +77,26 @@ class MainActivity : FlutterActivity() {
         return false
     }
 
-    /// 内部存储与各外置存储的根目录，给「添加媒体库」的快捷入口用。
+    /// 内部存储与各外置卷 (U 盘 / SD 卡) 的根目录，给「添加媒体库」的快捷入口用。
+    ///
+    /// 用 `StorageManager.storageVolumes` 而不是 `getExternalFilesDirs`：后者只列出
+    /// 已经有应用私有目录的卷 —— 刚插上的 U 盘往往还不在里面 (本机实测：插着 U 盘时
+    /// 快捷入口只有内部存储，而用户想加的恰恰是刚插上的那块盘)。`directory` 需要
+    /// API 30 (minSdk 就是 30)，拿到的是 `/storage/1231-100E` 这种真实可读路径
+    /// (前提是有「所有文件访问」，添加入口本来就要求先拿到它)。
     private fun storageRoots(): List<String> {
         val roots = linkedSetOf<String>()
-        Environment.getExternalStorageDirectory()?.absolutePath?.let { roots.add(it) }
-        getExternalFilesDirs(null)?.forEach { dir ->
-            val path = dir?.absolutePath ?: return@forEach
-            val marker = path.indexOf("/Android/data/")
-            if (marker > 0) {
-                roots.add(path.substring(0, marker))
+        getSystemService(StorageManager::class.java)
+            ?.storageVolumes
+            ?.forEach { volume ->
+                if (volume.state != Environment.MEDIA_MOUNTED) return@forEach
+                val dir = volume.directory?.absolutePath ?: return@forEach
+                roots.add(dir)
+            }
+        // 兜底：拿不到 StorageVolume 列表的机器上退回老路，至少还能加内部存储。
+        if (roots.isEmpty()) {
+            Environment.getExternalStorageDirectory()?.absolutePath?.let {
+                roots.add(it)
             }
         }
         return roots.toList()
@@ -202,7 +213,14 @@ class MainActivity : FlutterActivity() {
     /// SAF 的 tree id → 真实文件路径。
     ///
     /// `DocumentsContract` 的 document id 形如 `primary:Movies/Anime` 或
-    /// `1A2B-3C4D:Anime`：`primary` 是内部存储，其余是外置存储的卷 id。
+    /// `1A2B-3C4D:Anime`：`primary` 是内部存储，其余是外置卷 (SD 卡 / U 盘) 的卷 id。
+    ///
+    /// **外置卷的挂载点不能按 `/storage/<卷 id>` 硬拼**：本机 (TB371FC / ZUI,
+    /// 2026-11-02 实测 U 盘 1231-100E) 应用能读的是 `/mnt/media_rw/1231-100E`，
+    /// `/storage/1231-100E` 根本不存在 —— 按 `/storage` 拼出来的路径一路传到
+    /// `canRead()` 就变成「这个位置读不了，请先开启「所有文件访问」」，把用户引到
+    /// 权限设置里白转一圈。这里改成问 `StorageManager` 要该卷的目录，再退回两个
+    /// 常见的挂载点。
     private fun treeUriToPath(uri: Uri): String? {
         val documentId = try {
             DocumentsContract.getTreeDocumentId(uri)
@@ -218,9 +236,28 @@ class MainActivity : FlutterActivity() {
         val root = when (volume) {
             "primary" -> Environment.getExternalStorageDirectory().absolutePath
             "home" -> File(Environment.getExternalStorageDirectory(), "Documents").absolutePath
-            else -> "/storage/$volume"
+            else -> volumeRoot(volume) ?: return null
         }
         return if (relative.isEmpty()) root else File(root, relative).absolutePath
+    }
+
+    /// 外置卷 id (例如 `1231-100E`) → 应用真正读得动的根目录。
+    ///
+    /// 先问 `StorageManager`：`StorageVolume.directory` 就是本机 vold 给出的真实挂载点
+    /// (内部存储 `/storage/emulated/0`、外置卷在有些 ROM 上是 `/storage/<卷 id>`，
+    /// 在这台机上是 `/mnt/media_rw/<卷 id>`)。拿不到就退回这两个常见位置，
+    /// 挑第一个存在的 —— 全都不是就当换算不出来 (Dart 侧会给出「手动输入路径」兜底)。
+    private fun volumeRoot(volumeId: String): String? {
+        getSystemService(StorageManager::class.java)
+            ?.storageVolumes
+            ?.firstOrNull { it.uuid?.equals(volumeId, ignoreCase = true) == true }
+            ?.directory
+            ?.absolutePath
+            ?.let { if (File(it).exists()) return it }
+        for (candidate in listOf("/storage/$volumeId", "/mnt/media_rw/$volumeId")) {
+            if (File(candidate).exists()) return candidate
+        }
+        return null
     }
 
     /// SAF 选中的文件先抄进应用缓存，再交给 Dart 侧按普通路径解析。

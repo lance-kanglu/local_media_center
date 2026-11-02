@@ -665,6 +665,10 @@ void main() {
     );
     expect(bar.color, AppTheme.errorColor, reason: '出错 = 红');
     expect(bar.message, contains('目录不存在'));
+    // 空墙文案不能写成「没有找到海报入口」——那像是在说库里真没东西，
+    // 实际是这一轮没读成 (U 盘拔了 / 目录被删 / 权限被撤)。
+    expect(find.text('媒体库现在读不了'), findsOneWidget);
+    expect(find.textContaining('重新扫描'), findsOneWidget);
   });
 
   testWidgets('旧配置里的标签名单被清空时给出提示，并把迁移结果落盘', (WidgetTester tester) async {
