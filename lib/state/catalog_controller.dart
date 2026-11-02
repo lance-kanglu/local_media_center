@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../models/home_stat.dart';
 import '../models/media_entry.dart';
 import '../models/media_episode.dart';
 import '../models/media_library.dart';
@@ -132,6 +133,24 @@ class CatalogController extends ChangeNotifier {
     }
     return _settings.update(
       (AppSettings current) => current.copyWith(sortMode: mode),
+    );
+  }
+
+  /// 显示 / 隐藏首页顶部工具条的一项统计，立即落盘。
+  ///
+  /// 四项允许全开也允许全关；顺序由 [HomeStat.values] 固定，这里刻意不提供
+  /// 调整顺序的入口。落盘的是「隐去哪几项」(见 `AppSettings.hiddenHomeStats`)。
+  Future<void> setHomeStatVisible(HomeStat stat, bool visible) {
+    final Set<HomeStat> hidden = <HomeStat>{
+      ..._settings.settings.hiddenHomeStats,
+    };
+    final bool changed = visible ? hidden.remove(stat) : hidden.add(stat);
+    if (!changed) {
+      return Future<void>.value();
+    }
+    return _settings.update(
+      (AppSettings current) =>
+          current.copyWith(hiddenHomeStats: Set<HomeStat>.unmodifiable(hidden)),
     );
   }
 

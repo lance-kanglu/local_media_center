@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/home_stat.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/player_kind.dart';
@@ -39,6 +40,8 @@ void main() {
     expect(result.settings.playerKind, PlayerKind.mpv);
     // 弹弹 play 的路径默认留空 = 按专用链注册项自动识别。
     expect(result.settings.dandanplayPath, '');
+    // 首页统计默认四项全显示 (隐去集合为空)，旧配置读出来也是这个状态。
+    expect(result.settings.hiddenHomeStats, isEmpty);
     expect(result.hasNotice, isFalse);
   });
 
@@ -82,6 +85,10 @@ void main() {
           label: '片名 · 第 01 集',
         ),
       ],
+      hiddenHomeStats: const <HomeStat>{
+        HomeStat.scanElapsed,
+        HomeStat.newEntries,
+      },
     );
     await store.save(saved);
 
@@ -113,6 +120,43 @@ void main() {
       1712345678000,
     );
     expect(loaded.watched.single.label, '片名 · 第 01 集');
+    // 首页统计的显隐一起往返：这里隐去的是「扫描用时」与「新增入口」两项。
+    expect(
+      loaded.hiddenHomeStats,
+      unorderedEquals(<HomeStat>[HomeStat.scanElapsed, HomeStat.newEntries]),
+    );
+  });
+
+  test('首页统计全部隐藏时读回来仍是全部隐藏，不会回落到全显示', () async {
+    await store.save(
+      const AppSettings(
+        hiddenHomeStats: <HomeStat>{
+          HomeStat.series,
+          HomeStat.entries,
+          HomeStat.scanElapsed,
+          HomeStat.newEntries,
+        },
+      ),
+    );
+
+    final AppSettings loaded = (await store.load()).settings;
+    // 空集合是「全显示」，所以全部隐藏必须是四个名字都在，不能被当成「没配置」。
+    expect(loaded.hiddenHomeStats, unorderedEquals(HomeStat.values));
+  });
+
+  test('旧配置没有首页统计的键时四项全显示，未知项被忽略', () {
+    // 版本 9 的配置里没有这个键：升级后不该凭空少掉任何一项。
+    final AppSettings legacy = AppSettings.fromJson(<String, dynamic>{
+      'version': 9,
+    });
+    expect(legacy.hiddenHomeStats, isEmpty);
+
+    // 手改配置写进未知项 / 非字符串时只收下当前枚举里有的那个。
+    final AppSettings edited = AppSettings.fromJson(<String, dynamic>{
+      'version': 10,
+      'hiddenHomeStats': <Object?>['series', 'nonsense', 42],
+    });
+    expect(edited.hiddenHomeStats, <HomeStat>{HomeStat.series});
   });
 
   test('字幕文件夹名剔除路径与列表分隔符，清空后退回默认名', () {

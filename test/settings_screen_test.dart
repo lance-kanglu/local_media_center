@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/app_info.dart';
+import 'package:local_media_center/models/home_stat.dart';
 import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/naming_rules.dart';
@@ -89,7 +90,9 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('设置页正常渲染媒体库、播放器、标签知识、命名规则与扫描规则五段', (WidgetTester tester) async {
+  testWidgets('设置页正常渲染媒体库、首页统计、播放器、标签知识、命名规则与扫描规则六段', (
+    WidgetTester tester,
+  ) async {
     final Directory library = Directory(
       '${sandbox.path}${Platform.pathSeparator}动画',
     )..createSync();
@@ -103,6 +106,7 @@ void main() {
     await pumpAt(tester, state, const SettingsScreen());
 
     expect(find.text('媒体库'), findsOneWidget);
+    expect(find.text('首页统计'), findsOneWidget);
     expect(find.text('播放器'), findsOneWidget);
     expect(find.text('标签知识'), findsOneWidget);
     expect(find.text('命名规则'), findsOneWidget);
@@ -112,6 +116,57 @@ void main() {
     expect(find.textContaining('未找到 mpv'), findsOneWidget);
     expect(find.text('添加媒体库'), findsOneWidget);
     expect(find.text('重新扫描'), findsOneWidget);
+  });
+
+  testWidgets('首页统计卡片在媒体库与播放器之间，四颗开关可全关全开并落盘', (WidgetTester tester) async {
+    final Directory library = Directory(
+      '${sandbox.path}${Platform.pathSeparator}动画',
+    )..createSync();
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    final AppState state = await makeState(tester, store: store);
+    await pumpAt(tester, state, const SettingsScreen());
+
+    // 位置：媒体库之后、播放器之前。
+    final double librariesTop = tester.getTopLeft(find.text('媒体库')).dy;
+    final double statsTop = tester.getTopLeft(find.text('首页统计')).dy;
+    final double playerTop = tester.getTopLeft(find.text('播放器')).dy;
+    expect(statsTop, greaterThan(librariesTop));
+    expect(statsTop, lessThan(playerTop));
+
+    Switch switchOf(HomeStat stat) => tester.widget<Switch>(
+      find.byKey(ValueKey<String>('home-stat-${stat.name}')),
+    );
+
+    // 默认四项全显示 (hiddenHomeStats 为空)。
+    for (final HomeStat stat in HomeStat.values) {
+      expect(switchOf(stat).value, isTrue, reason: '${stat.label} 默认显示');
+    }
+
+    // 逐项关掉：四项可以全部隐藏，每改一项都立即落盘。
+    for (final HomeStat stat in HomeStat.values) {
+      await tester.tap(find.byKey(ValueKey<String>('home-stat-${stat.name}')));
+      await tester.pumpAndSettle();
+    }
+    expect(
+      state.config.settings.hiddenHomeStats,
+      unorderedEquals(HomeStat.values),
+    );
+    expect(store.saveCount, HomeStat.values.length, reason: '每颗开关各落盘一次');
+
+    // 再逐项打开：又能回到全部显示。
+    for (final HomeStat stat in HomeStat.values) {
+      await tester.tap(find.byKey(ValueKey<String>('home-stat-${stat.name}')));
+      await tester.pumpAndSettle();
+    }
+    expect(state.config.settings.hiddenHomeStats, isEmpty);
+    for (final HomeStat stat in HomeStat.values) {
+      expect(switchOf(stat).value, isTrue, reason: '${stat.label} 已重新显示');
+    }
   });
 
   testWidgets('「重新扫描」与面板标题行的动作按钮同属一档样式', (WidgetTester tester) async {
@@ -745,12 +800,18 @@ void main() {
     expect(find.text('制作公司'), findsOneWidget);
     expect(find.text('压制 / 字幕组'), findsOneWidget);
 
-    // 添加一个压制组，立即落盘。
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('tag-group-input')),
-      'Mabors-Raws',
+    // 添加一个压制组，立即落盘。设置页现在有六段，标签知识被推到滚动区下方，
+    // 先把输入框与「添加」滚进视口再点，别让用例依赖整页高度。
+    final Finder groupInput = find.byKey(
+      const ValueKey<String>('tag-group-input'),
     );
-    await tester.tap(find.byKey(const ValueKey<String>('tag-group-add')));
+    final Finder groupAdd = find.byKey(const ValueKey<String>('tag-group-add'));
+    await tester.ensureVisible(groupInput);
+    await tester.pumpAndSettle();
+    await tester.enterText(groupInput, 'Mabors-Raws');
+    await tester.ensureVisible(groupAdd);
+    await tester.pumpAndSettle();
+    await tester.tap(groupAdd);
     await tester.pumpAndSettle();
 
     expect(state.config.settings.tagKnowledge.groups, contains('Mabors-Raws'));
@@ -758,11 +819,10 @@ void main() {
     expect(store.saveCount, greaterThan(0));
 
     // 重复添加给出提示而不是写进名单。
-    await tester.enterText(
-      find.byKey(const ValueKey<String>('tag-group-input')),
-      'mabors-raws',
-    );
-    await tester.tap(find.byKey(const ValueKey<String>('tag-group-add')));
+    await tester.enterText(groupInput, 'mabors-raws');
+    await tester.ensureVisible(groupAdd);
+    await tester.pumpAndSettle();
+    await tester.tap(groupAdd);
     await tester.pumpAndSettle();
     expect(
       state.config.settings.tagKnowledge.groups.where(
@@ -772,12 +832,13 @@ void main() {
     );
 
     // 删掉词条同样立即生效。
-    await tester.tap(
-      find.descendant(
-        of: find.byKey(const ValueKey<String>('tag-pool-group')),
-        matching: find.byIcon(Icons.close_rounded),
-      ),
+    final Finder groupTagClose = find.descendant(
+      of: find.byKey(const ValueKey<String>('tag-pool-group')),
+      matching: find.byIcon(Icons.close_rounded),
     );
+    await tester.ensureVisible(groupTagClose);
+    await tester.pumpAndSettle();
+    await tester.tap(groupTagClose);
     await tester.pumpAndSettle();
 
     expect(

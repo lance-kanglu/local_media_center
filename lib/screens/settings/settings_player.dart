@@ -13,6 +13,7 @@ import '../../widgets/control_slot.dart';
 import '../../widgets/control_text_field.dart';
 import '../../widgets/picker_actions.dart';
 import 'settings_panel.dart';
+import 'settings_switch_row.dart';
 
 /// 设置页的播放器面板：先选播放器，下面按选中的那一档显示它自己的设置。
 ///
@@ -216,7 +217,7 @@ class _PlayerSectionState extends State<PlayerSection> {
         const SizedBox(height: 18),
         const Divider(height: 1),
         const SizedBox(height: 8),
-        _SwitchRow(
+        SettingsSwitchRow(
           title: '播放时让 mpv 全屏',
           description:
               '以 --fullscreen=yes 启动 mpv，播放立刻铺满屏幕；'
@@ -225,7 +226,7 @@ class _PlayerSectionState extends State<PlayerSection> {
           value: settings.mpvFullscreen,
           onChanged: state.player.setMpvFullscreen,
         ),
-        _SwitchRow(
+        SettingsSwitchRow(
           title: '自动读取子目录里的外挂字幕',
           description:
               '把字幕所在子目录作为 --sub-file-paths 交给 mpv；'
@@ -567,59 +568,6 @@ class _StatusRow extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-/// 一行开关设置：左边标题与说明，右边开关。
-class _SwitchRow extends StatelessWidget {
-  const _SwitchRow({
-    required this.title,
-    required this.description,
-    required this.value,
-    required this.onChanged,
-    this.switchKey,
-  });
-
-  final String title;
-  final String description;
-  final bool value;
-  final ValueChanged<bool> onChanged;
-  final Key? switchKey;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  description,
-                  style: const TextStyle(
-                    fontSize: 11.5,
-                    height: 1.5,
-                    color: AppTheme.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 16),
-          Switch(key: switchKey, value: value, onChanged: onChanged),
-        ],
-      ),
     );
   }
 }

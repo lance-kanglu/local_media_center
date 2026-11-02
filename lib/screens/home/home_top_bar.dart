@@ -2,6 +2,7 @@ import '../../widgets/control_text_field.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../models/home_stat.dart';
 import '../../models/media_library.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
@@ -59,7 +60,6 @@ class _HomeTopBarState extends State<HomeTopBar> {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    final Duration? elapsed = state.library.lastScanElapsed;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(kPagePadding, 14, kPagePadding, 12),
@@ -83,9 +83,7 @@ class _HomeTopBarState extends State<HomeTopBar> {
             ),
           ),
           const SizedBox(width: 14),
-          Expanded(
-            child: _StatsText(state: state, elapsed: elapsed),
-          ),
+          Expanded(child: _StatsText(state: state)),
           const SizedBox(width: 16),
           _SearchField(controller: _controller, state: state),
           const SizedBox(width: 10),
@@ -114,10 +112,9 @@ class _HomeTopBarState extends State<HomeTopBar> {
 }
 
 class _StatsText extends StatelessWidget {
-  const _StatsText({required this.state, required this.elapsed});
+  const _StatsText({required this.state});
 
   final AppState state;
-  final Duration? elapsed;
 
   @override
   Widget build(BuildContext context) {
@@ -127,17 +124,20 @@ class _StatsText extends StatelessWidget {
         style: TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
       );
     }
-    final List<String> parts = <String>[
-      '${state.catalog.visibleSeries.length} 部作品',
-      '${state.library.totalEntryCount} 个海报入口',
-    ];
-    if (elapsed != null) {
-      parts.add('扫描用时 ${elapsed!.inMilliseconds} ms');
+    final Set<HomeStat> hidden = state.config.settings.hiddenHomeStats;
+    final List<String> parts = <String>[];
+    for (final HomeStat stat in HomeStat.values) {
+      if (hidden.contains(stat)) {
+        continue;
+      }
+      final String? text = _statText(stat);
+      if (text != null) {
+        parts.add(text);
+      }
     }
-    // 增量扫描的诊断：指纹命中、跳过解析的入口数。全量扫描时是 0，不占地方。
-    final int reused = state.library.report?.reusedEntryCount ?? 0;
-    if (reused > 0) {
-      parts.add('复用 $reused 个入口');
+    if (parts.isEmpty) {
+      // 四项全隐藏时什么都不画，顶栏其余控件原地不动。
+      return const SizedBox.shrink();
     }
     return Text(
       parts.join('  ·  '),
@@ -145,6 +145,22 @@ class _StatsText extends StatelessWidget {
       overflow: TextOverflow.ellipsis,
       style: const TextStyle(fontSize: 11.5, color: AppTheme.textSecondary),
     );
+  }
+
+  /// 一项统计的文字；数据还没出来 (没有扫描报告) 时返回 null，该项先不显示。
+  ///
+  /// 顺序由 [HomeStat.values] 决定，[build] 只按这个顺序收集，界面上不提供
+  /// 调整顺序的入口。
+  String? _statText(HomeStat stat) {
+    final ScanReport? report = state.library.report;
+    return switch (stat) {
+      HomeStat.series => '${state.catalog.visibleSeries.length} 部作品',
+      HomeStat.entries => '${state.library.totalEntryCount} 个海报入口',
+      HomeStat.scanElapsed =>
+        report == null ? null : '扫描用时 ${report.elapsed.inMilliseconds} ms',
+      HomeStat.newEntries =>
+        report == null ? null : '${report.newEntryCount} 个新增入口',
+    };
   }
 }
 

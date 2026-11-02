@@ -331,6 +331,13 @@ class ScanReport {
     (int sum, LibraryScanResult r) => sum + r.reusedEntryCount,
   );
 
+  /// 这次扫描里没有复用、重新解析过的入口数 —— 对用户就是「新增入口」。
+  ///
+  /// 全部入口都复用等于 0；首次扫描或解析上下文变了时等于 [totalEntries]。
+  /// 这里同时包含真正新出现的入口与内容变过 (指纹失效) 的入口，两者都得重解析，
+  /// 首页也只说「新增」这一层意思。
+  int get newEntryCount => totalEntries - reusedEntryCount;
+
   /// 判断媒体库路径能不能用：空串与「目录不存在」各给一句话，可用时返回 null。
   ///
   /// 只做一次同步 `stat`。异步版本 (`await dir.exists()`) 会让「添加媒体库」这条

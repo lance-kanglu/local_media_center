@@ -65,12 +65,15 @@ void main() {
     writeEntry(other);
     final ScanReport first = scan();
     expect(first.reusedEntryCount, 0);
+    // 首次扫描一个都没复用，两个入口都算「新增」。
+    expect(first.newEntryCount, 2);
     expect(first.libraries.single.entries, hasLength(2));
     expect(first.libraries.single.entryFingerprints, hasLength(2));
 
-    // 全部没变：全部复用，连解析产物都应是同一份内容。
+    // 全部没变：全部复用，连解析产物都应是同一份内容，新增入口为 0。
     final ScanReport second = scan(previous: first);
     expect(second.reusedEntryCount, 2);
+    expect(second.newEntryCount, 0);
     for (int i = 0; i < 2; i++) {
       expect(
         second.libraries.single.entries[i].toJson(),
@@ -78,10 +81,11 @@ void main() {
       );
     }
 
-    // 给一部加一集：只有它重解析，另一部照旧复用。
+    // 给一部加一集：只有它重解析，另一部照旧复用 —— 于是「新增」只有一个。
     writeFile('$other${Platform.pathSeparator}ep [02].mp4', <int>[0]);
     final ScanReport third = scan(previous: second);
     expect(third.reusedEntryCount, 1);
+    expect(third.newEntryCount, 1);
     final MediaEntry changed = third.libraries.single.entries.firstWhere(
       (MediaEntry e) => e.dirPath.contains('别的作品'),
     );
@@ -103,6 +107,8 @@ void main() {
     expect(second.libraries.single.entries.single.dirPath, contains('别的作品'));
     // 新入口没有指纹可命中，只有删掉的那条本来会「复用」—— 不该发生。
     expect(second.reusedEntryCount, 0);
+    // 换掉的那个入口要重新解析，对用户就是「1 个新增入口」。
+    expect(second.newEntryCount, 1);
   });
 
   test('语义范围内改文件名 / 大小 / mtime 都换指纹；范围外不动指纹', () {

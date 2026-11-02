@@ -78,7 +78,7 @@ lib/
     home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页
                                     #   权限缺失时用 storage_permission_pane.dart 占位
     detail_screen.dart + detail/    # 详情页：背景 / 主视觉 / 版本 / 选集
-    settings_screen.dart + settings/  # 设置页：媒体库 / 播放器 / 标签知识 / 命名规则 / 扫描规则
+    settings_screen.dart + settings/  # 设置页：媒体库 / 首页统计 / 播放器 / 标签知识 / 命名规则 / 扫描规则
                              #   + 顶栏的「关于」对话框 (settings_about_dialog.dart)
   widgets/                   # 跨屏复用组件 (PosterCard、FocusableCard、FocusRing、ControlSlot、ControlTextField、
                              #   EdgeCrop、MediaImage...)

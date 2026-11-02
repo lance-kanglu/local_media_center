@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../models/home_stat.dart';
 import '../models/media_library.dart';
 import '../models/naming_rules.dart';
 import '../models/player_kind.dart';
@@ -115,6 +116,7 @@ class AppSettings {
     this.namingRules = const NamingRules(),
     this.favorites = const <String>[],
     this.watched = const <WatchedMark>[],
+    this.hiddenHomeStats = const <HomeStat>{},
   });
 
   /// 用户指定的媒体库文件夹列表。
@@ -173,6 +175,12 @@ class AppSettings {
   /// [WatchedMark])，与续播逻辑完全无关 —— 标记不推进续播点，续播也不改标记。
   final List<WatchedMark> watched;
 
+  /// 首页顶部工具条里被隐去的统计项，空集合表示全部显示。
+  ///
+  /// 存「隐去哪几项」而不是「显示哪几项」：以后新增统计项时，旧配置与默认值
+  /// 都会自然把它当作显示，不会因为忘了同步一份「默认显示列表」而让新项默认消失。
+  final Set<HomeStat> hiddenHomeStats;
+
   static const int maxRecent = 24;
 
   /// 字幕文件夹名的默认值。
@@ -194,6 +202,7 @@ class AppSettings {
     NamingRules? namingRules,
     List<String>? favorites,
     List<WatchedMark>? watched,
+    Set<HomeStat>? hiddenHomeStats,
   }) {
     return AppSettings(
       libraries: libraries ?? this.libraries,
@@ -211,6 +220,7 @@ class AppSettings {
       namingRules: namingRules ?? this.namingRules,
       favorites: favorites ?? this.favorites,
       watched: watched ?? this.watched,
+      hiddenHomeStats: hiddenHomeStats ?? this.hiddenHomeStats,
     );
   }
 
@@ -241,7 +251,7 @@ class AppSettings {
   }
 
   Map<String, dynamic> toJson() => <String, dynamic>{
-    'version': 9,
+    'version': 10,
     'libraries': <Map<String, dynamic>>[
       for (final LibraryConfig library in libraries) library.toJson(),
     ],
@@ -262,6 +272,12 @@ class AppSettings {
     'favorites': favorites,
     'watched': <Map<String, dynamic>>[
       for (final WatchedMark mark in watched) mark.toJson(),
+    ],
+    // 按枚举顺序写，手改配置文件时看到的是与界面一致的四项，而不是集合的
+    // 插入顺序。
+    'hiddenHomeStats': <String>[
+      for (final HomeStat stat in HomeStat.values)
+        if (hiddenHomeStats.contains(stat)) stat.name,
     ],
   };
 
@@ -353,6 +369,23 @@ class AppSettings {
       }
     }
 
+    final Set<HomeStat> hiddenHomeStats = <HomeStat>{};
+    final Object? rawHiddenStats = json['hiddenHomeStats'];
+    if (rawHiddenStats is List) {
+      // 只认当前枚举里还有的项：手改配置写进旧项 / 错别字不会让首页统计整行消失。
+      for (final Object? item in rawHiddenStats) {
+        if (item is! String) {
+          continue;
+        }
+        for (final HomeStat stat in HomeStat.values) {
+          if (stat.name == item) {
+            hiddenHomeStats.add(stat);
+            break;
+          }
+        }
+      }
+    }
+
     return AppSettings(
       libraries: List<LibraryConfig>.unmodifiable(libraries),
       mpvPath: _readString(json, 'mpvPath', ''),
@@ -375,6 +408,7 @@ class AppSettings {
       namingRules: namingRules,
       favorites: List<String>.unmodifiable(favorites),
       watched: List<WatchedMark>.unmodifiable(watched),
+      hiddenHomeStats: Set<HomeStat>.unmodifiable(hiddenHomeStats),
     );
   }
 
@@ -388,6 +422,8 @@ class AppSettings {
   /// 版本 8 起多记「已看完的分集」 ([watched])，旧配置读到空表。
   /// 版本 9 起多记「用哪个播放器」 ([playerKind]) 与「手动指定的弹弹 play 路径」
   /// ([dandanplayPath])，旧配置读到 mpv + 空路径 (等于升级前的行为，也是自动识别)。
+  /// 版本 10 起多记「首页统计里隐去哪几项」 ([hiddenHomeStats])，旧配置读到空集合
+  /// (四项全部显示)。
   static int _configVersion(Map<String, dynamic> json) =>
       (json['version'] as num?)?.toInt() ?? 1;
 

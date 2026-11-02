@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/models/home_stat.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart'
     show DetailHero, debugExplorerRunner, explorerOpenArguments, openInExplorer;
@@ -430,9 +431,50 @@ void main() {
     // 图片解码在测试里被关掉，占位图也会渲染标题，所以标题文本出现两次。
     expect(find.text('SSSS.古立特'), findsNWidgets(2));
     expect(find.text('2 版'), findsOneWidget);
-    // 两个入口归并成一部作品，但统计里仍算两个海报入口。
+    // 两个入口归并成一部作品，但统计里仍算两个海报入口；首次扫描都没复用，
+    // 于是两项都算新增。
     expect(find.textContaining('1 部作品'), findsOneWidget);
     expect(find.textContaining('2 个海报入口'), findsOneWidget);
+    expect(find.textContaining('2 个新增入口'), findsOneWidget);
+  });
+
+  testWidgets('首页统计按设置项显隐，四项允许全部关掉', (WidgetTester tester) async {
+    // 只留「作品数」：其余三项都不该出现在顶栏那一行里。
+    final AppState partial = await bootState(
+      tester,
+      settings: AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+        hasCompletedFirstRun: true,
+        hiddenHomeStats: <HomeStat>{
+          HomeStat.entries,
+          HomeStat.scanElapsed,
+          HomeStat.newEntries,
+        },
+      ),
+    );
+    await pumpApp(tester, partial);
+
+    expect(find.textContaining('部作品'), findsOneWidget);
+    expect(find.textContaining('个海报入口'), findsNothing);
+    expect(find.textContaining('扫描用时'), findsNothing);
+    expect(find.textContaining('个新增入口'), findsNothing);
+
+    // 全部隐藏：整行不画任何统计，顶栏其余控件原地不动。
+    final AppState allHidden = await bootState(
+      tester,
+      settings: AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: library.path)],
+        hasCompletedFirstRun: true,
+        hiddenHomeStats: HomeStat.values.toSet(),
+      ),
+    );
+    await pumpApp(tester, allHidden);
+
+    expect(find.textContaining('部作品'), findsNothing);
+    expect(find.textContaining('个海报入口'), findsNothing);
+    expect(find.textContaining('扫描用时'), findsNothing);
+    expect(find.textContaining('个新增入口'), findsNothing);
+    expect(find.text('本地媒体中心'), findsOneWidget);
   });
 
   testWidgets('点击海报进入详情页，能看到两个版本与各自的集数', (WidgetTester tester) async {

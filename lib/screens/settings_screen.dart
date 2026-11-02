@@ -7,13 +7,14 @@ import '../theme/app_theme.dart';
 import 'page_layout.dart';
 import 'settings/settings_scan_rules.dart';
 import 'settings/settings_about_dialog.dart';
+import 'settings/settings_home_stats.dart';
 import 'settings/settings_libraries.dart';
 import 'settings/settings_naming.dart';
 import 'settings/settings_panel.dart';
 import 'settings/settings_player.dart';
 import 'settings/settings_tag_knowledge.dart';
 
-/// 设置页：媒体库管理 + 播放器 + 标签知识 + 命名规则 + 扫描规则。
+/// 设置页：媒体库管理 + 首页统计 + 播放器 + 标签知识 + 命名规则 + 扫描规则。
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -45,6 +46,8 @@ class SettingsScreen extends StatelessWidget {
                         const SizedBox(height: 22),
                       ],
                       const LibrariesSection(),
+                      const SizedBox(height: 22),
+                      const HomeStatsSection(),
                       const SizedBox(height: 22),
                       const PlayerSection(),
                       const SizedBox(height: 22),
