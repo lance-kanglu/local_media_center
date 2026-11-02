@@ -515,7 +515,7 @@ Directory resolveAppDataDirectory() {
   if (AppPlatform.isAndroid) {
     return AppPaths.dataDirectory;
   }
-  final Map<String, String> env = Platform.environment;
+  final Map<String, String> env = _environment;
   final String? appData = env['APPDATA'] ?? env['XDG_CONFIG_HOME'];
   if (appData != null && appData.trim().isNotEmpty) {
     return Directory('$appData${Platform.pathSeparator}local_media_center');
@@ -525,6 +525,20 @@ Directory resolveAppDataDirectory() {
     return Directory('$home${Platform.pathSeparator}.local_media_center');
   }
   return Directory.systemTemp;
+}
+
+Map<String, String>? _environmentOverride;
+
+Map<String, String> get _environment =>
+    _environmentOverride ?? Platform.environment;
+
+/// 仅测试使用：替换 [resolveAppDataDirectory] 读到的环境变量表。
+///
+/// 直连 `Platform.environment` 时那几条回退分支 (APPDATA / XDG_CONFIG_HOME /
+/// 用户主目录 / 临时目录) 只能靠真机环境成立，测试里换成替身才能逐档断言。
+@visibleForTesting
+void debugSetEnvironment(Map<String, String>? environment) {
+  _environmentOverride = environment;
 }
 
 /// 配置读写。零第三方依赖，直接落在 `%APPDATA%` 下。

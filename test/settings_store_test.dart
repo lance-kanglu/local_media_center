@@ -52,6 +52,50 @@ void main() {
     await expectLater(loading, completes);
   });
 
+  group('配置目录的解析 (resolveAppDataDirectory)', () {
+    tearDown(() => debugSetEnvironment(null));
+
+    test('APPDATA 优先，落到 local_media_center 子目录', () {
+      debugSetEnvironment(<String, String>{
+        'APPDATA': r'C:\Users\U\AppData\Roaming',
+      });
+      expect(
+        resolveAppDataDirectory().path,
+        '${r'C:\Users\U\AppData\Roaming'}${Platform.pathSeparator}'
+        'local_media_center',
+      );
+    });
+
+    test('没有 APPDATA 时用 XDG_CONFIG_HOME', () {
+      debugSetEnvironment(<String, String>{
+        'XDG_CONFIG_HOME': '/home/u/.config',
+      });
+      expect(
+        resolveAppDataDirectory().path,
+        '/home/u/.config${Platform.pathSeparator}local_media_center',
+      );
+    });
+
+    test('两个都没有时退回用户主目录下的隐藏目录', () {
+      debugSetEnvironment(<String, String>{'USERPROFILE': r'C:\Users\U'});
+      expect(
+        resolveAppDataDirectory().path,
+        '${r'C:\Users\U'}${Platform.pathSeparator}.local_media_center',
+      );
+    });
+
+    test('空串当作没设，环境变量全空时退回临时目录', () {
+      // 空串若被当成有效路径，配置会落到当前盘根目录下，重启后用户找不到。
+      debugSetEnvironment(<String, String>{
+        'APPDATA': '   ',
+        'XDG_CONFIG_HOME': '',
+        'USERPROFILE': ' ',
+        'HOME': '',
+      });
+      expect(resolveAppDataDirectory().path, Directory.systemTemp.path);
+    });
+  });
+
   test('没有配置文件时返回默认值，且不给任何告警', () async {
     final SettingsLoadResult result = await store.load();
     expect(result.settings.libraries, isEmpty);

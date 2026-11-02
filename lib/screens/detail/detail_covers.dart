@@ -141,6 +141,12 @@ class _CoverThumbState extends State<_CoverThumb> {
         ? AppTheme.accent.withValues(alpha: 0.65)
         : AppTheme.divider;
     // MouseRegion 管指针形状与悬停描边：悬停不切换预览 (v1.21 起)，切换只认点击与键盘焦点。
+    //
+    // **这一排刻意不进焦点系统** (与「标签知识」的标签胶囊同一个口径)：一版封面
+    // 十来张缩略图，每张都当焦点停靠点会让 Tab / 方向键在选集区之前先横穿十来格，
+    // 而它们覆盖的东西键盘本来就能到 —— 焦点落到选集卡片时预览跟着换、
+    // 「点缩略图」那条路还会滚到对应行再落焦点 (见 `detail_screen.dart`)。
+    // 这是产品决定，不是漏了焦点环。
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),

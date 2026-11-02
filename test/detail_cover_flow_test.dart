@@ -19,6 +19,7 @@ import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/focusable_card.dart';
 import 'package:local_media_center/widgets/media_image.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
 
@@ -404,6 +405,23 @@ void main() {
       after.focusNode?.debugLabel,
       endsWith('多封面作品 [02] (HEVC).mp4'),
       reason: '焦点节点按集身份 (文件路径) 持有，不是按集序号',
+    );
+  });
+
+  testWidgets('封面条缩略图不进焦点系统 (键盘换预览走选集卡片)', (WidgetTester tester) async {
+    // 产品决定：一版十来张缩略图不各占一个焦点停靠点 (与「标签知识」的标签胶囊
+    // 同一口径)。键盘用户换预览走选集卡片，见上面那条焦点用例。
+    final AppState state = await bootState(tester, settings());
+    await pumpApp(tester, state);
+    await openDetail(tester);
+
+    expect(
+      find.descendant(
+        of: find.byType(CoverStrip),
+        matching: find.byType(FocusableCard),
+      ),
+      findsNothing,
+      reason: '缩略图不该带焦点节点，否则 Tab 要先横穿整条封面条',
     );
   });
 

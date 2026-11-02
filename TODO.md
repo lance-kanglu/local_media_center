@@ -46,7 +46,7 @@
 
 19. ✅ **AGENTS「界面约定 (有测试守着)」段内有条目实际无测试**：① 「会换行的按钮组用 Wrap」没有窄窗溢出用例；② 「字体许可与关于声明必须保留」没有断言 `assets/fonts/LICENSE-HarmonyOS-Sans.txt` 存在、关于正文含字体声明。各补一条廉价用例，或把两条移出该段。顺带：同段说「详情页四个操作按钮」，实际是五个 (含「收藏」)，README 已写五个。
 
-20. **其余测试缺口 (按性价比)**：搜索 `_matches` 的五路命中只测了标题与标签 (`catalog_controller.dart:265`)；`resolveAppDataDirectory()` 的 APPDATA/回落分支全靠真机 (`settings_store.dart:514-528`)；封面条缩略图键盘不可达 (`detail_covers.dart:144-149` 只有 MouseRegion/GestureDetector) —— 要么套 `FocusableCard`，要么像标签胶囊那样写注释声明产品豁免。
+20. ✅ **其余测试缺口 (按性价比)**：搜索 `_matches` 的五路命中只测了标题与标签 (`catalog_controller.dart:265`)；`resolveAppDataDirectory()` 的 APPDATA/回落分支全靠真机 (`settings_store.dart:514-528`)；封面条缩略图键盘不可达 (`detail_covers.dart:144-149` 只有 MouseRegion/GestureDetector) —— 要么套 `FocusableCard`，要么像标签胶囊那样写注释声明产品豁免。
 
 21. **扫描热路径反复编译正则**：`baseNameOf` 每次调用编 2 个 (`lib/models/media_library.dart:88-95`)、`normalizedTitle` 每次 2 个 (`lib/models/media_meta.dart:123-128`)、`_splitTrailingNumber` 在封面排序比较器里被 O(n log n) 次调用 (`library_scanner.dart:1130-1141`)、指纹捕获每次 1 个 (`:688,1308`)。全量扫数千文件是数万次正则编译，与 v1.52「I/O 砍半」的方向相反。都提成 `static final`；`baseNameOf` 直接手写分隔符扫描。
 
