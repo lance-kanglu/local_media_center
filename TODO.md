@@ -14,7 +14,7 @@
 
 4. ✅ **详情页选集按下标打 key，切版本时状态串台**：`key: ValueKey<String>('episode-$i')` 与 `_episodeFocusNodes` 按下标持有 (`lib/screens/detail_screen.dart:63,257,266`)。切版本后第 i 集的 Element/State (悬停态、播放图标动画进度、焦点节点) 原样接盘给另一集；焦点停在第 5 集时切到 2 集的版本，节点连焦点一起掉出树，预览与焦点环错位。`continue_watching.dart` 已经用身份 key 修过同一类「槽位接盘」，这里漏了。key 与焦点节点都按集身份 (路径或 `dirPath|i`) 来。
 
-5. **`CoverBackdropLoader` 的 `ui.Codec` 从不 dispose**：`lib/services/cover_backdrop.dart:158-163` 里 source / baked / blurred / picture 都有 dispose，唯独 `instantiateImageCodec` 返回的 codec 没有 —— 没人持有它，与「图被 widget 持有所以交给 GC」的论述不是一回事。详情页连切封面时原生解码器堆积。`finally` 里补 `codec.dispose()`。
+5. ✅ **`CoverBackdropLoader` 的 `ui.Codec` 从不 dispose**：`lib/services/cover_backdrop.dart:158-163` 里 source / baked / blurred / picture 都有 dispose，唯独 `instantiateImageCodec` 返回的 codec 没有 —— 没人持有它，与「图被 widget 持有所以交给 GC」的论述不是一回事。详情页连切封面时原生解码器堆积。`finally` 里补 `codec.dispose()`。
 
 6. **`bakedGradient` 的缓存键只用 `hashCode`，碰撞即串图**：`lib/widgets/baked_gradient.dart:25-38` 拿 `Object.hash(...)` 当 Map 键，没有等值校验，两组不同渐变散列撞上时后到者拿到先到那张图 (海报渐隐/占位底色画错且不可复现)。改用 `(LinearGradient, int, int)` record 作键，或桶里存原对象比 `==`。
 

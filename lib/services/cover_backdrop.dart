@@ -155,12 +155,20 @@ class CoverBackdropLoader {
 
   static Future<CoverBackdrop> _build(String path) async {
     final Uint8List bytes = await File(path).readAsBytes();
+    // 解码器要显式释放：source / baked / blurred / picture 都有人管，唯独它没有
+    // 持有者 —— 与「图被 widget 持有所以交给 GC」不是一回事。详情页连切封面时
+    // 原生解码器会一个接一个堆着等终结器。
     final ui.Codec codec = await ui.instantiateImageCodec(
       bytes,
       targetWidth: decodedWidth,
     );
-    final ui.FrameInfo frame = await codec.getNextFrame();
-    final ui.Image source = frame.image;
+    final ui.Image source;
+    try {
+      final ui.FrameInfo frame = await codec.getNextFrame();
+      source = frame.image;
+    } finally {
+      codec.dispose();
+    }
     try {
       final int width = source.width;
       final int height = source.height;
