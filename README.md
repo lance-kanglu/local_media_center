@@ -50,7 +50,7 @@ flutter analyze
 
 ### Android 端 (真机)
 
-同一个 Flutter 工程里带一个 Android 壳 (`android/`)，目标是从 Android 11 起的平板 / 手机，锁定横屏、沉浸式全屏。界面与解析逻辑跟 Windows 端共用，差异只在系统边界：
+同一个 Flutter 工程里带一个 Android 壳 (`android/`)，目标是从 Android 11 起的平板 / 手机 (Android 14 与 15 真机上都验过，含 15 的强制 edge-to-edge)，锁定横屏、沉浸式全屏。界面与解析逻辑跟 Windows 端共用，差异只在系统边界：
 
 | 项目 | Android 端行为 |
 | --- | --- |
