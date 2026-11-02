@@ -93,9 +93,10 @@ class LibraryScanner {
   /// 「读不了的目录」最多留几个样本，理由同上。
   static const int maxUnreadableDirSamples = 200;
 
-  /// 目录列举的唯一入口。
+  /// 目录列举的底层入口 (原始实体，链接仍是 `Link`)。
   ///
-  /// 生产路径就是 `Directory.listSync(followLinks: false)`。抽出这一层是为了测试：
+  /// 生产路径就是 `Directory.listSync(followLinks: false)`。扫描一律经
+  /// [listResolved] 走它 —— 那一层才把链接按目标分类。抽出这一层是为了测试：
   /// 「有目录但读不了」在 Windows 上得改 ACL 才造得出来 (还会污染临时目录)，
   /// 而「读不了要分类说清楚」正是这批逻辑的要点 —— 测试用
   /// [debugSetDirectoryLister] 换成一个按路径抛 `FileSystemException` 的实现，
@@ -113,6 +114,58 @@ class LibraryScanner {
 
   static List<FileSystemEntity> _defaultListDirectory(Directory directory) {
     return directory.listSync(followLinks: false);
+  }
+
+  /// 列一个目录，并把符号链接 / 目录联接解析成它指向的 `Directory` / `File`。
+  ///
+  /// Windows 上 `listSync(followLinks: false)` 把 `mklink /J` 造出来的联接报成
+  /// `Link`，而扫描的判断只认 `Directory` / `File` —— 于是「`Thumbs` 是联接」的
+  /// 整部作品会从墙上消失，「入口目录是联接」时连跳过计数都没有，首页还会误报
+  /// 「这些目录缺少直接的 Thumbs 文件夹」。这里把每个 `Link` 按目标类型换成
+  /// `Directory` / `File`，**路径仍用链接自己的**：那是用户看得见的路径，也是
+  /// 能正常读的路径。
+  ///
+  /// 不用 `listSync(followLinks: true)`：目录成环时它会在系统调用里一直往下列、
+  /// 拿不到返回，环必须由扫描按真实路径自己断 (见 `_ScanContext` 的下探栈)。
+  ///
+  /// [onUnresolvable] 在某个链接解析失败时回调 (坏链接、目标被移走)，调用方按
+  /// 「读不了」记一笔 —— 静默跳过等于让链接再次「看不见」。
+  static List<FileSystemEntity> listResolved(
+    Directory directory, {
+    void Function(String path, FileSystemException error)? onUnresolvable,
+  }) {
+    final List<FileSystemEntity> children = listDirectory(directory);
+    final List<FileSystemEntity> resolved = <FileSystemEntity>[];
+    for (final FileSystemEntity child in children) {
+      if (child is! Link) {
+        resolved.add(child);
+        continue;
+      }
+      try {
+        resolved.add(_resolvedLink(child));
+      } on FileSystemException catch (error) {
+        onUnresolvable?.call(child.path, error);
+      }
+    }
+    return resolved;
+  }
+
+  /// 把一个链接换成「按目标类型分类、路径仍指向链接自己」的实体。
+  ///
+  /// 目标既不是目录也不是文件 (通常是目标已被删掉的悬空联接) 时抛
+  /// `FileSystemException`，交给 [listResolved] 记成读不了。
+  static FileSystemEntity _resolvedLink(Link link) {
+    final String target = link.resolveSymbolicLinksSync();
+    switch (FileSystemEntity.typeSync(target)) {
+      case FileSystemEntityType.directory:
+        return Directory(link.path);
+      case FileSystemEntityType.file:
+        return File(link.path);
+      case FileSystemEntityType.notFound:
+        throw FileSystemException('链接指向的目标不存在', link.path);
+      default:
+        throw FileSystemException('链接指向的不是文件或目录', link.path);
+    }
   }
 
   /// 入口目录内部再下探的层数。
@@ -503,7 +556,7 @@ class LibraryScanner {
 
     final List<FileSystemEntity> children;
     try {
-      children = listDirectory(entryDir);
+      children = listResolved(entryDir);
     } on FileSystemException {
       parts.sort();
       return _fnv1a64(parts.join('\n'));
@@ -526,7 +579,7 @@ class LibraryScanner {
     // 下探一层：与 [_collectMedia] 同一深度，更深的文件解析时不读。
     for (final Directory sub in subDirectories) {
       try {
-        for (final FileSystemEntity child in listDirectory(sub)) {
+        for (final FileSystemEntity child in listResolved(sub)) {
           if (child is File) {
             _addFingerprintFile(child, rootLength, parts);
           }
@@ -538,7 +591,7 @@ class LibraryScanner {
     // Thumbs 直下的封面：与 [_findCovers] 同一范围 (它只列一层)。
     if (thumbsDir != null) {
       try {
-        for (final FileSystemEntity child in listDirectory(thumbsDir)) {
+        for (final FileSystemEntity child in listResolved(thumbsDir)) {
           if (child is File) {
             _addFingerprintFile(child, rootLength, parts);
           }
@@ -637,100 +690,157 @@ class _ScanContext {
     );
   }
 
+  /// 列目录：链接按目标分类，坏链接按「读不了」记一笔 (见
+  /// [LibraryScanner.listResolved])。
+  List<FileSystemEntity> _childrenOf(Directory dir) {
+    return LibraryScanner.listResolved(dir, onUnresolvable: _noteBadLink);
+  }
+
+  /// 已经记过的坏链接路径。
+  ///
+  /// 入口目录会被列不止一次 (walk 与 `_collectMedia` 各一次，指纹那次不回调)，
+  /// 同一个悬空联接跟着记两笔，会把「N 个读不了」虚报成两倍。按路径去重。
+  final Set<String> _notedBadLinks = <String>{};
+
+  /// 记一笔「这个链接解析不了」。同一条链接只记一次。
+  void _noteBadLink(String path, FileSystemException error) {
+    if (_notedBadLinks.add(path)) {
+      _noteUnreadable(path, error);
+    }
+  }
+
+  /// 正在下探的目录的真实路径 (断环用)。进入时加入、退出时移除 —— 用下探栈
+  /// 而不是全局集合：两条不同的链接指向同一个真实目录时两边都该照常收录，
+  /// 只有「链接指回了正在下探的祖先」才是环。
+  final Set<String> _walkingRealPaths = <String>{};
+
+  /// 把一个目录压进下探栈，返回它的真实路径；已经在栈上 (成环) 时返回 null。
+  String? _enterDirectory(Directory dir) {
+    final String real = _realPathOf(dir);
+    if (!_walkingRealPaths.add(real)) {
+      return null;
+    }
+    return real;
+  }
+
+  /// 目录的真实路径。解析不出来 (目录刚被删、权限不足) 时退化成字面路径：
+  /// 断环在这种目录上失效，但 [LibraryScanner.maxDepth] 仍能兜底。
+  static String _realPathOf(Directory dir) {
+    try {
+      return dir.resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return dir.path;
+    }
+  }
+
   /// 递归遍历目录，命中海报入口即收集并停止深入。
   void walk(Directory dir, int depth, List<MediaEntry> out) {
     if (depth > LibraryScanner.maxDepth) {
       return;
     }
+    // 链接指回正在下探的祖先时，这条分支已经没有新东西可扫了 —— 直接放弃，
+    // 免得同一个真实目录被反复列到 maxDepth 才停 (成环时那是纯浪费)。
+    final String? realPath = _enterDirectory(dir);
+    if (realPath == null) {
+      return;
+    }
     scannedDirectories++;
 
-    final List<FileSystemEntity> children;
     try {
-      children = LibraryScanner.listDirectory(dir);
-    } on FileSystemException catch (error) {
-      // 读不了不等于扫不动：子目录抛异常只记一笔继续扫，库根抛异常才整库失败 ——
-      // 后者是「0 个入口」唯一需要解释的场景。
-      if (depth == 0) {
-        rootIssue = ScanIssue(
-          path: dir.path,
-          kind: ScanIssueKind.fromException(error),
-          message: error.osError?.message ?? error.message,
-        );
-      } else {
-        _noteUnreadable(dir.path, error);
-      }
-      return;
-    }
-
-    Directory? thumbsDir;
-    final List<Directory> subDirectories = <Directory>[];
-    bool hasVideo = false;
-    for (final FileSystemEntity child in children) {
-      if (child is Directory) {
-        final String name = baseNameOf(child.path);
-        if (name.toLowerCase() == 'thumbs') {
-          thumbsDir = child;
-        } else if (!_shouldSkipDirectory(child.path)) {
-          subDirectories.add(child);
+      final List<FileSystemEntity> children;
+      try {
+        children = _childrenOf(dir);
+      } on FileSystemException catch (error) {
+        // 读不了不等于扫不动：子目录抛异常只记一笔继续扫，库根抛异常才整库失败 ——
+        // 后者是「0 个入口」唯一需要解释的场景。
+        if (depth == 0) {
+          rootIssue = ScanIssue(
+            path: dir.path,
+            kind: ScanIssueKind.fromException(error),
+            message: error.osError?.message ?? error.message,
+          );
+        } else {
+          _noteUnreadable(dir.path, error);
         }
-      } else if (child is File &&
-          !hasVideo &&
-          EpisodeNameParser.isVideoFile(baseNameOf(child.path))) {
-        hasVideo = true;
+        return;
       }
-    }
 
-    if (thumbsDir != null) {
-      // 指纹先算：它只读文件元数据，比重解析 (图片头 + 逐个文件名解析) 便宜得多。
-      final String fingerprint = LibraryScanner.fingerprintOf(dir);
-      entryFingerprints[dir.path] = fingerprint;
-
-      // 指纹命中就整条复用：解析上下文没变 (调用方保证) 且语义范围内的文件
-      // 没动过，旧 MediaEntry 与现算的结果逐字段一致。
-      final Map<String, dynamic>? reuse =
-          previous[dir.path.toLowerCase()] as Map<String, dynamic>?;
-      if (reuse != null && reuse['fingerprint'] == fingerprint) {
-        final MediaEntry? entry = MediaEntry.fromJson(
-          Map<String, dynamic>.from(reuse['entry'] as Map),
-        );
-        if (entry != null) {
-          out.add(entry);
-          reusedEntryCount++;
-          return;
+      Directory? thumbsDir;
+      final List<Directory> subDirectories = <Directory>[];
+      bool hasVideo = false;
+      for (final FileSystemEntity child in children) {
+        if (child is Directory) {
+          final String name = baseNameOf(child.path);
+          if (name.toLowerCase() == 'thumbs') {
+            thumbsDir = child;
+          } else if (!_shouldSkipDirectory(child.path)) {
+            subDirectories.add(child);
+          }
+        } else if (child is File &&
+            !hasVideo &&
+            EpisodeNameParser.isVideoFile(baseNameOf(child.path))) {
+          hasVideo = true;
         }
       }
 
-      final MediaMeta meta = folderParser.parse(baseNameOf(dir.path));
-      // 作品名要交给集数解析：去掉方括号后，文件名里与它同名的那一段是作品名本身，
-      // 剩下的一段才是单集名称 (见 `EpisodeNameParser.parse`)。
-      final _CollectedMedia media = _collectMedia(dir, seriesTitle: meta.title);
-      final List<MediaCover> covers = _findCovers(thumbsDir);
-      if (covers.isNotEmpty || media.episodes.isNotEmpty) {
-        out.add(
-          MediaEntry(
-            dirPath: dir.path,
-            meta: meta,
-            covers: covers,
-            episodes: media.episodes,
-            modifiedAt: _modifiedAt(dir),
-            subtitleDirs: media.subtitleDirs,
-          ),
+      if (thumbsDir != null) {
+        // 指纹先算：它只读文件元数据，比重解析 (图片头 + 逐个文件名解析) 便宜得多。
+        final String fingerprint = LibraryScanner.fingerprintOf(dir);
+        entryFingerprints[dir.path] = fingerprint;
+
+        // 指纹命中就整条复用：解析上下文没变 (调用方保证) 且语义范围内的文件
+        // 没动过，旧 MediaEntry 与现算的结果逐字段一致。
+        final Map<String, dynamic>? reuse =
+            previous[dir.path.toLowerCase()] as Map<String, dynamic>?;
+        if (reuse != null && reuse['fingerprint'] == fingerprint) {
+          final MediaEntry? entry = MediaEntry.fromJson(
+            Map<String, dynamic>.from(reuse['entry'] as Map),
+          );
+          if (entry != null) {
+            out.add(entry);
+            reusedEntryCount++;
+            return;
+          }
+        }
+
+        final MediaMeta meta = folderParser.parse(baseNameOf(dir.path));
+        // 作品名要交给集数解析：去掉方括号后，文件名里与它同名的那一段是作品名本身，
+        // 剩下的一段才是单集名称 (见 `EpisodeNameParser.parse`)。
+        final _CollectedMedia media = _collectMedia(
+          dir,
+          seriesTitle: meta.title,
         );
+        final List<MediaCover> covers = _findCovers(thumbsDir);
+        if (covers.isNotEmpty || media.episodes.isNotEmpty) {
+          out.add(
+            MediaEntry(
+              dirPath: dir.path,
+              meta: meta,
+              covers: covers,
+              episodes: media.episodes,
+              modifiedAt: _modifiedAt(dir),
+              subtitleDirs: media.subtitleDirs,
+            ),
+          );
+        }
+        return;
       }
-      return;
-    }
 
-    if (hasVideo) {
-      // 没被收录的最常见原因就在这里：有视频，但没有 Thumbs。入口目录自己
-      // (走了上面那个 return) 与被跳过的系统目录都不会走到这一步。
-      skippedVideoDirCount++;
-      if (skippedVideoDirs.length < LibraryScanner.maxSkippedVideoDirSamples) {
-        skippedVideoDirs.add(dir.path);
+      if (hasVideo) {
+        // 没被收录的最常见原因就在这里：有视频，但没有 Thumbs。入口目录自己
+        // (走了上面那个 return) 与被跳过的系统目录都不会走到这一步。
+        skippedVideoDirCount++;
+        if (skippedVideoDirs.length <
+            LibraryScanner.maxSkippedVideoDirSamples) {
+          skippedVideoDirs.add(dir.path);
+        }
       }
-    }
 
-    for (final Directory sub in subDirectories) {
-      walk(sub, depth + 1, out);
+      for (final Directory sub in subDirectories) {
+        walk(sub, depth + 1, out);
+      }
+    } finally {
+      _walkingRealPaths.remove(realPath);
     }
   }
 
@@ -744,10 +854,18 @@ class _ScanContext {
     final List<MediaEpisode> collected = <MediaEpisode>[];
     final Set<String> subtitleDirs = <String>{};
 
+    // 链接可能把同一个真实目录指两遍 (`SP` 指回入口目录本身)：按真实路径去重，
+    // 否则同一集会被列两遍 —— 下探只有一层，去重用一个集合就够 (不必像 walk
+    // 那样维护下探栈)。
+    final Set<String> visited = <String>{};
+
     void visit(Directory dir, int level) {
+      if (!visited.add(_realPathOf(dir))) {
+        return;
+      }
       final List<FileSystemEntity> children;
       try {
-        children = LibraryScanner.listDirectory(dir);
+        children = _childrenOf(dir);
       } on FileSystemException catch (error) {
         _noteUnreadable(dir.path, error);
         return;
@@ -817,7 +935,7 @@ class _ScanContext {
   List<MediaCover> _findCovers(Directory thumbs) {
     final List<FileSystemEntity> children;
     try {
-      children = LibraryScanner.listDirectory(thumbs);
+      children = _childrenOf(thumbs);
     } on FileSystemException catch (error) {
       _noteUnreadable(thumbs.path, error);
       return const <MediaCover>[];

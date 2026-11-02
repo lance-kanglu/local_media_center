@@ -34,7 +34,7 @@
 
 **注意**：`NamingRules.defaults` 的判据数据不用改 (改的是解析器取用哪一段)，所以「与 v1.19 完全一致」这条不破；但要同步改两处旧说法：AGENTS.md 里「四位数的方括号 (`[1080]`) 算年份 / 分辨率而不是集数」，以及 `lib/services/episode_name_parser.dart:122` 那句注释 —— 它们和新行为直接矛盾，不改会让下一个人以为实现错了。
 
-### 2. Windows 符号链接 / 目录联接不可见
+### ✅ 2. Windows 符号链接 / 目录联接不可见 (已修)
 
 **现状**：`LibraryScanner.listDirectory` 用 `listSync(followLinks: false)` (`lib/services/library_scanner.dart:114`)，而扫描的三处判断只认 `child is Directory` / `child is File` (`:668`、`:756`、`:787`)，没有 `Link` 分支。
 

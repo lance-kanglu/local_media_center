@@ -42,7 +42,8 @@ lib/
                              #   LibraryConfig / ResumePoint / PlayerKind
   services/
     library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)；
-                             #   顺带数出「有视频但缺 Thumbs」的未收录目录
+                             #   顺带数出「有视频但缺 Thumbs」的未收录目录；
+                             #   符号链接 / 目录联接按目标解析，环按下探栈断
     folder_name_parser.dart  # [1995.10] 标题 [标签]... 解析 (判据见 NamingRules)
     episode_name_parser.dart # 集数、单集名称与标记解析 (判据见 NamingRules)
     mpv_launcher.dart        # mpv 探测、命令行组装、PE 头 Subsystem 检查；
