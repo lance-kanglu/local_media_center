@@ -2,6 +2,16 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.51
+
+**首页排序与统计都能自己调了，Android 也能长按标记已看完**：
+
+- **首页排序控件重做**：自绘的 `PopupMenuButton` 换成设置页同款的 `ControlDropdown` (右侧同一颗线性 V 形)，保留下拉左侧的排序图标；四项名称改为「标题拼音 / 最近首播 / 最早首播 / 最近修改」。控件按内容收缩到 124 × 36，展开的菜单与它同宽、左右边界对齐。
+- **首页统计可配置**：「设置 → 首页统计」(媒体库与播放器之间) 的四颗开关分别控制作品数 / 海报入口 / 扫描用时 / 新增入口的显隐，允许全关也允许全开；顺序由 `HomeStat.values` 固定，不提供调整入口。第四项由「复用 N 个入口」改成「N 个新增入口」= 总入口 − 复用入口，全部命中时显示 0 而不是隐藏 (旧配置没有这个键时读到空集合，四项全显示)。
+- **Android 长按标记已看完**：选集卡片长按切换，与右键 / E 键共用同一个回调，长按补一下 `HapticFeedback.selectionClick` 轻触觉。Android 首次打开有选集的详情页会弹一次「长按选集可标记「已看完」」，弹过即记账 (`watchedHintShown`)，之后进出详情页不再弹；桌面端不弹。
+- **Android release 签名**：release 包改用自己的 PKCS12 密钥 (`android/key.properties`，keystore 放仓库外) 签名，缺失时回退 debug 密钥；用同一密钥打的 split arm64 包覆盖安装后，媒体库配置与扫描缓存原样保留。换密钥等于换应用身份，已装包只能卸载重装。
+- **分 ABI 打包脚本**：新增 `utils/build-droid.cmd` 与 `utils/build-droid.sh` (Git Bash / WSL / Linux / macOS)，跑 `flutter build apk --release --split-per-abi`、列出三个产物并自动打开目录。
+
 ### v1.50
 
 **Android 端从「能跑」收口到「能用」**：在 Android 14 (TB371FC) 与 Android 15 (iPlay60 mini Turbo) 两台真机上，把本机媒体、外置存储、权限与播放记录逐项验过，修掉挡路的问题：
