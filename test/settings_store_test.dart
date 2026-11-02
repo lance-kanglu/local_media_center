@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,6 +10,17 @@ import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/models/watched_mark.dart';
 import 'package:local_media_center/services/settings_store.dart';
+import 'package:local_media_center/state/settings_controller.dart';
+
+/// 读取挂在一个 Future 上的配置仓库：用来把「读着读着控制器被销毁」摆到台面上。
+class _PendingLoadStore extends SettingsStore {
+  _PendingLoadStore(this.pending);
+
+  final Future<SettingsLoadResult> pending;
+
+  @override
+  Future<SettingsLoadResult> load() => pending;
+}
 
 void main() {
   late Directory dir;
@@ -23,6 +35,21 @@ void main() {
     if (dir.existsSync()) {
       dir.deleteSync(recursive: true);
     }
+  });
+
+  test('配置读回来时控制器已销毁：不再通知 (也不炸)', () async {
+    // 退出应用 / 测试 teardown 时读配置还在路上是常态：对已销毁的
+    // ChangeNotifier 通知会触发 debug 断言。
+    final Completer<SettingsLoadResult> pending =
+        Completer<SettingsLoadResult>();
+    final SettingsController controller = SettingsController(
+      store: _PendingLoadStore(pending.future),
+    );
+    final Future<void> loading = controller.load();
+    controller.dispose();
+    pending.complete(const SettingsLoadResult(settings: AppSettings()));
+
+    await expectLater(loading, completes);
   });
 
   test('没有配置文件时返回默认值，且不给任何告警', () async {

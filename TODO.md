@@ -32,7 +32,7 @@
 
 12. ✅ **`_scanOneLibrary` 的错误返回路径丢掉已积累的指纹与诊断**：`lib/services/library_scanner.dart:592-609` 两个出错返回只带 entries/error，`entryFingerprints`、`unreadableDirs`、`skippedVideoDirs`、`reusedKeys` 全回落空值 —— 一旦走到，部分入口静默消失 + 诊断清零。错误路径也从 `context` 带全。
 
-13. **三个控制器缺 `_disposed` 守卫**：`library_controller.dart:207-211,237-247` (扫描回调与补扫递归)、`player_controller.dart:180` (探测 await 之后)、`settings_controller.dart:38,44` 都会在跨 await 后 `notifyListeners()`；`watched_controller.dart:54` 已经用 `_disposed` 防同一问题，没贯彻到全部。应用退出 / 测试 teardown 时 debug 断言崩溃。统一补守卫。
+13. ✅ **三个控制器缺 `_disposed` 守卫**：`library_controller.dart:207-211,237-247` (扫描回调与补扫递归)、`player_controller.dart:180` (探测 await 之后)、`settings_controller.dart:38,44` 都会在跨 await 后 `notifyListeners()`；`watched_controller.dart:54` 已经用 `_disposed` 防同一问题，没贯彻到全部。应用退出 / 测试 teardown 时 debug 断言崩溃。统一补守卫。
 
 14. **`MpvLauncher.detect()` 整条探测链无单测**：`test/mpv_launcher_test.dart` 只测 `buildArguments / versionLine / subtitleDirsFor / isConsoleSubsystem / whereExecutable` 单个原语，`detect()` 的「preferred 回退 → where → 常见安装位置 → mpv.com 换 mpv.exe」分支零覆盖 (设置页「自动」定位不到 mpv 是最常见故障点)。给文件存在性判定与候选环境留注入缝，补分支用例。顺带把 `_verifyMpv` 起真进程的路径也改成可注入 handler，与弹弹 play 的「验证」对称。
 

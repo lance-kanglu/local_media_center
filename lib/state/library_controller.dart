@@ -47,6 +47,12 @@ class LibraryController extends ChangeNotifier {
   String? _scanStatus;
   String? _scanError;
 
+  /// 已经销毁：扫描 (跨 await) 与补扫递归收尾时不许再 [notifyListeners]。
+  ///
+  /// 对已销毁的 `ChangeNotifier` 通知会触发 debug 断言；应用退出与测试 teardown
+  /// 时扫描回调恰好还在路上就是这条路径。
+  bool _disposed = false;
+
   ScanReport? get report => _report;
 
   /// 媒体库清单 (含停用的)，由配置域代管、这里给出领域视图。
@@ -152,7 +158,9 @@ class LibraryController extends ChangeNotifier {
       return false;
     }
     _report = cached;
-    notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+    }
     return true;
   }
 
@@ -205,6 +213,9 @@ class LibraryController extends ChangeNotifier {
       final ScanReport report = await _scanHandler(
         libraries,
         onProgress: (int index, LibraryScanResult result) {
+          if (_disposed) {
+            return;
+          }
           _scanStatus =
               '正在扫描 ${result.library.displayName} (${index + 1}/${enabled.length})';
           notifyListeners();
@@ -237,7 +248,12 @@ class LibraryController extends ChangeNotifier {
     } finally {
       _scanning = false;
       _scanStatus = null;
-      notifyListeners();
+      if (!_disposed) {
+        notifyListeners();
+      }
+    }
+    if (_disposed) {
+      return;
     }
 
     // 扫描期间配置变过：这一轮的结果已经过期，补一轮把墙修回来。不这么做的话，
@@ -444,6 +460,12 @@ class LibraryController extends ChangeNotifier {
         ? ''
         : '，例如 ${result.unreadableDirs.first.path}';
     return '扫描时有 ${result.unreadableDirCount} 个目录读不了 ($kinds)$sample，结果可能不完整';
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   static String _normalizePath(String path) {

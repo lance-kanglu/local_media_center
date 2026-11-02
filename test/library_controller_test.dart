@@ -320,6 +320,38 @@ void main() {
     expect(scans, 2, reason: '一切正常时切前台不该再扫一遍大库');
   });
 
+  test('扫描结果回来时控制器已销毁：不再通知，也不补扫', () async {
+    // 退出应用 / 测试 teardown 时扫描还在路上是常态。对已销毁的 ChangeNotifier
+    // 通知会触发 debug 断言，所以收尾与进度回调都要先看 _disposed。
+    final Completer<ScanReport> pending = Completer<ScanReport>();
+    int scans = 0;
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/media')],
+        hasCompletedFirstRun: true,
+      ),
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) {
+            scans++;
+            return pending.future;
+          },
+    );
+    await state.config.load();
+
+    final Future<void> scanning = state.library.rescan();
+    state.library.dispose();
+    pending.complete(emptyReport());
+
+    await expectLater(scanning, completes, reason: '销毁后收尾不该抛断言');
+    expect(scans, 1, reason: '已经销毁就不该再补扫一轮');
+  });
+
   test('把 Android 系统目录填成媒体库时直接拦住，不留一个 0 入口的库', () async {
     // `Android/data`、`Android/obb` 在 Android 11+ 上读不了，扫出来只会是空墙。
     // 拦住不必等文件系统：判据在路径文本上 (见 LibraryScanner.isSystemDirectoryPath)。

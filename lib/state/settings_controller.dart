@@ -17,6 +17,12 @@ class SettingsController extends ChangeNotifier {
   String? _configNotice;
   Future<void> _persistQueue = Future<void>.value();
 
+  /// 已经销毁：跨 await 的 [load] 收尾时不许再 [notifyListeners]。
+  ///
+  /// 对已销毁的 `ChangeNotifier` 通知会触发 debug 断言；应用退出 / 测试 teardown
+  /// 时读配置恰好还在路上就是这条路径。
+  bool _disposed = false;
+
   /// 当前配置快照。
   AppSettings get settings => _settings;
 
@@ -35,13 +41,17 @@ class SettingsController extends ChangeNotifier {
       // 否则下次启动还会读到旧名单、再提示一遍。
       await _persist();
     }
-    notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+    }
   }
 
   /// 用 [mutate] 换出新配置，通知界面并落盘；返回的 Future 在落盘完成后结束。
   Future<void> update(AppSettings Function(AppSettings current) mutate) async {
     _settings = mutate(_settings);
-    notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+    }
     await _persist();
   }
 
@@ -55,6 +65,12 @@ class SettingsController extends ChangeNotifier {
       return settings;
     }
     return settings.copyWith(playerKind: PlayerKind.fallback);
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   /// 把保存动作串成队列，避免两次写入交叠出半个 JSON；

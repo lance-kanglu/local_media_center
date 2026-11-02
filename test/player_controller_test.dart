@@ -488,4 +488,21 @@ void main() {
     expect(player.mpvExecutable, r'C:\新的\mpv.exe');
     expect(player.mpvIsConsoleBuild, isFalse);
   });
+
+  test('探测回来时控制器已销毁：不再通知 (也不炸)', () async {
+    // 退出应用 / 测试 teardown 时 where.exe 还在路上是常态：对已销毁的
+    // ChangeNotifier 通知会触发 debug 断言。
+    final Completer<String?> pending = Completer<String?>();
+    final PlayerController player = PlayerController(
+      SettingsController(store: InMemorySettingsStore(const AppSettings())),
+      detectHandler: (String preferred) => pending.future,
+      watchLater: FakeWatchLaterStore(),
+    );
+
+    final Future<void> detecting = player.detect();
+    player.dispose();
+    pending.complete(r'C:ake\mpv.exe');
+
+    await expectLater(detecting, completes);
+  });
 }

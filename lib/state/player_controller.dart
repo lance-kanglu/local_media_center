@@ -75,6 +75,12 @@ class PlayerController extends ChangeNotifier {
   /// 探测请求的序号：只有最新一轮的结果才作数，见 [detect]。
   int _detectRequest = 0;
 
+  /// 已经销毁：探测跨 await 之后不许再 [notifyListeners]。
+  ///
+  /// 对已销毁的 `ChangeNotifier` 通知会触发 debug 断言；应用退出与测试 teardown
+  /// 时探测 (where.exe / reg.exe) 恰好还在路上就是这条路径。
+  bool _disposed = false;
+
   /// 当前选中的播放器。
   PlayerKind get kind => _settings.settings.playerKind;
 
@@ -163,19 +169,21 @@ class PlayerController extends ChangeNotifier {
     // Android 只有「交给系统」一档，没有可探测的外部程序；探测只会白跑
     // `where` / `reg` 两条必然失败的命令。
     if (AppPlatform.isAndroid) {
-      notifyListeners();
+      if (!_disposed) {
+        notifyListeners();
+      }
       return;
     }
     switch (settings.playerKind) {
       case PlayerKind.mpv:
         final String? executable = await _detectHandler(settings.mpvPath);
-        if (request != _detectRequest) {
+        if (request != _detectRequest || _disposed) {
           return;
         }
         _mpvExecutable = executable;
         if (executable != null) {
           final bool consoleBuild = await _consoleCheckHandler(executable);
-          if (request != _detectRequest) {
+          if (request != _detectRequest || _disposed) {
             return;
           }
           _mpvConsoleBuild = consoleBuild;
@@ -185,14 +193,16 @@ class PlayerController extends ChangeNotifier {
         final DandanplayProbe probe = await _dandanplayProbeHandler(
           settings.dandanplayPath,
         );
-        if (request != _detectRequest) {
+        if (request != _detectRequest || _disposed) {
           return;
         }
         _dandanplayProbe = probe;
       case PlayerKind.system:
         break;
     }
-    notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+    }
   }
 
   /// 换播放器；换完按新播放器重新探测一遍。
@@ -504,6 +514,7 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     // 关掉时还没确认的记录直接丢掉：没落盘就是没记，宁缺毋滥。
     _confirmation.dispose();
     super.dispose();
