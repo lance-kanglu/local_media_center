@@ -6,7 +6,7 @@
 
 ## 一、正确性缺陷 (用户能感知，值得先修)
 
-1. **扫描缓存丢 `reusedEntryCount`，冷启动时「新增入口」虚报为全部入口数**：`LibraryScanResult.toJson` 不写这个字段、`fromJson` 也不还原 (`lib/models/media_library.dart:236-298`)，而 `ScanReport.newEntryCount = totalEntries - reusedEntryCount` (`:339`)。缓存载入后 `reusedEntryCount` 恒为 0，于是每次开程序、后台重扫完成之前，首页顶栏的「N 个新增入口」里 N 就是入口总数。`fromJson` 连 `parseContext` 都认真还原了，唯独漏它。补进 JSON 往返即可。
+1. ✅ **扫描缓存丢 `reusedEntryCount`，冷启动时「新增入口」虚报为全部入口数**：`LibraryScanResult.toJson` 不写这个字段、`fromJson` 也不还原 (`lib/models/media_library.dart:236-298`)，而 `ScanReport.newEntryCount = totalEntries - reusedEntryCount` (`:339`)。缓存载入后 `reusedEntryCount` 恒为 0，于是每次开程序、后台重扫完成之前，首页顶栏的「N 个新增入口」里 N 就是入口总数。`fromJson` 连 `parseContext` 都认真还原了，唯独漏它。补进 JSON 往返即可。
 
 2. **按首播排序在「同年同月」时返回 0，违反自己注释里的全序约定**：`_byYearAsc` / `_byYearDesc` (`lib/state/catalog_controller.dart:335-370`) 注释写「其次按月，最后按标题」，实际同月即 `return 0`，`_byTitle` 只在双年份缺失分支才用上。同一季度首播的一簇作品互相 tie，相对顺序退化为分组插入序，增删作品或重扫后墙内顺序可能整体重排。`TextCollator` 自己都为等值补了 tie-break，这两处破坏了同一条约定；`_byTitle` 对同名不同年份的重制版也返回 0。month 比较为 0 时落到标题、标题再以 `series.id` 兜底。
 

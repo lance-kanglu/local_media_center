@@ -247,6 +247,7 @@ class LibraryScanResult {
       for (final ScanIssue issue in unreadableDirs) issue.toJson(),
     ],
     'entryFingerprints': Map<String, String>.from(entryFingerprints),
+    'reusedEntryCount': reusedEntryCount,
   };
 
   static LibraryScanResult? fromJson(Map<String, dynamic> json) {
@@ -295,6 +296,7 @@ class LibraryScanResult {
           if (ScanIssue.fromJson(item) case final ScanIssue issue) issue,
       ],
       entryFingerprints: fingerprints,
+      reusedEntryCount: (json['reusedEntryCount'] as num?)?.toInt() ?? 0,
     );
   }
 

@@ -75,6 +75,7 @@ void main() {
             kind: ScanIssueKind.permissionDenied,
           ),
         ],
+        reusedEntryCount: 1,
       ),
       const LibraryScanResult(
         library: LibraryConfig(path: r'E:\备份'),
@@ -116,6 +117,10 @@ void main() {
       );
       expect(loaded.libraries.first.skippedVideoDirCount, 2);
       expect(loaded.libraries.first.unreadableDirCount, 1);
+      // 复用数漏了往返的话，冷启动期间「新增入口」会虚报成入口总数。
+      expect(loaded.libraries.first.reusedEntryCount, 1);
+      expect(loaded.reusedEntryCount, 1);
+      expect(loaded.newEntryCount, 0);
       expect(
         loaded.libraries.first.unreadableDirs.single.kind,
         ScanIssueKind.permissionDenied,
