@@ -6,6 +6,7 @@ import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
+import 'package:local_media_center/screens/detail/detail_episodes.dart';
 import 'package:local_media_center/services/library_scanner.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/player_launcher.dart';
@@ -48,6 +49,16 @@ void disableRealImageLoading() {
 void enableRealImageLoading() {
   debugSkipMediaImageLoading = false;
 }
+
+/// 找详情页选集网格里文件名是 [fileName] 的那张卡片。
+///
+/// 卡片的 key 是集身份 (文件路径) 而不是下标 —— 切版本时不能让上一版第 i 集的
+/// Element 状态 (悬停态、播放图标动画、焦点节点) 接盘给这一版的第 i 集。
+/// 用例通常只认「哪一集」，按文件名找不依赖目录路径。
+Finder episodeTileNamed(String fileName) => find.byWidgetPredicate(
+  (Widget widget) =>
+      widget is EpisodeTile && widget.episode.fileName == fileName,
+);
 
 /// 内存版配置仓库，widget 测试用它彻底避开真实文件系统。
 ///

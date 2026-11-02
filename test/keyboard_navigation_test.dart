@@ -260,7 +260,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DetailScreen), findsOneWidget);
 
-    final Finder tile = find.byKey(const ValueKey<String>('episode-1'));
+    final Finder tile = episodeTileNamed('${titles.first} [02].mp4');
     await focusCard(tester, tile);
     expect(focusNodeOf(tester, tile).hasPrimaryFocus, isTrue);
 
@@ -280,7 +280,7 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
 
-    final Finder tile = find.byKey(const ValueKey<String>('episode-0'));
+    final Finder tile = episodeTileNamed('${titles.first} [01].mp4');
 
     // 先用鼠标在空白处点一下：高亮模式切到 touch，与平时用鼠标操作过之后一样
     // (前面那次 Enter 已经把模式切成 traditional，所以这里必须先点一下)。

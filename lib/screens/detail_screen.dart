@@ -55,12 +55,15 @@ class _DetailScreenState extends State<DetailScreen> {
   /// 选集网格的 key：点封面条时靠它拿到 `RenderSliverGrid`，算要滚到哪一行。
   final GlobalKey _gridKey = GlobalKey();
 
-  /// 每一集的焦点节点，按需增长 (下标就是集序号)。
+  /// 每一集的焦点节点，按集身份 (文件路径) 持有。
   ///
   /// 点封面缩略图是「定位到这几集」：滚到位之后再把焦点落到那一集上，键盘接着从那儿走。
   /// 节点只增不减、页面销毁时统一 dispose —— 换版本时集数会变，若在 build 里销毁多余的
   /// 节点，那些还挂在旧卡片上的节点会在同一帧里被用到，抛「used after being disposed」。
-  final List<FocusNode> _episodeFocusNodes = <FocusNode>[];
+  ///
+  /// 按路径而不是下标：切版本后同一个下标是另一集，按下标接盘会把焦点与预览
+  /// 接到不相干的集上 (v1.22 之前选集卡片的 key 也踩过同一形态)。
+  final Map<String, FocusNode> _episodeFocusNodes = <String, FocusNode>{};
 
   /// 已经预热过封面的版本 (`系列 id#版本序号`)。
   String? _prefetchedVersion;
@@ -77,7 +80,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
   @override
   void dispose() {
-    for (final FocusNode node in _episodeFocusNodes) {
+    for (final FocusNode node in _episodeFocusNodes.values) {
       node.dispose();
     }
     _scrollController.dispose();
@@ -221,6 +224,7 @@ class _DetailScreenState extends State<DetailScreen> {
                         onTap: (int coverIndex) {
                           _pointAt(coverIndex);
                           _scrollToEpisode(
+                            episodes,
                             entry.firstEpisodeOfCover(coverIndex),
                           );
                         },
@@ -254,7 +258,9 @@ class _DetailScreenState extends State<DetailScreen> {
                           ),
                       delegate: SliverChildBuilderDelegate(
                         (BuildContext context, int i) => EpisodeTile(
-                          key: ValueKey<String>('episode-$i'),
+                          // 按集身份而不是下标：换版本后第 i 格是另一集，按下标
+                          // 接盘会把悬停态、播放图标动画与焦点一起交给它。
+                          key: ValueKey<String>(episodes[i].path),
                           episode: episodes[i],
                           watched: state.watched.isWatched(episodes[i]),
                           onToggleWatched: () => _toggleWatched(
@@ -263,7 +269,7 @@ class _DetailScreenState extends State<DetailScreen> {
                             series,
                             episodes[i],
                           ),
-                          focusNode: _focusNodeFor(i),
+                          focusNode: _focusNodeFor(episodes[i]),
                           onFocusChanged: (bool focused) {
                             // 没有封面的入口给 null：保持现状就好，不换预览。
                             final int? coverIndex = entry.coverIndexForEpisode(
@@ -375,9 +381,12 @@ class _DetailScreenState extends State<DetailScreen> {
   /// sliver 在滚动内容里的起点，行高与列数由网格自己的布局给出，与窗口宽度无关。
   ///
   /// 焦点要等滚到位再落：没上树的 `FocusNode` 收不到 `requestFocus` (它那时还没有
-  /// manager)。
-  Future<void> _scrollToEpisode(int? episodeIndex) async {
-    if (episodeIndex == null) {
+  /// manager)。[episodes] 是当前这一版的集列表，第 [episodeIndex] 集由它的路径认。
+  Future<void> _scrollToEpisode(
+    List<MediaEpisode> episodes,
+    int? episodeIndex,
+  ) async {
+    if (episodeIndex == null || episodeIndex >= episodes.length) {
       return;
     }
     await _scrollToRow(episodeIndex);
@@ -386,18 +395,15 @@ class _DetailScreenState extends State<DetailScreen> {
     }
     // 鼠标点过之后不画那圈琥珀金 (焦点环只认键盘操作，见 AGENTS 的「焦点只有一种表达」)，
     // 但焦点是真的落上去了：接着按方向键或 Enter 就从这一集走。
-    _focusNodeFor(episodeIndex).requestFocus();
+    _focusNodeFor(episodes[episodeIndex]).requestFocus();
   }
 
-  /// 取第 [index] 集的焦点节点，没有就现建一个。
-  FocusNode _focusNodeFor(int index) {
-    while (_episodeFocusNodes.length <= index) {
-      _episodeFocusNodes.add(
-        FocusNode(debugLabel: 'episode-${_episodeFocusNodes.length}'),
+  /// 取这一集的焦点节点，没有就现建一个。
+  FocusNode _focusNodeFor(MediaEpisode episode) =>
+      _episodeFocusNodes.putIfAbsent(
+        episode.path,
+        () => FocusNode(debugLabel: 'episode:${episode.path}'),
       );
-    }
-    return _episodeFocusNodes[index];
-  }
 
   Future<void> _scrollToRow(int episodeIndex) async {
     if (!_scrollController.hasClients) {

@@ -113,7 +113,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey<String>('version-1')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.tap(episodeTileNamed('SSSS.古立特 [01].mkv'));
     await tester.pump();
   }
 
@@ -498,7 +498,7 @@ void main() {
     await tester.tap(find.byType(PosterCard));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey<String>('episode-1')));
+    await tester.tap(episodeTileNamed('SSSS.古立特 [02].mp4'));
     await tester.pump();
 
     expect(playLog.length, 1);
@@ -542,7 +542,7 @@ void main() {
     expect(find.text('第 01 集'), findsOneWidget);
     expect(find.text('第 02 集'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.tap(episodeTileNamed('SSSS.古立特 [01].mkv'));
     await tester.pump();
 
     expect(playLog.single.episodes.single.fileName, 'SSSS.古立特 [01].mkv');
@@ -762,7 +762,7 @@ void main() {
     await tester.tap(find.byType(PosterCard));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey<String>('episode-0')));
+    await tester.tap(episodeTileNamed('SSSS.古立特 [01].mp4'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 

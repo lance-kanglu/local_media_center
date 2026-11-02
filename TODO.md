@@ -12,7 +12,7 @@
 
 3. ✅ **首页 build 里做同步磁盘 I/O，且 `watchLaterNotice` 同一帧求值两次、第二次强解包**：`lib/screens/home_screen.dart:71-76` 先 `!= null` 判空再 `!`，两次独立求值之间若 mpv 正好写完 watch_later 条目 (常态场景)，第二次可能拿到 null → 空断言崩溃。底层 `WatchLaterStore.signatureSync()` 每次都是 `existsSync + listSync + 每条一次 statSync` (`lib/state/player_controller.dart:459-474`)，指纹本身没被缓存，首页一轮 build 至少跑 4 轮 (notice ×2 + 海报墙 + 继续观看)。先把 getter 存进局部变量消掉双次求值；再把「指纹 + 快照」按 notify 周期整份缓存，别在 build 里重算。
 
-4. **详情页选集按下标打 key，切版本时状态串台**：`key: ValueKey<String>('episode-$i')` 与 `_episodeFocusNodes` 按下标持有 (`lib/screens/detail_screen.dart:63,257,266`)。切版本后第 i 集的 Element/State (悬停态、播放图标动画进度、焦点节点) 原样接盘给另一集；焦点停在第 5 集时切到 2 集的版本，节点连焦点一起掉出树，预览与焦点环错位。`continue_watching.dart` 已经用身份 key 修过同一类「槽位接盘」，这里漏了。key 与焦点节点都按集身份 (路径或 `dirPath|i`) 来。
+4. ✅ **详情页选集按下标打 key，切版本时状态串台**：`key: ValueKey<String>('episode-$i')` 与 `_episodeFocusNodes` 按下标持有 (`lib/screens/detail_screen.dart:63,257,266`)。切版本后第 i 集的 Element/State (悬停态、播放图标动画进度、焦点节点) 原样接盘给另一集；焦点停在第 5 集时切到 2 集的版本，节点连焦点一起掉出树，预览与焦点环错位。`continue_watching.dart` 已经用身份 key 修过同一类「槽位接盘」，这里漏了。key 与焦点节点都按集身份 (路径或 `dirPath|i`) 来。
 
 5. **`CoverBackdropLoader` 的 `ui.Codec` 从不 dispose**：`lib/services/cover_backdrop.dart:158-163` 里 source / baked / blurred / picture 都有 dispose，唯独 `instantiateImageCodec` 返回的 codec 没有 —— 没人持有它，与「图被 widget 持有所以交给 GC」的论述不是一回事。详情页连切封面时原生解码器堆积。`finally` 里补 `codec.dispose()`。
 

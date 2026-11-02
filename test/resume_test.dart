@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/resume_point.dart';
+import 'package:local_media_center/screens/detail/detail_episodes.dart'
+    show EpisodeTile;
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home/continue_watching.dart';
 import 'package:local_media_center/screens/home_screen.dart';
@@ -305,7 +307,7 @@ void main() {
         findsOneWidget,
         reason: '上次看的是 HEVC 版，进来就该停在 HEVC 版',
       );
-      expect(find.byKey(const ValueKey<String>('episode-1')), findsNothing);
+      expect(find.byType(EpisodeTile), findsOneWidget, reason: 'HEVC 版只有一集');
       expect(find.text('续播 第 01 集'), findsOneWidget);
     });
 

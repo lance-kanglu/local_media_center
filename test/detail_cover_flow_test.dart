@@ -314,9 +314,7 @@ void main() {
     addTearDown(gesture.removePointer);
 
     // 悬停第 4 集：预览不动 (v1.21 起悬停不再参与切换)，只有卡片自己点亮。
-    await gesture.moveTo(
-      tester.getCenter(find.byKey(const ValueKey<String>('episode-3'))),
-    );
+    await gesture.moveTo(tester.getCenter(episodeTileNamed(episodeName(3))));
     await tester.pumpAndSettle();
     expect(heroCover(tester), endsWith(coverName(2)), reason: '悬停不再切换预览');
     expect(backdropCover(tester), endsWith(coverName(2)));
@@ -325,7 +323,7 @@ void main() {
     // 键盘焦点落到第 4 集：主视觉与背景跟着换，封面条上对应那张同时点亮。
     // (走的正是方向键移动焦点时会触发的 onFocusChanged 上报。)
     tester
-        .widget<EpisodeTile>(find.byKey(const ValueKey<String>('episode-3')))
+        .widget<EpisodeTile>(episodeTileNamed(episodeName(3)))
         .focusNode!
         .requestFocus();
     await tester.pumpAndSettle();
@@ -343,12 +341,70 @@ void main() {
 
     // 焦点再到下一集：预览跟着走。
     tester
-        .widget<EpisodeTile>(find.byKey(const ValueKey<String>('episode-4')))
+        .widget<EpisodeTile>(episodeTileNamed(episodeName(4)))
         .focusNode!
         .requestFocus();
     await tester.pumpAndSettle();
     expect(heroCover(tester), endsWith(coverName(4)));
     expect(activeCover(tester), 4);
+  });
+
+  testWidgets('切版本后选集卡片的焦点节点跟着集身份走，不按下标接盘', (WidgetTester tester) async {
+    // 第二个版本同样两集：切过去之后第 2 格是另一集。按下标持有焦点节点与
+    // Element，上一版第 2 格的焦点会原样留在这一格上 (焦点环与预览一起错位)。
+    const String second = '[2026.01] 多封面作品 [Tag][HEVC]';
+    // 入口的判据是「直接含有 Thumbs」，封面可以一张都没有。
+    Directory(
+      '${library.path}${Platform.pathSeparator}$second'
+      '${Platform.pathSeparator}Thumbs',
+    ).createSync(recursive: true);
+    writeFile('$second${Platform.pathSeparator}多封面作品 [01] (HEVC).mp4', <int>[
+      0,
+    ]);
+    writeFile('$second${Platform.pathSeparator}多封面作品 [02] (HEVC).mp4', <int>[
+      0,
+    ]);
+
+    final AppState state = await bootState(tester, settings());
+    await pumpApp(tester, state);
+    await openDetail(tester);
+
+    // 两个版本各两集；先明确停在 24 集那一版上 (默认那一版由版本名排序决定)。
+    final MediaSeries series = state.catalog.visibleSeries.single;
+    int versionIndex(String suffix) => series.versions.indexWhere(
+      (MediaEntry version) => version.dirPath.endsWith(suffix),
+    );
+    final int avcIndex = versionIndex(folder);
+    final int secondIndex = versionIndex(second);
+    expect(avcIndex, isNot(-1));
+    expect(secondIndex, isNot(-1));
+    await tester.tap(find.byKey(ValueKey<String>('version-$avcIndex')));
+    await tester.pumpAndSettle();
+
+    // 第一版第 2 集拿到焦点。
+    final FocusNode before = tester
+        .widget<EpisodeTile>(episodeTileNamed(episodeName(1)))
+        .focusNode!;
+    before.requestFocus();
+    await tester.pumpAndSettle();
+
+    // 切到另一个版本 (同样是两集，第 2 格换成了它的第 2 集)。
+    await tester.tap(find.byKey(ValueKey<String>('version-$secondIndex')));
+    await tester.pumpAndSettle();
+
+    final EpisodeTile after = tester.widget<EpisodeTile>(
+      episodeTileNamed('多封面作品 [02] (HEVC).mp4'),
+    );
+    expect(
+      after.focusNode,
+      isNot(same(before)),
+      reason: '第 2 格已经是另一集，不能沿用上一版第 2 集的焦点节点',
+    );
+    expect(
+      after.focusNode?.debugLabel,
+      endsWith('多封面作品 [02] (HEVC).mp4'),
+      reason: '焦点节点按集身份 (文件路径) 持有，不是按集序号',
+    );
   });
 
   testWidgets('悬停封面条不再切换预览，点击才切换', (WidgetTester tester) async {
@@ -393,9 +449,12 @@ void main() {
         .controller!;
 
     // 最后几集这时还没上树。
-    expect(find.byKey(const ValueKey<String>('episode-23')), findsNothing);
+    expect(episodeTileNamed(episodeName(23)), findsNothing);
     expect(detailScroll().offset, 0);
-    expect(FocusManager.instance.primaryFocus?.debugLabel, isNot('episode-10'));
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      isNot('episode:${episodePath(10)}'),
+    );
 
     // 点第 11 张封面 (一集一张，它对应第 11 集)，网格往下滚。
     // (窄视口下主视觉与封面条早已滚出缓存范围被回收，预览断言放在上一条宽视口用例里。)
@@ -403,13 +462,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(detailScroll().offset, greaterThan(0));
-    expect(find.byKey(const ValueKey<String>('episode-23')), findsOneWidget);
+    expect(episodeTileNamed(episodeName(23)), findsOneWidget);
 
     // 焦点也落到那一集上：接着按方向键或 Enter 就从这儿走。
     // (鼠标点过之后不画焦点环 —— 那圈琥珀金只认键盘操作，见 AGENTS 的「焦点只有一种表达」。)
-    final Finder tile = find.byKey(const ValueKey<String>('episode-10'));
+    final Finder tile = episodeTileNamed(episodeName(10));
     expect(tester.widget<EpisodeTile>(tile).focusNode?.hasFocus, isTrue);
-    expect(FocusManager.instance.primaryFocus?.debugLabel, 'episode-10');
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'episode:${episodePath(10)}',
+    );
   });
 
   testWidgets('当前版本没有封面时，Hero 海报与背景一起退回主版本那张', (WidgetTester tester) async {
