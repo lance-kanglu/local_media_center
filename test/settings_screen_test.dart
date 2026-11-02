@@ -16,6 +16,7 @@ import 'package:local_media_center/screens/settings/settings_player.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
+import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -53,6 +54,7 @@ void main() {
     String? mpvExecutable,
     InMemorySettingsStore? store,
     LibraryScanHandler? scanHandler,
+    MpvVersionHandler? versionHandler,
   }) async {
     final AppState state = testAppState(
       store:
@@ -68,6 +70,7 @@ void main() {
       onDandanplayProbe: probeLog?.add,
       dandanplayProbe: probe,
       scanHandler: scanHandler,
+      versionHandler: versionHandler,
     );
     await state.bootstrap();
     return state;
@@ -514,6 +517,35 @@ void main() {
     expect(state.player.ready, isTrue, reason: '专用链在，播放就能用');
     expect(find.textContaining('解析不出程序路径'), findsOneWidget);
     expect(find.textContaining('本程序的播放记录'), findsOneWidget);
+  });
+
+  testWidgets('mpv 的「验证」走控制器的注入通道，起进程那一步不落在界面上', (WidgetTester tester) async {
+    // 真实现要跑 `mpv --version`；widget 测试里换成替身，顺便钉住
+    // 「界面只负责展示、起进程归控制器」这条分工 (与弹弹 play 的「验证」对称)。
+    String? verified;
+    final AppState state = await makeState(
+      tester,
+      mpvExecutable: r'C:\tools\mpv.exe',
+      versionHandler: (String path) async {
+        verified = path;
+        return 'mpv v0.41.0 Copyright © 2000-2025 mpv/MPlayer/mplayer2 projects';
+      },
+    );
+    await pumpAt(tester, state, const SettingsScreen());
+
+    await tester.tap(_playerVerifyButton());
+    await tester.pumpAndSettle();
+
+    expect(verified, r'C:\tools\mpv.exe');
+    expect(find.text('mpv 检测结果'), findsOneWidget);
+    final SelectableText content = tester.widget<SelectableText>(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(SelectableText),
+      ),
+    );
+    expect(content.data, contains('mpv v0.41.0'));
+    expect(content.data, contains('©'), reason: '版本行按 UTF-8 解码，版权符号不许变形');
   });
 
   testWidgets('弹弹 play 的「验证」把专用链注册项与解析出来的程序都说出来', (WidgetTester tester) async {

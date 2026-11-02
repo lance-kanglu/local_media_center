@@ -281,6 +281,97 @@ void main() {
     });
   });
 
+  /// `detect` 的四级回退：指定路径 → where mpv.exe → where mpv (`.com` 换 `.exe`)
+  /// → 常见安装位置。四个注入缝让每条分支都能确定性成立，不必往真实磁盘上摆文件。
+  group('detect', () {
+    /// 装好三个注入缝并记录 where 的调用顺序；[exists] 决定哪些路径算「有文件」。
+    List<String> installSeams({
+      Set<String> exists = const <String>{},
+      Map<String, String> where = const <String, String>{},
+      List<String> candidates = const <String>[],
+    }) {
+      final Future<bool> Function(String) originalExists =
+          MpvLauncher.debugFileExists;
+      final Future<String?> Function(String) originalWhere =
+          MpvLauncher.debugWhere;
+      final List<String> Function() originalCandidates =
+          MpvLauncher.debugCandidatePaths;
+      addTearDown(() {
+        MpvLauncher.debugFileExists = originalExists;
+        MpvLauncher.debugWhere = originalWhere;
+        MpvLauncher.debugCandidatePaths = originalCandidates;
+      });
+
+      final List<String> whereCalls = <String>[];
+      MpvLauncher.debugFileExists = (String path) async =>
+          exists.contains(path);
+      MpvLauncher.debugWhere = (String name) async {
+        whereCalls.add(name);
+        return where[name];
+      };
+      MpvLauncher.debugCandidatePaths = () => candidates;
+      return whereCalls;
+    }
+
+    test('指定路径存在时直接用它，不碰 where', () async {
+      final List<String> whereCalls = installSeams(
+        exists: <String>{r'D:	ools\mpv.exe'},
+      );
+      expect(
+        await MpvLauncher.detect(preferred: r'D:	ools\mpv.exe'),
+        r'D:	ools\mpv.exe',
+      );
+      expect(whereCalls, isEmpty, reason: '用户指定了就先用它');
+    });
+
+    test('指定路径不存在时退回 where', () async {
+      final List<String> whereCalls = installSeams(
+        exists: <String>{r'C:\PATH\mpv.exe'},
+        where: <String, String>{'mpv.exe': r'C:\PATH\mpv.exe'},
+      );
+      expect(
+        await MpvLauncher.detect(preferred: r'D:\不存在\mpv.exe'),
+        r'C:\PATH\mpv.exe',
+      );
+      expect(whereCalls, <String>['mpv.exe'], reason: 'mpv.exe 命中就不必再找 mpv');
+    });
+
+    test('where 只找到 mpv.com 时换成同目录的 mpv.exe (GUI 版不闪黑窗)', () async {
+      final List<String> whereCalls = installSeams(
+        exists: <String>{r'C:\mpv\mpv.com', r'C:\mpv\mpv.exe'},
+        where: <String, String>{'mpv': r'C:\mpv\mpv.com'},
+      );
+      expect(await MpvLauncher.detect(), r'C:\mpv\mpv.exe');
+      expect(whereCalls, <String>['mpv.exe', 'mpv']);
+    });
+
+    test('where 都没有时按常见安装位置找，逐个试到命中为止', () async {
+      final List<String> whereCalls = installSeams(
+        exists: <String>{r'C:\Program Files\mpv\mpv.exe'},
+        candidates: <String>[
+          r'C:\ProgramData\chocolateyin\mpv.exe',
+          r'C:\Program Files\mpv\mpv.exe',
+        ],
+      );
+      expect(await MpvLauncher.detect(), r'C:\Program Files\mpv\mpv.exe');
+      expect(whereCalls, <String>['mpv.exe', 'mpv']);
+    });
+
+    test('哪里都没有时返回 null，不抛异常', () async {
+      installSeams(candidates: <String>[r'C:\Program Files\mpv\mpv.exe']);
+      expect(await MpvLauncher.detect(), isNull);
+    });
+
+    test('where 给了一条不存在的路径时跳过它继续找', () async {
+      installSeams(
+        exists: <String>{r'C:\Program Files\mpv\mpv.exe'},
+        where: <String, String>{'mpv.exe': r'C:\幽灵\mpv.exe'},
+        candidates: <String>[r'C:\Program Files\mpv\mpv.exe'],
+      );
+      expect(await MpvLauncher.detect(), r'C:\Program Files\mpv\mpv.exe');
+    });
+  });
+
   group('whereExecutable', () {
     test('中文命中项按系统 ANSI 解码回来是原名，不是替换字符', () async {
       // where.exe 往管道里写的是系统 ANSI 代码页的字节 (本机 GBK)，按 UTF-8 解

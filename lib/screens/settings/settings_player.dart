@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../../models/player_kind.dart';
 import '../../services/dandanplay_launcher.dart';
-import '../../services/mpv_launcher.dart';
 import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
 import '../../state/app_state.dart';
@@ -461,7 +460,8 @@ class _PlayerSectionState extends State<PlayerSection> {
       messenger.showSnackBar(const SnackBar(content: Text('还没有可用的 mpv 路径')));
       return;
     }
-    final String? version = await MpvLauncher.version(executable);
+    // 走控制器那条注入通道 (与弹弹 play 的「验证」对称)：界面不自己起进程。
+    final String? version = await state.player.verifyMpvVersion();
     if (!context.mounted) {
       return;
     }

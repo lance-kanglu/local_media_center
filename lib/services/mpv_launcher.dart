@@ -55,6 +55,13 @@ typedef MpvDetectHandler = Future<String?> Function(String preferredPath);
 /// 到达，await 它会让测试无限等待 (见 test/test_helpers.dart 顶部说明)。
 typedef MpvConsoleCheckHandler = Future<bool> Function(String executablePath);
 
+/// 「验证」时跑 `mpv --version` 取版本行的函数签名。
+///
+/// 真实现要起一个进程；widget 测试必须注入替身，否则测试里会真的拉起 mpv
+/// (FakeAsync 里那条 Future 也等不到)。设置页的「验证」经控制器走这个通道，
+/// 与弹弹 play 的「验证」对称。
+typedef MpvVersionHandler = Future<String?> Function(String executablePath);
+
 /// mpv 的定位与调起。本应用自身不具备任何播放能力，所有播放都交给外部播放器。
 class MpvLauncher {
   const MpvLauncher._();
@@ -73,7 +80,7 @@ class MpvLauncher {
     }
 
     for (final String name in <String>['mpv.exe', 'mpv']) {
-      final String? fromPath = await whereExecutable(name);
+      final String? fromPath = await debugWhere(name);
       if (fromPath == null) {
         continue;
       }
@@ -83,7 +90,7 @@ class MpvLauncher {
       }
     }
 
-    for (final String candidate in _candidatePaths()) {
+    for (final String candidate in debugCandidatePaths()) {
       final String? resolved = await _resolveCandidate(candidate);
       if (resolved != null) {
         return resolved;
@@ -91,6 +98,23 @@ class MpvLauncher {
     }
     return null;
   }
+
+  /// 「这个路径上有没有可执行文件」的判定。**只给测试注入替身用** ——
+  /// [detect] 的每条分支 (指定路径优先 / where / `.com` 换 `.exe` / 常见位置)
+  /// 都要靠它确定性成立，不然测试得往真实磁盘上摆文件。
+  @visibleForTesting
+  static Future<bool> Function(String path) debugFileExists = _fileExists;
+
+  static Future<bool> _fileExists(String path) => File(path).exists();
+
+  /// `where.exe` 的查找入口。**只给测试注入替身用** —— 真跑会启动进程。
+  @visibleForTesting
+  static Future<String?> Function(String name) debugWhere = whereExecutable;
+
+  /// 常见安装位置 (读 `%ProgramData%` 等环境变量)。**只给测试注入替身用** ——
+  /// 换掉它才能验「where 都没命中时按常见位置找」这条分支。
+  @visibleForTesting
+  static List<String> Function() debugCandidatePaths = _candidatePaths;
 
   /// 该可执行文件是否为控制台子系统程序。
   ///
@@ -281,13 +305,12 @@ class MpvLauncher {
     if (path.isEmpty) {
       return null;
     }
-    final File file = File(path);
-    if (!await file.exists()) {
+    if (!await debugFileExists(path)) {
       return null;
     }
     if (path.toLowerCase().endsWith('.com')) {
       final String swapped = '${path.substring(0, path.length - 4)}.exe';
-      if (await File(swapped).exists()) {
+      if (await debugFileExists(swapped)) {
         return swapped;
       }
     }

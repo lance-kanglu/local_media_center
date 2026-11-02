@@ -200,9 +200,9 @@ VideoFingerprintHandler fakeFingerprint() =>
 /// 别再手写九行样板。
 ///
 /// 默认值：假 mpv 路径、控制台检查不弹窗、弹弹 play 探测为空 (不跑 reg.exe)、
-/// 扫描走 [scanWithoutIsolate]、扫描缓存走 [NullScanCacheStore]、
-/// watch_later 是 [FakeWatchLaterStore]、指纹走 [fakeFingerprint]、
-/// 播放记进 [playLog] 并报成功。要哪个行为特殊就传哪个参数。
+/// 「验证 mpv」返回一行假版本、扫描走 [scanWithoutIsolate]、扫描缓存走
+/// [NullScanCacheStore]、watch_later 是 [FakeWatchLaterStore]、指纹走
+/// [fakeFingerprint]、播放记进 [playLog] 并报成功。要哪个行为特殊就传哪个参数。
 AppState testAppState({
   SettingsStore? store,
   AppSettings? settings,
@@ -218,6 +218,7 @@ AppState testAppState({
   List<PlayRequest>? playLog,
   PlayHandler? playHandler,
   StorageAccess? storageAccess,
+  MpvVersionHandler? versionHandler,
 }) {
   return AppState(
     store:
@@ -229,6 +230,9 @@ AppState testAppState({
     playHandler: playHandler ?? fakePlay(playLog),
     detectHandler: fakeMpvDetect(mpvExecutable),
     consoleCheckHandler: (String path) async => mpvIsConsole,
+    // 「验证」默认给一行假版本：真实现会起一个 mpv 进程，FakeAsync 里等不到。
+    versionHandler:
+        versionHandler ?? (String path) async => 'mpv v0.0.0-test ($path)',
     dandanplayProbeHandler: (String preferred) async {
       onDandanplayProbe?.call(preferred);
       return dandanplayProbe;

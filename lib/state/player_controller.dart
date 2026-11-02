@@ -26,6 +26,7 @@ class PlayerController extends ChangeNotifier {
     PlayHandler? playHandler,
     MpvDetectHandler? detectHandler,
     MpvConsoleCheckHandler? consoleCheckHandler,
+    MpvVersionHandler? versionHandler,
     DandanplayProbeHandler? dandanplayProbeHandler,
     WatchLaterStore? watchLater,
     PlaybackConfirmation? playbackConfirmation,
@@ -36,6 +37,7 @@ class PlayerController extends ChangeNotifier {
            ((String preferred) => MpvLauncher.detect(preferred: preferred)),
        _consoleCheckHandler =
            consoleCheckHandler ?? MpvLauncher.isConsoleSubsystem,
+       _versionHandler = versionHandler ?? MpvLauncher.version,
        _dandanplayProbeHandler =
            dandanplayProbeHandler ?? DandanplayLauncher.probe,
        _watchLater = watchLater ?? const WatchLaterStore();
@@ -50,6 +52,9 @@ class PlayerController extends ChangeNotifier {
 
   /// 控制台子系统检查，测试里替换成同步替身 (见 [MpvConsoleCheckHandler])。
   final MpvConsoleCheckHandler _consoleCheckHandler;
+
+  /// 「验证」时跑 `mpv --version` 的动作，测试里替换成替身 (见 [MpvVersionHandler])。
+  final MpvVersionHandler _versionHandler;
 
   /// 弹弹 play 探测动作，测试里替换成替身以免执行 reg.exe。
   final DandanplayProbeHandler _dandanplayProbeHandler;
@@ -203,6 +208,18 @@ class PlayerController extends ChangeNotifier {
     if (!_disposed) {
       notifyListeners();
     }
+  }
+
+  /// 设置页「验证 mpv」：跑一次 `mpv --version` 并把版本行带回来；没法跑时为 null。
+  ///
+  /// 起进程这件事经注入通道做，与弹弹 play 的「验证」对称 —— 界面只负责展示，
+  /// widget 测试里换成替身就不必真的拉起 mpv。
+  Future<String?> verifyMpvVersion() async {
+    final String? executable = _mpvExecutable;
+    if (executable == null) {
+      return null;
+    }
+    return _versionHandler(executable);
   }
 
   /// 换播放器；换完按新播放器重新探测一遍。
