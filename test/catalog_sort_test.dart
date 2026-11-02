@@ -92,4 +92,36 @@ void main() {
       ], reason: 'beta (2022) → delta (2021) → alpha (2020) → gamma (无时间)');
     });
   });
+
+  // 比较器必须是全序：返回 0 会把顺序交给分组插入序，重扫或增删作品后墙内
+  // 顺序整体漂移。两个典型 tie 都钉在这里。
+  group('并列时的兜底', () {
+    List<String> sortedTitles(List<MediaSeries> list, SortMode mode) {
+      final List<MediaSeries> copy = List<MediaSeries>.of(list);
+      copy.sort(CatalogController.comparatorFor(mode));
+      return <String>[for (final MediaSeries s in copy) s.title];
+    }
+
+    test('同年同月按标题分先后', () {
+      final List<MediaSeries> list = <MediaSeries>[
+        series(title: 'zeta', year: 2001, month: 4),
+        series(title: 'alpha', year: 2001, month: 4),
+      ];
+      // 逆序插入：旧实现在 month 相等时返回 0，顺序就停在插入序上。
+      expect(sortedTitles(list, SortMode.yearAsc), <String>['alpha', 'zeta']);
+      expect(sortedTitles(list, SortMode.yearDesc), <String>['alpha', 'zeta']);
+    });
+
+    test('同名不同年份的重制版按系列 id 兜底', () {
+      final List<MediaSeries> copy =
+          <MediaSeries>[
+            series(title: '相同标题', year: 2019),
+            series(title: '相同标题', year: 2001),
+          ]..sort(CatalogController.comparatorFor(SortMode.titleAsc));
+      expect(<String>[for (final MediaSeries s in copy) s.id], <String>[
+        '2001|相同标题',
+        '2019|相同标题',
+      ], reason: '标题相同，旧实现返回 0，顺序停在插入序 (2019 在前)');
+    });
+  });
 }

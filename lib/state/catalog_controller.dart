@@ -329,8 +329,14 @@ class CatalogController extends ChangeNotifier {
     return _byRecentlyModified;
   }
 
-  static int _byTitle(MediaSeries a, MediaSeries b) =>
-      TextCollator.compare(a.title, b.title);
+  /// 标题序的全序版本：同名的重制版靠系列 id (`年份|归一化标题`) 分开。
+  ///
+  /// 比较器返回 0 就等于把顺序交给分组插入序 —— 同标题不同年份的作品一旦
+  /// tie，重扫或增删作品后墙内顺序会整体重排。
+  static int _byTitle(MediaSeries a, MediaSeries b) {
+    final int byTitle = TextCollator.compare(a.title, b.title);
+    return byTitle != 0 ? byTitle : a.id.compareTo(b.id);
+  }
 
   /// 缺年份的一律排在最后，其次按月，最后按标题。
   static int _byYearAsc(MediaSeries a, MediaSeries b) {
@@ -348,7 +354,8 @@ class CatalogController extends ChangeNotifier {
     if (yearA != yearB) {
       return yearA.compareTo(yearB);
     }
-    return (a.month ?? 0).compareTo(b.month ?? 0);
+    final int byMonth = (a.month ?? 0).compareTo(b.month ?? 0);
+    return byMonth != 0 ? byMonth : _byTitle(a, b);
   }
 
   static int _byYearDesc(MediaSeries a, MediaSeries b) {
@@ -366,7 +373,8 @@ class CatalogController extends ChangeNotifier {
     if (yearA != yearB) {
       return yearB.compareTo(yearA);
     }
-    return (b.month ?? 0).compareTo(a.month ?? 0);
+    final int byMonth = (b.month ?? 0).compareTo(a.month ?? 0);
+    return byMonth != 0 ? byMonth : _byTitle(a, b);
   }
 
   static int _byRecentlyModified(MediaSeries a, MediaSeries b) {

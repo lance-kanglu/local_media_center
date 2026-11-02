@@ -8,7 +8,7 @@
 
 1. ✅ **扫描缓存丢 `reusedEntryCount`，冷启动时「新增入口」虚报为全部入口数**：`LibraryScanResult.toJson` 不写这个字段、`fromJson` 也不还原 (`lib/models/media_library.dart:236-298`)，而 `ScanReport.newEntryCount = totalEntries - reusedEntryCount` (`:339`)。缓存载入后 `reusedEntryCount` 恒为 0，于是每次开程序、后台重扫完成之前，首页顶栏的「N 个新增入口」里 N 就是入口总数。`fromJson` 连 `parseContext` 都认真还原了，唯独漏它。补进 JSON 往返即可。
 
-2. **按首播排序在「同年同月」时返回 0，违反自己注释里的全序约定**：`_byYearAsc` / `_byYearDesc` (`lib/state/catalog_controller.dart:335-370`) 注释写「其次按月，最后按标题」，实际同月即 `return 0`，`_byTitle` 只在双年份缺失分支才用上。同一季度首播的一簇作品互相 tie，相对顺序退化为分组插入序，增删作品或重扫后墙内顺序可能整体重排。`TextCollator` 自己都为等值补了 tie-break，这两处破坏了同一条约定；`_byTitle` 对同名不同年份的重制版也返回 0。month 比较为 0 时落到标题、标题再以 `series.id` 兜底。
+2. ✅ **按首播排序在「同年同月」时返回 0，违反自己注释里的全序约定**：`_byYearAsc` / `_byYearDesc` (`lib/state/catalog_controller.dart:335-370`) 注释写「其次按月，最后按标题」，实际同月即 `return 0`，`_byTitle` 只在双年份缺失分支才用上。同一季度首播的一簇作品互相 tie，相对顺序退化为分组插入序，增删作品或重扫后墙内顺序可能整体重排。`TextCollator` 自己都为等值补了 tie-break，这两处破坏了同一条约定；`_byTitle` 对同名不同年份的重制版也返回 0。month 比较为 0 时落到标题、标题再以 `series.id` 兜底。
 
 3. **首页 build 里做同步磁盘 I/O，且 `watchLaterNotice` 同一帧求值两次、第二次强解包**：`lib/screens/home_screen.dart:71-76` 先 `!= null` 判空再 `!`，两次独立求值之间若 mpv 正好写完 watch_later 条目 (常态场景)，第二次可能拿到 null → 空断言崩溃。底层 `WatchLaterStore.signatureSync()` 每次都是 `existsSync + listSync + 每条一次 statSync` (`lib/state/player_controller.dart:459-474`)，指纹本身没被缓存，首页一轮 build 至少跑 4 轮 (notice ×2 + 海报墙 + 继续观看)。先把 getter 存进局部变量消掉双次求值；再把「指纹 + 快照」按 notify 周期整份缓存，别在 build 里重算。
 
