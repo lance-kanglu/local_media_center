@@ -74,7 +74,7 @@ Android 移植的后续工作。当前基线是 **v1.37** (commit `246a095`，ta
 - **播放**：logcat 里 `START u0 {act=VIEW dat=content://com.lmc.localmediacenter.fileprovider/... typ=video/x-matroska}` → VLC 打开并播放 U 盘上的 `[2026.08] Re: …` 那集，说明 `file_paths.xml` 的 `<root-path>` 覆盖到外置卷。
 - **目录名**：`待定/动画/[1995.10] 新世纪福音战士 [タツノコプロ][GAINAX][BDRip 1080p HEVC-10bit AAC][zh-Hans][zh-Hant]` 这类中文 + 空格 + 方括号 + 日文的目录名扫出 29 部作品，详情页标题 / 标签 / 集数（78~85 集、5.3 GB）都对。
 - **扫描与失败**：U 盘库 29 入口 / 48 个目录冷扫 **787 ms** (冷启动 `am start -W` 1222~1260 ms)；`sm unmount` 后点「重新扫描」→ 首页红条「1231-100E：目录不存在」、空墙写明「媒体库现在读不了」，重新挂载后再扫即恢复 29 个入口。
-- **挂载广播收不到**：这台 ROM 上物理拔插 U 盘时，动态注册的接收器一条 `MEDIA_MOUNTED/UNMOUNTED` 都没收到 (拔插两次、含 `RECEIVER_EXPORTED` 对照，logcat 无记录；`sm unmount` 与 `am broadcast` 也都验证不了 —— 后者因为是受保护广播被系统拒发)。因此**没有**做「插拔后自动重扫」，改成两条可靠兜底：手动「重新扫描」，以及**上一轮扫描有错时回前台自动补扫一轮** (已单测；真机这条因设备锁屏没能跑完)。
+- **挂载广播收不到**：这台 ROM 上物理拔插 U 盘时，动态注册的接收器一条 `MEDIA_MOUNTED/UNMOUNTED` 都没收到 (拔插两次、含 `RECEIVER_EXPORTED` 对照，logcat 无记录；`sm unmount` 与 `am broadcast` 也都验证不了 —— 后者因为是受保护广播被系统拒发)。因此**没有**做「插拔后自动重扫」，改成两条可靠兜底：手动「重新扫描」，以及**上一轮扫描有错时回前台自动补扫一轮**。后者真机验过：`sm unmount` → 重扫得到「1231-100E：目录不存在」、空墙写「媒体库现在读不了」；重新挂载后 HOME → 切回应用，**没点重新扫描**就自己扫回 29 个入口 (281 ms)。
 
 ## 明确不做
 
