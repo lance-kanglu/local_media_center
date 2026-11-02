@@ -53,3 +53,9 @@ __pycache__/
 
 # utils 三脚本的产物目录 (build.ps1 生成，drop.ps1 打包后移走)
 /dist/
+
+# release 签名：口令与 keystore 路径只留在本机，绝不进仓库
+/android/key.properties
+*.jks
+*.keystore
+*.p12
