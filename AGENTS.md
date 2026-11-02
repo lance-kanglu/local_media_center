@@ -20,6 +20,7 @@ flutter test test_integration/mpv_launch_test.dart   # 真实拉起 mpv 的端�
 flutter test integration_test/android_smoke_test.dart -d <序列号>  # 真机冒烟：预置库 → 墙 → 详情 → 播放请求
 flutter build windows --release          # 构建产物在 build\windows\x64\runner\Release\
 flutter build apk --debug                # Android 调试包 (真机)
+bash utils/build-droid.sh                # Android release 按 ABI 拆包并打开产物目录
 flutter run -d <设备序列号>               # Android 真机调试
 pwsh -File utils/smoke_shell.ps1         # C++ 壳冒烟 (原生单测 + 真进程全屏切换)
 flutter run -d windows                   # 开发调试
@@ -90,8 +91,9 @@ tool/
   generate_icon.py           # icon_windows.png → Windows .ico + Android mipmap / 自适应图标
   generate_pinyin_table.py   # 生成 Android 排序用的拼音表 (uv + pypinyin)
 utils/                       # build / drop / install / smoke_shell 是 PowerShell
-                             #   (编译打包与 C++ 壳冒烟)；test.py 是 Python ——
-                             #   测试包装脚本，理由见「测试稳定性」
+                             #   (编译打包与 C++ 壳冒烟)；build-droid.cmd / .sh 是
+                             #   Android 分 ABI 打包；test.py 是 Python —— 测试包装
+                             #   脚本，理由见「测试稳定性」
 android/                     # Android 壳：Manifest / 图标 / MainActivity 里的平台通道
                              #   (filesDir、全盘访问、SAF 选目录、FileProvider + ACTION_VIEW)
 assets/fonts/                # 随包字体 HarmonyOS Sans SC + 许可；原样保留，不许子集化

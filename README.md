@@ -70,6 +70,8 @@ adb install -r build/app/outputs/flutter-apk/app-debug.apk
 flutter run -d <设备序列号>
 ```
 
+分 ABI 构建 release：`bash utils/build-droid.sh` (Git Bash / Linux / macOS) 或直接双击 `utils\build-droid.cmd` (Windows)。两者都跑 `flutter build apk --release --split-per-abi`，产物在 `build/app/outputs/flutter-apk/`，并把该目录自动打开。
+
 首次启动点「去开启」跳到系统的「所有文件访问」页，打开开关后返回应用会自动重扫；没开权限时首页停在授权引导页，不会显示成「媒体库是空的」。
 
 > **注意：** `MANAGE_EXTERNAL_STORAGE` 是特殊权限，不能上架 Google Play；本项目按**侧载自用**分发。
