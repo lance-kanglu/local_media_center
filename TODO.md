@@ -16,7 +16,7 @@
 
 5. ✅ **`CoverBackdropLoader` 的 `ui.Codec` 从不 dispose**：`lib/services/cover_backdrop.dart:158-163` 里 source / baked / blurred / picture 都有 dispose，唯独 `instantiateImageCodec` 返回的 codec 没有 —— 没人持有它，与「图被 widget 持有所以交给 GC」的论述不是一回事。详情页连切封面时原生解码器堆积。`finally` 里补 `codec.dispose()`。
 
-6. **`bakedGradient` 的缓存键只用 `hashCode`，碰撞即串图**：`lib/widgets/baked_gradient.dart:25-38` 拿 `Object.hash(...)` 当 Map 键，没有等值校验，两组不同渐变散列撞上时后到者拿到先到那张图 (海报渐隐/占位底色画错且不可复现)。改用 `(LinearGradient, int, int)` record 作键，或桶里存原对象比 `==`。
+6. ✅ **`bakedGradient` 的缓存键只用 `hashCode`，碰撞即串图**：`lib/widgets/baked_gradient.dart:25-38` 拿 `Object.hash(...)` 当 Map 键，没有等值校验，两组不同渐变散列撞上时后到者拿到先到那张图 (海报渐隐/占位底色画错且不可复现)。改用 `(LinearGradient, int, int)` record 作键，或桶里存原对象比 `==`。
 
 7. ✅ **`clearCache()` 与在途烤图之间会误删新挂的 Future**：`cover_backdrop.dart:102-104` 的 `finally` 无条件 `_inFlight.remove(path)`，`clearCache` 清表后新 `load` 挂的同 key Future 会被旧 Future 的收尾删掉，导致再起一份并行烤图。`finally` 里只在 `identical(_inFlight[path], self)` 时删。
 

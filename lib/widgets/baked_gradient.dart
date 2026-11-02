@@ -22,7 +22,9 @@ ui.Image bakedGradient(
   required int width,
   required int height,
 }) {
-  final int key = Object.hash(gradient, width, height);
+  // 键用结构相等的三元组，不是 `Object.hash`：只拿 hashCode 当键时两组不同
+  // 渐变撞上就互相串图 (画出来是别人那条渐隐，且取决于调用顺序、不可复现)。
+  final (LinearGradient, int, int) key = (gradient, width, height);
   final ui.Image? cached = _cache[key];
   if (cached != null) {
     return cached;
@@ -41,4 +43,5 @@ ui.Image bakedGradient(
 
 /// 烘焙出来的小图。取值只有几组 (海报底部渐隐一组、占位封面每组标题色一组)，
 /// 一次烘焙，进程内一直留着 —— 每张只有几十到几百字节。
-final Map<int, ui.Image> _cache = <int, ui.Image>{};
+final Map<(LinearGradient, int, int), ui.Image> _cache =
+    <(LinearGradient, int, int), ui.Image>{};
