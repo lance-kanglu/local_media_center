@@ -44,7 +44,7 @@
 
 18. **`WM_DPICHANGED` 后 `scale_factor_` 不更新**：`windows/runner/win32_window.cpp:149,228,207-215` —— 只在 Create 时赋值，拖到别的 DPI 屏后最小窗口尺寸仍按旧尺度钳制，AGENTS/README 承诺的 960 × 600 下限在混 DPI 多屏下不成立。在 `WM_DPICHANGED` 里重取窗口 DPI。
 
-19. **AGENTS「界面约定 (有测试守着)」段内有条目实际无测试**：① 「会换行的按钮组用 Wrap」没有窄窗溢出用例；② 「字体许可与关于声明必须保留」没有断言 `assets/fonts/LICENSE-HarmonyOS-Sans.txt` 存在、关于正文含字体声明。各补一条廉价用例，或把两条移出该段。顺带：同段说「详情页四个操作按钮」，实际是五个 (含「收藏」)，README 已写五个。
+19. ✅ **AGENTS「界面约定 (有测试守着)」段内有条目实际无测试**：① 「会换行的按钮组用 Wrap」没有窄窗溢出用例；② 「字体许可与关于声明必须保留」没有断言 `assets/fonts/LICENSE-HarmonyOS-Sans.txt` 存在、关于正文含字体声明。各补一条廉价用例，或把两条移出该段。顺带：同段说「详情页四个操作按钮」，实际是五个 (含「收藏」)，README 已写五个。
 
 20. **其余测试缺口 (按性价比)**：搜索 `_matches` 的五路命中只测了标题与标签 (`catalog_controller.dart:265`)；`resolveAppDataDirectory()` 的 APPDATA/回落分支全靠真机 (`settings_store.dart:514-528`)；封面条缩略图键盘不可达 (`detail_covers.dart:144-149` 只有 MouseRegion/GestureDetector) —— 要么套 `FocusableCard`，要么像标签胶囊那样写注释声明产品豁免。
 

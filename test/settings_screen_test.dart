@@ -243,6 +243,10 @@ void main() {
     expect(text, contains(AppInfo.name));
     expect(text, contains(AppInfo.version));
     expect(text, contains('${AppInfo.buildNumber}'));
+    // 字体许可是分发义务：正文要写明字体与许可文件名 (许可文件本身由
+    // app_theme_test 守着)。
+    expect(text, contains('HarmonyOS Sans'));
+    expect(text, contains('LICENSE-HarmonyOS-Sans.txt'));
 
     await tester.tap(find.widgetWithText(TextButton, '关闭'));
     await tester.pumpAndSettle();

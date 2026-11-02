@@ -612,4 +612,28 @@ void main() {
       expect(value, lessThan(2.5), reason: '$side 边只许内缩 1 像素，别缩过头');
     });
   });
+
+  test('随包字体的许可原样保留，且列进了分发包', () {
+    // HarmonyOS Sans 按 Huawei 的字体许可原样分发：不许子集化、不许改轴，
+    // 许可文件要跟着应用一起发出去。「关于」里的字体声明由 settings_screen 的
+    // 对话框用例守着 (正文必须写明字体与许可文件名)。
+    final File license = File('assets/fonts/LICENSE-HarmonyOS-Sans.txt');
+    expect(license.existsSync(), isTrue, reason: '许可文件必须留在 assets/fonts 里');
+    expect(license.lengthSync(), greaterThan(0));
+
+    final File font = File('assets/fonts/HarmonyOS_Sans_SC.ttf');
+    expect(font.existsSync(), isTrue, reason: '字体文件本身也要在');
+    expect(
+      font.lengthSync(),
+      greaterThan(1024 * 1024),
+      reason: '可变字体约 20 MB；换成子集化的小文件说明被改过',
+    );
+
+    final String pubspec = File('pubspec.yaml').readAsStringSync();
+    expect(
+      pubspec,
+      contains('assets/fonts/LICENSE-HarmonyOS-Sans.txt'),
+      reason: '不进 assets 的话分发包里没有许可文件',
+    );
+  });
 }

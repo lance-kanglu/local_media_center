@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_meta.dart';
+import 'package:local_media_center/models/resume_point.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart';
 import 'package:local_media_center/theme/app_theme.dart';
 
@@ -39,6 +40,8 @@ void main() {
     required MediaEntry entry,
     required Size size,
     ThemeData? theme,
+    ResumePoint? resume,
+    bool withFavorite = false,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -52,6 +55,9 @@ void main() {
                 series: MediaSeries(key: '0|作品', versions: <MediaEntry>[entry]),
                 entry: entry,
                 onPlayAll: () {},
+                resume: resume,
+                onResume: resume == null ? null : () {},
+                onToggleFavorite: withFavorite ? () {} : null,
               ),
             ),
           ),
@@ -111,6 +117,28 @@ void main() {
     expect(tester.takeException(), isNull, reason: '同名标签不该让 key 撞车');
     expect(find.text('TRIGGER'), findsOneWidget);
     expect(find.text('BDRip'), findsOneWidget);
+  });
+
+  testWidgets('看过这一版时五个操作按钮在 760 宽窗口下换行而不溢出', (WidgetTester tester) async {
+    // 760 逻辑像素是 AGENTS 点名的窄窗：续播 / 从头播放 / 打开目录 / 复制路径 /
+    // 收藏五个按钮排一行放不下。当初用 Row 在这里溢出过 123 像素，改成 Wrap；
+    // 换回 Row 这条用例立刻红 (RenderFlex overflowed)。
+    final MediaEntry entry = entryWith();
+    await pumpHero(
+      tester,
+      entry: entry,
+      size: const Size(760, 620),
+      theme: AppTheme.dark(),
+      resume: ResumePoint(episode: entry.episodes.single, versionIndex: 0),
+      withFavorite: true,
+    );
+
+    expect(tester.takeException(), isNull, reason: '窄窗下这一排按钮要换行，不许溢出');
+    expect(find.text('续播 第 01 集'), findsOneWidget);
+    expect(find.text('从头播放'), findsOneWidget);
+    expect(find.text('打开目录'), findsOneWidget);
+    expect(find.text('复制路径'), findsOneWidget);
+    expect(find.text('收藏'), findsOneWidget);
   });
 
   testWidgets('详情页操作按钮按桌面的 32 高画，不再被 Android 触控目标撑高', (
