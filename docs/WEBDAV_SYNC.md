@@ -218,10 +218,10 @@ WebDAV 同步                              [测试连接] [立即同步]
 
 启用同步                                          [开关]
 
-服务器地址  [https://dav.jianguoyun.com/dav/          ]
+服务器地址  [例如 https://dav.jianguoyun.com/dav/     ]
 用户名      [                                        ]
 应用密码    [••••••••                                ]
-云端子目录  [local_media_center                      ]  [应用]
+云端子目录  [例如 local_media_center                 ]  [应用]
             将写入：https://…/dav/local_media_center/config.json
 
 [✓] 已同步 · 12:03 已上传 2 项 / 已从云端更新 3 条记录 / 连不上服务器…
@@ -236,6 +236,8 @@ WebDAV 同步                              [测试连接] [立即同步]
 ```
 
 - 输入框一律 `ControlTextField`，按钮套 `ControlSlot`；「应用」是这一行唯一的主按钮，「测试连接」在标题行、`TextButton.icon` (与播放器的「验证」同档)。
+- **四个输入框都是 36 高的标准框**：`ControlTextField` 内部补了 `decoration ?? const InputDecoration()` —— 当前 Flutter 版本的 `TextField` 只在 `decoration != null` 时才建 `InputDecorator`，不传就是一条 20 高的裸输入行。地址与子目录只放示例文案 (「例如 …」)，用户名与应用密码没有提示文案；子目录不预填默认值。
+- **「应用」在四项都填好之前是禁用的**：地址、账号、应用密码、子目录缺一项都连不上，也没有「留空用默认」的暗门 (默认目录只作为旧配置与手改文件的兜底)。
 - `ControlTextField` 新增 `obscureText` 参数 (默认 false)。
 - 开关行复用 `SettingsSwitchRow`。
 - 状态行仿播放器面板的 `_StatusRow`：正常绿勾、失败琥珀金警告、同步中进度图标。

@@ -51,7 +51,11 @@ class ControlTextField extends StatelessWidget {
         key: fieldKey,
         controller: controller,
         style: AppTheme.inputTextStyle,
-        decoration: decoration,
+        // **必须给一份非空 decoration**：当前 Flutter 版本里 `TextField` 只在
+        // `decoration != null` 时才建 `InputDecorator` (框架 `text_field.dart` 的
+        // `if (widget.decoration != null)`)，不传就是一条没有边框、没有底色、
+        // 没有最小高度的裸输入行 (实测高 20，旁边的 36 高地槽对不齐)。
+        decoration: decoration ?? const InputDecoration(),
         onChanged: onChanged,
         onSubmitted: onSubmitted,
         onTapOutside: onTapOutside,

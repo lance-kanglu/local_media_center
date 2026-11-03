@@ -112,13 +112,15 @@ Future<AppState> _pump(
     syncStore: syncStore ?? InMemorySyncStore(),
     syncClientFactory: clientFactory,
   );
+  // 先读完配置再建界面：面板只在首帧把配置灌进输入框，先建界面会读到默认的
+  // 空配置 (真实使用里 bootstrap 在进设置页之前就结束了，这是测试的启动顺序)。
+  await state.bootstrap();
   await tester.pumpWidget(
     AppScope(
       state: state,
       child: MaterialApp(theme: AppTheme.dark(), home: const SettingsScreen()),
     ),
   );
-  await state.bootstrap();
   await tester.pumpAndSettle();
   return state;
 }
@@ -141,6 +143,114 @@ void main() {
     }
     expect(find.textContaining('尚未配置'), findsOneWidget);
     expect(find.textContaining('填写服务器地址后显示完整路径'), findsOneWidget);
+  });
+
+  testWidgets('四个输入框同款：36 高、都有边框与提示文案', (WidgetTester tester) async {
+    await _pump(tester);
+
+    for (final String key in <String>[
+      'sync-url',
+      'sync-username',
+      'sync-password',
+      'sync-folder',
+    ]) {
+      final Finder field = find.byKey(ValueKey<String>(key));
+      // 没给 decoration 的 TextField 在当前 Flutter 版本里不建 InputDecorator，
+      // 会退化成一条 20 高的裸输入行 (见 ControlTextField 里的注释)。
+      expect(
+        find.descendant(of: field, matching: find.byType(InputDecorator)),
+        findsOneWidget,
+        reason: '$key 少了 InputDecorator',
+      );
+      expect(tester.getSize(field).height, AppTheme.controlHeight);
+    }
+
+    expect(find.text('例如 https://dav.jianguoyun.com/dav/'), findsOneWidget);
+    expect(find.text('例如 local_media_center'), findsOneWidget);
+    // 用户名与应用密码没有提示文案。
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('sync-username')),
+          )
+          .decoration
+          ?.hintText,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('sync-password')),
+          )
+          .decoration
+          ?.hintText,
+      isNull,
+    );
+    // 子目录不预填默认值。
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey<String>('sync-folder')))
+          .controller
+          ?.text,
+      isEmpty,
+    );
+  });
+
+  testWidgets('四个字段填齐后才启用「应用」', (WidgetTester tester) async {
+    await _pump(tester);
+
+    FilledButton applyButton() => tester.widget<FilledButton>(
+      find.byKey(const ValueKey<String>('sync-apply')),
+    );
+    expect(applyButton().onPressed, isNull);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sync-url')),
+      'https://example.com/dav/',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sync-username')),
+      'user',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sync-password')),
+      'pass',
+    );
+    await tester.pump();
+    expect(applyButton().onPressed, isNull, reason: '还差云端子目录');
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sync-folder')),
+      'LMC',
+    );
+    await tester.pump();
+    expect(applyButton().onPressed, isNotNull);
+  });
+
+  testWidgets('已配置时子目录回显保存值，而不是示例文案', (WidgetTester tester) async {
+    await _pump(
+      tester,
+      syncStore: InMemorySyncStore(config: _completeConfig),
+      // 配置齐全且开着同步时，启动就会跑一轮：必须给假传输，否则会真的建
+      // HttpClient，并在失败后排一个 30 秒的重试定时器。
+      clientFactory: (SyncConfig _) => _FakeDav(),
+    );
+
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey<String>('sync-folder')))
+          .controller
+          ?.text,
+      'LMC',
+    );
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.byKey(const ValueKey<String>('sync-apply')),
+          )
+          .onPressed,
+      isNotNull,
+    );
   });
 
   testWidgets('地址随输入更新「将写入」的完整路径', (WidgetTester tester) async {

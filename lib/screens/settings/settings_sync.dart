@@ -54,7 +54,9 @@ class _SyncSectionState extends State<SyncSection> {
       _url.text = config.baseUrl;
       _user.text = config.username;
       _password.text = config.password;
-      _folder.text = config.folder;
+      // 子目录不预填默认值：没配置过时输入框留空、只显示示例，用户必须自己填
+      // (默认目录 `local_media_center` 只作为旧配置 / 手改文件的兜底)。
+      _folder.text = config.baseUrl.isEmpty ? '' : config.folder;
       _initialized = true;
     }
 
@@ -107,7 +109,7 @@ class _SyncSectionState extends State<SyncSection> {
               fieldKey: const ValueKey<String>('sync-url'),
               controller: _url,
               decoration: const InputDecoration(
-                hintText: 'https://dav.jianguoyun.com/dav/',
+                hintText: '例如 https://dav.jianguoyun.com/dav/',
               ),
               // 下面那行「将写入：…」跟着地址变，所以要重建。
               onChanged: (String _) => setState(() {}),
@@ -118,6 +120,7 @@ class _SyncSectionState extends State<SyncSection> {
             ControlTextField(
               fieldKey: const ValueKey<String>('sync-username'),
               controller: _user,
+              onChanged: (String _) => setState(() {}),
             ),
           ),
           _field(
@@ -126,6 +129,7 @@ class _SyncSectionState extends State<SyncSection> {
               fieldKey: const ValueKey<String>('sync-password'),
               controller: _password,
               obscureText: true,
+              onChanged: (String _) => setState(() {}),
             ),
           ),
           Padding(
@@ -146,6 +150,9 @@ class _SyncSectionState extends State<SyncSection> {
                   child: ControlTextField(
                     fieldKey: const ValueKey<String>('sync-folder'),
                     controller: _folder,
+                    decoration: const InputDecoration(
+                      hintText: '例如 local_media_center',
+                    ),
                     onChanged: (String _) => setState(() {}),
                   ),
                 ),
@@ -153,7 +160,9 @@ class _SyncSectionState extends State<SyncSection> {
                 ControlSlot(
                   child: FilledButton(
                     key: const ValueKey<String>('sync-apply'),
-                    onPressed: () => _apply(state),
+                    // 四个字段都填好才允许应用：地址、账号、应用密码、子目录缺一个
+                    // 都连不上，也没有「留空用默认」的暗门。
+                    onPressed: _canApply ? () => _apply(state) : null,
                     child: const Text(
                       '应用',
                       maxLines: 1,
@@ -233,6 +242,13 @@ class _SyncSectionState extends State<SyncSection> {
       ),
     );
   }
+
+  /// 四个输入框都有内容时才允许点「应用」。
+  bool get _canApply =>
+      _url.text.trim().isNotEmpty &&
+      _user.text.trim().isNotEmpty &&
+      _password.text.isNotEmpty &&
+      _folder.text.trim().isNotEmpty;
 
   Widget _field(String label, Widget field) {
     return Padding(
