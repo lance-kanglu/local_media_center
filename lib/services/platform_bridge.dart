@@ -43,6 +43,17 @@ class PlatformBridge {
     ];
   }
 
+  /// 把 `/storage/<卷 id>` 这类路径映射到本机真正可读的挂载点。
+  ///
+  /// 外置卷在部分 ROM 上只挂在 `/mnt/media_rw/<卷 id>`，用户按 Android 文档的
+  /// 写法填 `/storage/<卷 id>` 时会 stat 不到；壳按卷 id 找到实际目录再返回。
+  /// 映射不出来时返回原路径 (由调用方照常校验)，非 Android 平台不调用。
+  static Future<String?> resolveStoragePath(String path) {
+    return channel.invokeMethod<String>('resolveStoragePath', <String, Object?>{
+      'path': path,
+    });
+  }
+
   /// 把文件交给系统里注册的播放器。
   static Future<void> openFile(String path, String mime) {
     return channel.invokeMethod<void>('openFile', <String, Object?>{

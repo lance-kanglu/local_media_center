@@ -102,8 +102,9 @@ class _ManualPathDialogState extends State<ManualPathDialog> {
             ],
             const Text(
               '填媒体库文件夹在手机上的真实路径，例如 '
-              '/storage/emulated/0/Movies。媒体库可以指向整个存储，'
-              '程序会自己在里面找含 Thumbs 的目录。',
+              '/storage/emulated/0/Movies。U 盘 / SD 卡填 '
+              '/storage/<卷 id> 或它的实际挂载点都可以，程序会按卷 id 换算；'
+              '媒体库可以指向整个存储，程序会自己在里面找含 Thumbs 的目录。',
               style: TextStyle(
                 fontSize: 13,
                 height: 1.7,

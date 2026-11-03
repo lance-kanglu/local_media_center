@@ -405,12 +405,17 @@ void main() {
   test('把 Android 系统目录填成媒体库时直接拦住，不留一个 0 入口的库', () async {
     // `Android/data`、`Android/obb` 在 Android 11+ 上读不了，扫出来只会是空墙。
     // 拦住不必等文件系统：判据在路径文本上 (见 LibraryScanner.isSystemDirectoryPath)。
+    // 外置卷在这台 ROM 上挂在 /mnt/media_rw，两种写法都要拦住。
     final AppState state = testAppState();
 
-    final String? error = await state.library.addLibrary(
+    for (final String path in <String>[
       '/storage/emulated/0/Android/data',
-    );
-    expect(error, contains('受系统保护'));
-    expect(state.library.libraries, isEmpty);
+      '/storage/1234-ABCD/Android/obb',
+      '/mnt/media_rw/1234-ABCD/Android/data',
+    ]) {
+      final String? error = await state.library.addLibrary(path);
+      expect(error, contains('受系统保护'), reason: path);
+      expect(state.library.libraries, isEmpty, reason: path);
+    }
   });
 }

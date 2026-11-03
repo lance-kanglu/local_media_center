@@ -294,9 +294,10 @@ class LibraryScanner {
   /// 按**位置**判而不是按名字判：把整个内部存储当媒体库时该跳过它，但用户自己的
   /// 媒体库里完全可以有一个叫 `Android` 的作品目录 —— 那一个要照常扫。
   /// 匹配 `/storage/emulated/0/Android`、`/storage/1234-ABCD/Android`、
-  /// `/sdcard/Android` 及其子路径；`/storage/emulated/0/Movies/Android` 不算。
+  /// `/mnt/media_rw/1234-ABCD/Android`、`/sdcard/Android` 及其子路径；
+  /// `/storage/emulated/0/Movies/Android` 不算。
   static final RegExp _androidSystemDirectory = RegExp(
-    r'^/(?:sdcard|storage/[^/]+(?:/[^/]+)?)/android(?:/|$)',
+    r'^/(?:sdcard|storage/[^/]+(?:/[^/]+)?|mnt/media_rw/[^/]+)/android(?:/|$)',
     caseSensitive: false,
   );
 

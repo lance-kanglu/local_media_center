@@ -18,7 +18,7 @@ import 'test_helpers.dart';
 /// 「添加媒体库」的两条 Android 路径。
 ///
 /// 手动输入对话框的用例只喂假的 `submit`：真添加会走 `addLibrary` (一次
-/// `existsSync` + 同步扫描)，对话框的校验语义与它无关，假的更省事。
+/// `existsSync`，扫描在后台跑)，对话框的校验语义与它无关，假的更省事。
 ///
 /// 「点快捷入口 → 真的加进媒体库」那一条用的是真 `addLibrary`：路径校验是一次
 /// 同步 `existsSync` (见 `ScanReport.validateLibraryPath` 的注释)，扫描在测试里
@@ -308,6 +308,45 @@ void main() {
 
       expect(find.text('快捷入口'), findsOneWidget);
       await tester.tap(find.text(root));
+      await tester.pumpAndSettle();
+
+      expect(state.library.libraries.single.path, root);
+      expect(find.text('已添加媒体库：$root'), findsOneWidget);
+      expect(state.library.totalEntryCount, 1);
+    });
+
+    testWidgets('手动输入 /storage/<卷 id> 时按卷 id 换成真实挂载点', (tester) async {
+      // 用户按 Android 文档习惯填 /storage/<卷 id>，而这台 ROM 上外置卷只在
+      // /mnt/media_rw/<卷 id>。壳负责换算，界面把换算结果当库路径保存。
+      final String root = makeLibrary();
+      final AppState state = await pumpSettings(
+        tester,
+        handler: (MethodCall call) async {
+          if (call.method == 'resolveStoragePath') {
+            expect(call.arguments['path'], '/storage/1234-ABCD');
+            return root;
+          }
+          return null;
+        },
+      );
+
+      await tester.tap(find.text('添加媒体库'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('手动输入路径'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.descendant(
+          of: find.byType(ManualPathDialog),
+          matching: find.byType(TextField),
+        ),
+        '/storage/1234-ABCD',
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byType(ManualPathDialog),
+          matching: find.text('添加'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(state.library.libraries.single.path, root);

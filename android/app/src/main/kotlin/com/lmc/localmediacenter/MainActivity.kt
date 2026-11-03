@@ -39,6 +39,9 @@ class MainActivity : FlutterActivity() {
             // Dart 侧据此从「送你去设置」改成「教你自己去找」。
             "requestAllFilesAccess" -> result.success(openAllFilesAccessSettings())
             "getStorageRoots" -> result.success(storageRoots())
+            "resolveStoragePath" -> result.success(
+                resolveStoragePath(call.argument("path")),
+            )
             "openFile" -> openFile(call.argument("path"), call.argument("mime"), result)
             "pickFolder" -> pickFolder(result)
             "pickFile" -> pickFile(result)
@@ -267,19 +270,76 @@ class MainActivity : FlutterActivity() {
     ///
     /// 先问 `StorageManager`：`StorageVolume.directory` 就是本机 vold 给出的真实挂载点
     /// (内部存储 `/storage/emulated/0`、外置卷在有些 ROM 上是 `/storage/<卷 id>`，
-    /// 在这台机上是 `/mnt/media_rw/<卷 id>`)。拿不到就退回这两个常见位置，
-    /// 挑第一个存在的 —— 全都不是就当换算不出来 (Dart 侧会给出「手动输入路径」兜底)。
+    /// 在这台机上是 `/mnt/media_rw/<卷 id>`)。拿不到就退回这两个常见位置。
+    ///
+    /// 卷 id 的大小写不能信：SAF 的 tree id、用户手输、`StorageVolume.uuid` 三处
+    /// 可能不一致 (实测有 ROM 上 tree id 是小写、挂载点是大写)。所以两条路都按
+    /// `equals(..., ignoreCase = true)` 比，退回路还要在父目录里逐个匹配名字，
+    /// 不能拿卷 id 直接拼字符串。
     private fun volumeRoot(volumeId: String): String? {
         getSystemService(StorageManager::class.java)
             ?.storageVolumes
-            ?.firstOrNull { it.uuid?.equals(volumeId, ignoreCase = true) == true }
-            ?.directory
-            ?.absolutePath
-            ?.let { if (File(it).exists()) return it }
-        for (candidate in listOf("/storage/$volumeId", "/mnt/media_rw/$volumeId")) {
-            if (File(candidate).exists()) return candidate
+            ?.forEach { volume ->
+                val matches =
+                    volume.uuid?.equals(volumeId, ignoreCase = true) == true ||
+                        volume.directory?.name?.equals(volumeId, ignoreCase = true) == true
+                if (!matches) return@forEach
+                val dir = volume.directory?.absolutePath ?: return@forEach
+                if (File(dir).exists()) return dir
+            }
+        for (parent in listOf("/storage", "/mnt/media_rw")) {
+            val match = try {
+                File(parent).listFiles()?.firstOrNull {
+                    it.name.equals(volumeId, ignoreCase = true)
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (match != null && match.exists()) return match.absolutePath
         }
         return null
+    }
+
+    /// 把用户输入 / 选择器换出来的路径落到本机真正可读的挂载点。
+    ///
+    /// `/storage/<卷 id>` 是 Android 文档里的写法，但外置卷在部分 ROM 上只挂在
+    /// `/mnt/media_rw/<卷 id>` (本机 iPlay60 / Android 15 实测)，用户按习惯填前者
+    /// 只会得到「目录不存在」。这里只改卷根那一段：卷 id → `StorageVolume.directory`
+    /// 或常见的两个挂载点，后面的子目录原样拼回去。映射不出来就原样返回，让 Dart
+    /// 侧照常校验并给出「目录不存在」。
+    private fun resolveStoragePath(path: String?): String? {
+        val raw = path?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val normalized = raw.trimEnd('/').ifEmpty { "/" }
+        if (File(normalized).exists()) return normalized
+
+        // /sdcard 与 /storage/self/primary 都是内部存储的别名。
+        for (alias in listOf("/sdcard", "/storage/self/primary")) {
+            if (normalized == alias || normalized.startsWith("$alias/")) {
+                val suffix = normalized.substring(alias.length)
+                val candidate =
+                    Environment.getExternalStorageDirectory().absolutePath + suffix
+                if (File(candidate).exists()) return candidate
+            }
+        }
+
+        for (prefix in listOf("/storage/", "/mnt/media_rw/")) {
+            if (!normalized.startsWith(prefix)) continue
+            val rest = normalized.substring(prefix.length)
+            val separator = rest.indexOf('/')
+            val volumeId = if (separator < 0) rest else rest.substring(0, separator)
+            if (volumeId.isEmpty() ||
+                volumeId.equals("emulated", ignoreCase = true) ||
+                volumeId.equals("self", ignoreCase = true)
+            ) {
+                continue
+            }
+            val root = volumeRoot(volumeId) ?: continue
+            val suffix = if (separator < 0) "" else rest.substring(separator)
+            val candidate = root + suffix
+            if (File(candidate).exists()) return candidate
+        }
+        return normalized
     }
 
     /// SAF 选中的文件先抄进应用缓存，再交给 Dart 侧按普通路径解析。

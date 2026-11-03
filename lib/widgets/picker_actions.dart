@@ -240,7 +240,12 @@ Future<void> _addManually(
     submit: state.library.addLibrary,
   );
   if (added != null && context.mounted) {
-    messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：$added')));
+    // 对话框回的是用户输入的原样路径；Android 上壳可能把 `/storage/<卷 id>`
+    // 换成了真实挂载点，提示里要说实际加进去的那个。
+    final String shown = state.library.libraries.isEmpty
+        ? added
+        : state.library.libraries.last.path;
+    messenger.showSnackBar(SnackBar(content: Text('已添加媒体库：$shown')));
   }
 }
 

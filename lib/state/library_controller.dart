@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import '../models/media_entry.dart';
 import '../models/media_library.dart';
@@ -8,8 +10,10 @@ import '../models/media_meta.dart';
 import '../models/naming_rules.dart';
 import '../models/tag_knowledge.dart';
 import '../services/library_scanner.dart';
+import '../services/platform_bridge.dart';
 import '../services/scan_cache.dart';
 import '../services/settings_store.dart';
+import '../utils/app_platform.dart';
 import '../utils/text_collator.dart';
 import 'settings_controller.dart';
 
@@ -263,12 +267,20 @@ class LibraryController extends ChangeNotifier {
     }
   }
 
-  /// 添加一个媒体库并立即扫描；返回非 null 时是不能添加的原因。
+  /// 添加一个媒体库；返回非 null 时是不能添加的原因。
+  ///
+  /// 库落进配置就立即返回，整轮扫描在后台跑：U 盘冷扫可能要十几秒，把「添加」
+  /// 对话框一直卡在「正在添加. . .」比让墙晚几秒出来糟得多。扫描进度由设置页 /
+  /// 首页的状态条显示；扫描期间再改配置时，当前这轮收尾会自己补一轮。
   Future<String?> addLibrary(String path) async {
-    final String normalized = _normalizePath(path);
+    var normalized = _normalizePath(path);
     if (LibraryScanner.isSystemDirectoryPath(normalized)) {
       // Android 的 `Android/data`、`Android/obb` 等受系统保护，扫描也只会得到空库。
       // 在入口就拦住，比让用户对着一个 0 入口的媒体库发愣强。
+      return '这个目录受系统保护 (Android/data 一类)，请换一个位置';
+    }
+    normalized = await _resolveAndroidPath(normalized);
+    if (LibraryScanner.isSystemDirectoryPath(normalized)) {
       return '这个目录受系统保护 (Android/data 一类)，请换一个位置';
     }
     final String? invalid = ScanReport.validateLibraryPath(normalized);
@@ -292,8 +304,29 @@ class LibraryController extends ChangeNotifier {
         hasCompletedFirstRun: true,
       ),
     );
-    await rescan();
+    unawaited(rescan());
     return null;
+  }
+
+  /// Android 上把 `/storage/<卷 id>` 换成壳给出的真实挂载点。
+  ///
+  /// 非 Android 平台、老壳 (没有这个通道方法) 或映射失败时都原样返回，让后面的
+  /// `existsSync` 照常给出「目录不存在」。
+  static Future<String> _resolveAndroidPath(String path) async {
+    if (!AppPlatform.isAndroid) {
+      return path;
+    }
+    try {
+      final String? resolved = await PlatformBridge.resolveStoragePath(path);
+      if (resolved == null || resolved.trim().isEmpty) {
+        return path;
+      }
+      return _normalizePath(resolved);
+    } on MissingPluginException {
+      return path;
+    } on PlatformException {
+      return path;
+    }
   }
 
   /// 移除一个媒体库并立即扫描。
