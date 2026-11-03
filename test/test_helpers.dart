@@ -13,6 +13,7 @@ import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/storage_access.dart';
+import 'package:local_media_center/services/sync_store.dart';
 import 'package:local_media_center/services/video_fingerprint.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -71,6 +72,45 @@ Finder episodeTileNamed(String fileName) => find.byWidgetPredicate(
 /// 同一条约束适用于扫描缓存：构造 `AppState` / `LibraryController` 时必须传
 /// [NullScanCacheStore] 或 [InMemoryScanCacheStore]，否则 `FileScanCacheStore`
 /// 会去读写 `%APPDATA%` 下的真实文件，测试照样悬挂。
+/// 内存版同步配置与状态仓库。
+///
+/// 与 [InMemorySettingsStore] 同理：真实的 [SyncStore] 会在 widget 测试里发起
+/// 不被等待的文件 I/O，让测试 isolate 静默退出。默认给一份「同步关闭」的配置，
+/// 于是 `SyncController` 不建定时器、不发任何请求。
+class InMemorySyncStore extends SyncStore {
+  InMemorySyncStore({SyncConfig? config, SyncState? state})
+    : _config = config ?? const SyncConfig(deviceId: 'testdev'),
+      _state = state ?? const SyncState();
+
+  SyncConfig _config;
+  SyncState _state;
+
+  SyncConfig get config => _config;
+
+  SyncState get state => _state;
+
+  @override
+  Future<SyncConfig> loadConfig() async => _config;
+
+  @override
+  Future<void> saveConfig(SyncConfig config) async {
+    _config = config;
+  }
+
+  @override
+  Future<SyncState> loadState() async => _state;
+
+  @override
+  Future<void> saveState(SyncState state) async {
+    _state = state;
+  }
+
+  @override
+  Future<void> clearState() async {
+    _state = const SyncState();
+  }
+}
+
 class InMemorySettingsStore extends SettingsStore {
   InMemorySettingsStore(this._settings, {this.loadResult});
 
@@ -222,6 +262,7 @@ AppState testAppState({
   PlayHandler? playHandler,
   StorageAccess? storageAccess,
   MpvVersionHandler? versionHandler,
+  SyncStore? syncStore,
 }) {
   return AppState(
     store:
@@ -249,5 +290,7 @@ AppState testAppState({
     // 权限状态在 widget 测试里恒为已授权：默认实现会发平台通道，在 FakeAsync
     // 区里等不到回复 (Android 平台覆盖的用例尤其会挂住)。
     storageAccess: storageAccess ?? StorageAccess(hasAccess: () async => true),
+    // 同步默认关闭：不建定时器、不发请求，用例要用就自己传一份打开的配置。
+    syncStore: syncStore ?? InMemorySyncStore(),
   );
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../services/dandanplay_android_launcher.dart';
@@ -7,19 +9,23 @@ import '../services/player_launcher.dart';
 import '../services/scan_cache.dart';
 import '../services/settings_store.dart';
 import '../services/storage_access.dart';
+import '../services/sync_engine.dart';
+import '../services/sync_store.dart';
 import '../services/video_fingerprint.dart';
 import '../services/watch_later_store.dart';
 import 'catalog_controller.dart';
 import 'library_controller.dart';
 import 'player_controller.dart';
 import 'settings_controller.dart';
+import 'sync_controller.dart';
 import 'watched_controller.dart';
 
 export 'library_controller.dart' show LibraryScanHandler;
 
-/// 组合根：按注入的通道组装五个领域控制器，负责启动编排与跨领域规则。
+/// 组合根：按注入的通道组装六个领域控制器，负责启动编排与跨领域规则。
 ///
-/// 领域的查询与命令都在 [config] / [library] / [catalog] / [player] / [watched] 上，
+/// 领域的查询与命令都在 [config] / [library] / [catalog] / [player] / [watched] /
+/// [sync] 上，
 /// 界面直接找对应的控制器，这里不再转发它们的 API —— 转发只是把耦合换个地方集中。
 /// 留在这里的只有三件跨领域的事：[bootstrap] 的启动编排、[removeLibrary] 的
 /// 「先撤选中再删库」守卫、以及 [dispose] 的统一收摊。
@@ -37,6 +43,7 @@ class AppState extends ChangeNotifier {
     ScanCacheStore? cacheStore,
     VideoFingerprintHandler? fingerprintHandler,
     StorageAccess? storageAccess,
+    SyncStore? syncStore,
   }) {
     final SettingsController config = SettingsController(store: store);
     final StorageAccess storage = storageAccess ?? StorageAccess();
@@ -44,6 +51,10 @@ class AppState extends ChangeNotifier {
       config,
       scanHandler: scanHandler,
       cacheStore: cacheStore,
+    );
+    final SyncController sync = SyncController(
+      settings: config,
+      store: syncStore,
     );
     return AppState._(
       config,
@@ -61,6 +72,7 @@ class AppState extends ChangeNotifier {
       ),
       WatchedController(config, fingerprint: fingerprintHandler),
       storage,
+      sync,
     );
   }
 
@@ -71,7 +83,12 @@ class AppState extends ChangeNotifier {
     this.player,
     this.watched,
     this.storage,
+    this.sync,
   ) {
+    // 落盘成功 → 触发一轮同步；同步改了解析判据 → 重新扫描。
+    config.onSaved = (AppSettings _) => sync.onLocalSaved();
+    sync.onApplied = _handleSyncApplied;
+
     for (final ChangeNotifier controller in <ChangeNotifier>[
       config,
       library,
@@ -79,6 +96,7 @@ class AppState extends ChangeNotifier {
       player,
       watched,
       storage,
+      sync,
     ]) {
       controller.addListener(notifyListeners);
     }
@@ -113,6 +131,9 @@ class AppState extends ChangeNotifier {
   /// 存储域：Android 的「所有文件访问」权限状态；其它平台恒为已授权。
   final StorageAccess storage;
 
+  /// 同步域：WebDAV 的配置、调度与状态。
+  final SyncController sync;
+
   bool _booting = true;
 
   /// 启动编排 (读配置 / 探测播放器) 还没跑完。扫描不算在内：墙先出来，扫描随后刷新。
@@ -127,6 +148,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     await config.load();
+    // 同步配置与应用数据目录一样是本地小文件，读得很快；放在扫描之前读，
+    // 状态行首帧就有内容。真正的网络请求在下面 unawaited，不挡首屏。
+    await sync.load();
     // 先把上次选中的媒体库与排序方式接回来，再扫描 —— 首次画出来的墙就是用户
     // 上次离开时的样子，不会先闪一下「全部媒体库」再切成某个库。
     catalog.restoreStoredSelection();
@@ -144,6 +168,9 @@ class AppState extends ChangeNotifier {
     if (storage.granted && config.settings.libraries.isNotEmpty) {
       await library.rescan();
     }
+
+    // 启动时拉一次云端：不挡首屏，拿到结果再热应用 (会通知界面重建)。
+    unawaited(sync.startup());
 
     final String target = (openTarget ?? '').trim();
     if (target.isNotEmpty) {
@@ -163,6 +190,8 @@ class AppState extends ChangeNotifier {
     // 外置卷的挂载广播在部分 ROM 上收不到，「拔了再插、切回应用」这条最常见的
     // 动作就靠这里兜住。没有错误时不动，免得每次切前台都白扫一遍大库。
     final bool retryFailedScan = library.scanError != null;
+    // 同步单独跑：本地有未上传改动就立刻推，否则按冷却时间拉一次。
+    unawaited(sync.onResumed());
     await storage.refresh();
     if (config.settings.libraries.isNotEmpty &&
         ((!before && storage.granted) || retryFailedScan)) {
@@ -175,6 +204,9 @@ class AppState extends ChangeNotifier {
   /// Android 上「交给系统播放」之后只有这里能证明播放器真的盖了上来 —— 播放记录
   /// 在此时才落盘，见 `PlaybackConfirmation`。反复进出后台时是幂等的。
   Future<void> onBackground() async {
+    // 先把待上传的改动冲出去 (最多等几秒)，再结算待确认的播放记录：Android 上
+    // 进程随时可能被回收，错过这次就要等下次启动才补传。
+    await sync.flush();
     await player.noteAppBackground();
   }
 
@@ -198,10 +230,22 @@ class AppState extends ChangeNotifier {
       player,
       watched,
       storage,
+      sync,
     ]) {
       controller.removeListener(notifyListeners);
       controller.dispose();
     }
     super.dispose();
+  }
+
+  /// 同步把云端内容合进来之后：判据变了就重扫，否则墙还是按旧规则画的。
+  void _handleSyncApplied(SyncOutcome outcome) {
+    if (!outcome.parsingChanged) {
+      return;
+    }
+    if (!storage.granted || config.settings.libraries.isEmpty) {
+      return;
+    }
+    unawaited(library.rescan());
   }
 }

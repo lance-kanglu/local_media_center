@@ -114,10 +114,16 @@ class SyncEngine {
           error: '云端刚被别的设备改过，稍后会自动重试',
         );
       } on Object catch (error) {
-        return SyncOutcome(status: SyncStatus.failed, error: _messageOf(error));
+        return SyncOutcome(
+          status: SyncStatus.failed,
+          error: describeSyncError(error),
+        );
       }
     } on Object catch (error) {
-      return SyncOutcome(status: SyncStatus.failed, error: _messageOf(error));
+      return SyncOutcome(
+        status: SyncStatus.failed,
+        error: describeSyncError(error),
+      );
     }
   }
 
@@ -348,28 +354,29 @@ class SyncEngine {
   }
 
   static int _maxOf(int a, int b) => a > b ? a : b;
+}
 
-  static String _messageOf(Object error) {
-    if (error is DavException) {
-      return error.message;
-    }
-    if (error is SyncFormatException) {
-      return error.message;
-    }
-    if (error is DavFormatException) {
-      return error.message;
-    }
-    if (error is SocketException) {
-      return '连不上服务器 (${error.osError?.message ?? error.message})';
-    }
-    if (error is TimeoutException) {
-      return '同步超时';
-    }
-    if (error is HandshakeException) {
-      return '证书校验失败';
-    }
-    return '同步失败：$error';
+/// 把同步过程中遇到的异常翻译成一句能给用户看的话。
+String describeSyncError(Object error) {
+  if (error is DavException) {
+    return error.message;
   }
+  if (error is SyncFormatException) {
+    return error.message;
+  }
+  if (error is DavFormatException) {
+    return error.message;
+  }
+  if (error is SocketException) {
+    return '连不上服务器 (${error.osError?.message ?? error.message})';
+  }
+  if (error is TimeoutException) {
+    return '同步超时';
+  }
+  if (error is HandshakeException) {
+    return '证书校验失败';
+  }
+  return '同步失败：$error';
 }
 
 /// `If-Match` 撞上别的设备刚写过的版本。

@@ -29,6 +29,12 @@ class SettingsController extends ChangeNotifier {
   /// 配置文件损坏时的说明 (已恢复或已按默认值启动)，正常时为 null。
   String? get configNotice => _configNotice;
 
+  /// 落盘成功后的回调，供同步引擎触发上传。
+  ///
+  /// 放在这里而不是各个业务调用点，是为了让「以后新增一处写配置」自动带上同步；
+  /// 同步侧自己会判断这次改动有没有碰到要同步的字段，碰不到就什么都不发。
+  void Function(AppSettings settings)? onSaved;
+
   /// 读取配置。损坏恢复等意外情况记进 [configNotice]。
   Future<void> load() async {
     final SettingsLoadResult loaded = await _store.load();
@@ -80,6 +86,12 @@ class SettingsController extends ChangeNotifier {
       final AppSettings snapshot = _settings;
       try {
         await _store.save(snapshot);
+        // 同步回调不许把写入队列带崩：它自己出问题只是这一轮不上传。
+        try {
+          onSaved?.call(snapshot);
+        } on Object catch (error) {
+          debugPrint('同步触发失败：$error');
+        }
       } on Object catch (error) {
         debugPrint('保存配置失败：$error');
       }
