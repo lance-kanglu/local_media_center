@@ -37,6 +37,7 @@ class ShellOpen {
   /// Android 壳的错误码 → 面向用户的说明。
   static const Map<String, String> _androidErrorMessages = <String, String>{
     'no_handler': '系统里没有能播放它的应用，请先安装一个视频播放器',
+    'package_missing': '没有安装这个应用',
     'file_not_found': '视频文件不存在',
     'unmappable_path': '无法把这个文件交给系统',
     'bad_args': '没有可打开的目标',
@@ -49,14 +50,7 @@ class ShellOpen {
       return '没有可打开的目标';
     }
     if (AppPlatform.isAndroid) {
-      try {
-        await PlatformBridge.openFile(target, videoMimeForPath(target));
-        return null;
-      } on PlatformException catch (error) {
-        return _androidErrorMessages[error.code] ?? error.message ?? error.code;
-      } on MissingPluginException {
-        return '当前平台不支持交给系统打开';
-      }
+      return _openOnAndroid(target);
     }
     try {
       await _channel.invokeMethod<void>('open', <String, Object?>{
@@ -65,6 +59,44 @@ class ShellOpen {
       return null;
     } on PlatformException catch (error) {
       return _describe(error);
+    } on MissingPluginException {
+      return '当前平台不支持交给系统打开';
+    }
+  }
+
+  /// 把 [target] 只交给 [package] 这个应用打开 (Android)。
+  ///
+  /// 与 [open] 的唯一差别是 Intent 上带了包名：系统不再弹「打开方式」，直接进
+  /// 指定应用；文件仍然经 FileProvider 变成 `content://`，读权限只随这一次 Intent
+  /// 下发。「弹弹 play 概念版」那一档走的就是这条路 —— 它认不认这个文件由它自己
+  /// 的 Intent filter 决定，认不出时壳回 `no_handler`，没装时回 `package_missing`。
+  static Future<String?> openInPackage(String target, String package) async {
+    if (target.trim().isEmpty) {
+      return '没有可打开的目标';
+    }
+    if (package.trim().isEmpty) {
+      return '没有指定要打开它的应用';
+    }
+    if (!AppPlatform.isAndroid) {
+      return '只有 Android 能指定应用打开';
+    }
+    return _openOnAndroid(target, package: package);
+  }
+
+  /// Android 的公共实现：`content://` + `ACTION_VIEW`，可带目标包名。
+  static Future<String?> _openOnAndroid(
+    String target, {
+    String? package,
+  }) async {
+    try {
+      await PlatformBridge.openFile(
+        target,
+        videoMimeForPath(target),
+        package: package,
+      );
+      return null;
+    } on PlatformException catch (error) {
+      return _androidErrorMessages[error.code] ?? error.message ?? error.code;
     } on MissingPluginException {
       return '当前平台不支持交给系统打开';
     }

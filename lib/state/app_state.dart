@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../services/dandanplay_android_launcher.dart';
 import '../services/dandanplay_launcher.dart';
 import '../services/mpv_launcher.dart';
 import '../services/player_launcher.dart';
@@ -30,6 +31,7 @@ class AppState extends ChangeNotifier {
     MpvConsoleCheckHandler? consoleCheckHandler,
     MpvVersionHandler? versionHandler,
     DandanplayProbeHandler? dandanplayProbeHandler,
+    DandanplayAndroidProbeHandler? dandanplayAndroidProbeHandler,
     LibraryScanHandler? scanHandler,
     WatchLaterStore? watchLaterStore,
     ScanCacheStore? cacheStore,
@@ -54,6 +56,7 @@ class AppState extends ChangeNotifier {
         consoleCheckHandler: consoleCheckHandler,
         versionHandler: versionHandler,
         dandanplayProbeHandler: dandanplayProbeHandler,
+        dandanplayAndroidProbeHandler: dandanplayAndroidProbeHandler,
         watchLater: watchLaterStore,
       ),
       WatchedController(config, fingerprint: fingerprintHandler),

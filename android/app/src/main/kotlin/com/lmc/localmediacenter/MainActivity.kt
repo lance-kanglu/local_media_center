@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
 import android.os.storage.StorageManager
@@ -42,7 +43,15 @@ class MainActivity : FlutterActivity() {
             "resolveStoragePath" -> result.success(
                 resolveStoragePath(call.argument("path")),
             )
-            "openFile" -> openFile(call.argument("path"), call.argument("mime"), result)
+            "openFile" -> openFile(
+                call.argument("path"),
+                call.argument("mime"),
+                call.argument("package"),
+                result,
+            )
+            "isPackageInstalled" -> result.success(
+                isPackageInstalled(call.argument("package")),
+            )
             "pickFolder" -> pickFolder(result)
             "pickFile" -> pickFile(result)
             else -> result.notImplemented()
@@ -166,7 +175,17 @@ class MainActivity : FlutterActivity() {
     ///
     /// 这里的 `content://` 由 FileProvider 提供：`file://` 从 targetSdk 24 起会直接
     /// 抛 FileUriExposedException。读权限只随这一次 Intent 下发。
-    private fun openFile(path: String?, mime: String?, result: MethodChannel.Result) {
+    ///
+    /// [targetPackage] 非空时只在那个应用里找接收者 (「弹弹 play 概念版」那一档)：
+    /// 先确认它装没装，再让系统按它的 Intent filter 挑入口 —— 不写死 Activity 类名，
+    /// 概念版以后换入口也不用改这里。它不认这个文件时回 `no_handler`，没装时回
+    /// `package_missing`，两条都给 Dart 侧翻成人话。
+    private fun openFile(
+        path: String?,
+        mime: String?,
+        targetPackage: String?,
+        result: MethodChannel.Result,
+    ) {
         if (path.isNullOrBlank()) {
             result.error("bad_args", "没有可打开的文件", null)
             return
@@ -174,6 +193,10 @@ class MainActivity : FlutterActivity() {
         val file = File(path)
         if (!file.isFile) {
             result.error("file_not_found", "视频文件不存在", null)
+            return
+        }
+        if (!targetPackage.isNullOrBlank() && !isPackageInstalled(targetPackage)) {
+            result.error("package_missing", "没有安装这个应用", null)
             return
         }
         val uri = try {
@@ -186,12 +209,34 @@ class MainActivity : FlutterActivity() {
             setDataAndType(uri, mime ?: "video/*")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             clipData = ClipData.newRawUri("", uri)
+            if (!targetPackage.isNullOrBlank()) {
+                setPackage(targetPackage)
+            }
         }
         try {
             startActivity(intent)
             result.success(null)
         } catch (error: ActivityNotFoundException) {
-            result.error("no_handler", "系统里没有能播放它的应用", null)
+            if (!targetPackage.isNullOrBlank()) {
+                result.error("no_handler", "这个应用不接受这种文件", null)
+            } else {
+                result.error("no_handler", "系统里没有能播放它的应用", null)
+            }
+        }
+    }
+
+    /// 设备上装没装 [package]。
+    ///
+    /// Android 11 起的包可见性会让 `getPackageInfo` 对没在 `<queries>` 里声明的包
+    /// 抛 NameNotFoundException —— 概念版的包名已经在 Manifest 的 `<queries>` 里
+    /// 声明过，查不到就是真的没装。
+    private fun isPackageInstalled(packageName: String?): Boolean {
+        if (packageName.isNullOrBlank()) return false
+        return try {
+            packageManager.getPackageInfo(packageName, 0)
+            true
+        } catch (_: PackageManager.NameNotFoundException) {
+            false
         }
     }
 

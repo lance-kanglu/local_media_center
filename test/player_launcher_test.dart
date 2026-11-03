@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/player_kind.dart';
+import 'package:local_media_center/services/dandanplay_android_launcher.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/system_player_launcher.dart';
@@ -375,6 +376,73 @@ void main() {
 
       expect(result.ok, isFalse);
       expect(result.message, contains('找不到 mpv'));
+    });
+
+    test('弹弹 play 概念版那一档按包名交给它，只带起播那一集', () async {
+      final List<(String, String)> opened = <(String, String)>[];
+      final String first = videoFile('片名 [01].mp4');
+
+      final PlayResult result = await PlayerLauncher.play(
+        PlayRequest(
+          kind: PlayerKind.dandanplayAndroid,
+          episodes: <MediaEpisode>[episodeOf(first)],
+        ),
+        openInPackage: (String path, String package) async {
+          opened.add((path, package));
+          return null;
+        },
+      );
+
+      expect(result.ok, isTrue);
+      expect(opened.single.$1, first);
+      expect(opened.single.$2, DandanplayAndroidLauncher.packageName);
+    });
+  });
+
+  group('弹弹 play 概念版 (Android)', () {
+    test('只把起播那一集按包名交给它', () async {
+      final String first = videoFile('片名 [01].mp4');
+      final String second = videoFile('片名 [02].mp4');
+      final List<(String, String)> opened = <(String, String)>[];
+
+      final PlayResult result = await DandanplayAndroidLauncher.launch(
+        <String>[first, second],
+        open: (String path, String package) async {
+          opened.add((path, package));
+          return null;
+        },
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.playedCount, 1, reason: '外部播放入口一次只收一个文件');
+      expect(result.firstPlayedPath, first);
+      expect(opened.single.$1, first);
+      expect(opened.single.$2, 'com.xyoye.dandanplay');
+    });
+
+    test('壳拒绝时把原因带出来', () async {
+      final PlayResult result = await DandanplayAndroidLauncher.launch(<String>[
+        videoFile('片名 [01].mp4'),
+      ], open: (String path, String package) async => '没有安装这个应用');
+
+      expect(result.ok, isFalse);
+      expect(result.message, contains('弹弹 play 概念版'));
+      expect(result.message, contains('没有安装这个应用'));
+    });
+
+    test('空列表不碰目标应用，直接报没有可播的文件', () async {
+      bool called = false;
+      final PlayResult result = await DandanplayAndroidLauncher.launch(
+        const <String>[],
+        open: (String path, String package) async {
+          called = true;
+          return null;
+        },
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.message, contains('没有可播放'));
+      expect(called, isFalse);
     });
   });
 }

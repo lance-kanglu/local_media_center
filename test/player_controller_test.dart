@@ -204,6 +204,110 @@ void main() {
     });
   });
 
+  group('Android 弹弹 play 概念版', () {
+    late List<PlayRequest> played;
+    late SettingsController config;
+
+    setUp(() {
+      AppPlatform.debugSetAndroid(true);
+      played = <PlayRequest>[];
+    });
+
+    tearDown(() => AppPlatform.debugSetAndroid(null));
+
+    /// 造一个选中概念版的控制器；[installed] 是探测替身的回答。
+    Future<PlayerController> makeConceptPlayer({
+      required bool installed,
+      List<bool>? probeLog,
+    }) async {
+      config = SettingsController(
+        store: InMemorySettingsStore(
+          const AppSettings(playerKind: PlayerKind.dandanplayAndroid),
+        ),
+      );
+      await config.load();
+      final PlayerController player = PlayerController(
+        config,
+        playHandler: (PlayRequest request) async {
+          played.add(request);
+          return PlayResult.success(null, 1);
+        },
+        detectHandler: (String preferred) async => null,
+        consoleCheckHandler: (String path) async => false,
+        dandanplayAndroidProbeHandler: () async {
+          probeLog?.add(installed);
+          return installed;
+        },
+        watchLater: WatchLaterStore(
+          settingsStore: SettingsStore(overrideDirectory: sandbox),
+        ),
+      );
+      addTearDown(player.dispose);
+      await player.detect();
+      return player;
+    }
+
+    test('装了就绪：现状行说找到，播放请求带上这一档', () async {
+      final PlayerController player = await makeConceptPlayer(installed: true);
+      final List<MediaEpisode> episodes = <MediaEpisode>[
+        episodeOf(videoFile('片名 [01].mp4')),
+      ];
+
+      expect(player.kind, PlayerKind.dandanplayAndroid);
+      expect(player.ready, isTrue);
+      expect(player.statusText, contains('已找到弹弹 play 概念版'));
+
+      final PlayResult result = await player.play(seriesOf(episodes), episodes);
+      expect(result.ok, isTrue);
+      expect(played.single.kind, PlayerKind.dandanplayAndroid);
+      expect(played.single.executable, isEmpty, reason: '设备上的应用没有可执行文件');
+    });
+
+    test('没装就拦下播放，并提示安装或改回系统默认', () async {
+      final PlayerController player = await makeConceptPlayer(installed: false);
+      final List<MediaEpisode> episodes = <MediaEpisode>[
+        episodeOf(videoFile('片名 [01].mp4')),
+      ];
+
+      expect(player.ready, isFalse);
+      expect(player.statusText, contains('没有找到弹弹 play 概念版'));
+
+      final PlayResult result = await player.play(seriesOf(episodes), episodes);
+      expect(result.ok, isFalse);
+      expect(result.message, contains('弹弹 play 概念版'));
+      expect(result.message, contains('系统默认'));
+      expect(played, isEmpty, reason: '找不到播放器就不该发 Intent');
+    });
+
+    test('换到这一档才探测安装状态，旧的探测结果不残留', () async {
+      final List<bool> probes = <bool>[];
+      final PlayerController player = await makeConceptPlayer(
+        installed: true,
+        probeLog: probes,
+      );
+      await player.setPlayerKind(PlayerKind.system);
+      expect(probes, hasLength(1), reason: '系统默认没有可探测的东西');
+      expect(player.dandanplayAndroidInstalled, isFalse);
+
+      await player.setPlayerKind(PlayerKind.dandanplayAndroid);
+      expect(probes, <bool>[true, true]);
+      expect(player.dandanplayAndroidInstalled, isTrue);
+    });
+
+    test('播放记录仍要等应用真的退到后台', () async {
+      final PlayerController player = await makeConceptPlayer(installed: true);
+      final List<MediaEpisode> episodes = <MediaEpisode>[
+        episodeOf(videoFile('片名 [01].mp4')),
+      ];
+
+      await player.play(seriesOf(episodes), episodes);
+      expect(config.settings.recent, isEmpty, reason: '概念版也可能报解析失败');
+
+      await player.noteAppBackground();
+      expect(config.settings.recent.single.episodePath, episodes.single.path);
+    });
+  });
+
   test('其它平台 (mpv / 弹弹 play) 起播后立即写记录', () async {
     AppPlatform.debugSetAndroid(false);
     addTearDown(() => AppPlatform.debugSetAndroid(null));

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/player_kind.dart';
+import '../../services/dandanplay_android_launcher.dart';
 import '../../services/dandanplay_launcher.dart';
 import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
@@ -16,9 +17,10 @@ import 'settings_switch_row.dart';
 
 /// 设置页的播放器面板：先选播放器，下面按选中的那一档显示它自己的设置。
 ///
-/// 三档的设置互不相干，藏在各自的块里：mpv 是完整的路径 + 全屏 + 字幕，
-/// 弹弹 play 是由专用链注册项推出来的程序路径 (留空走专用链)，系统默认没有任何旋钮 (由系统的文件关联
-/// 决定用什么程序打开)。
+/// 各档的设置互不相干，藏在各自的块里：mpv 是完整的路径 + 全屏 + 字幕，
+/// 弹弹 play 是由专用链注册项推出来的程序路径 (留空走专用链)，概念版只显示
+/// 装没装 (设备上的应用，本程序指定不了路径)，系统默认没有任何旋钮 (由系统的
+/// 文件关联决定用什么程序打开)。
 class PlayerSection extends StatefulWidget {
   const PlayerSection({super.key});
 
@@ -85,11 +87,12 @@ class _PlayerSectionState extends State<PlayerSection> {
           const SizedBox(height: 16),
           const Divider(height: 1),
           const SizedBox(height: 14),
-          // 按选中的播放器换整块内容：三档的旋钮完全不同，混在一起会让「哪些设置
+          // 按选中的播放器换整块内容：各档的旋钮完全不同，混在一起会让「哪些设置
           // 现在生效」变得要靠猜。
           switch (settings.playerKind) {
             PlayerKind.mpv => _mpvSettings(context, state, settings),
             PlayerKind.dandanplay => _dandanplaySettings(context, state),
+            PlayerKind.dandanplayAndroid => _dandanplayAndroidSettings(state),
             PlayerKind.system => _systemSettings(),
           },
         ],
@@ -107,6 +110,11 @@ class _PlayerSectionState extends State<PlayerSection> {
       ),
       PlayerKind.dandanplay => TextButton.icon(
         onPressed: () => _verifyDandanplay(context, state),
+        icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
+        label: const Text('验证'),
+      ),
+      PlayerKind.dandanplayAndroid => TextButton.icon(
+        onPressed: () => _verifyDandanplayAndroid(context, state),
         icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
         label: const Text('验证'),
       ),
@@ -412,6 +420,38 @@ class _PlayerSectionState extends State<PlayerSection> {
     return '没找到弹弹 play，请手动指定 dandanplay.exe 的路径，或先安装它';
   }
 
+  /// 弹弹 play 概念版那一档：设备上的应用，本程序指定不了路径，只报装没装。
+  ///
+  /// 与 Windows 的弹弹 play 是同一件事的两个落点：那一档靠注册表里的程序路径调起，
+  /// 这一档靠包名 + `ACTION_VIEW` 把文件交过去。弹幕搜索、播放与进度都由概念版
+  /// 自己管，本程序只负责把起播那一集交给它。
+  Widget _dandanplayAndroidSettings(AppState state) {
+    final bool installed = state.player.dandanplayAndroidInstalled;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        const Text(
+          '播放交给本机的「弹弹 play 概念版」(DanDanPlayForAndroid，开源)。'
+          '它会按文件名自动搜索弹幕，播放、弹幕与进度都由它自己管；本程序只把文件'
+          '交给它，一次只打开起播的那一集 ——「播放全部」同样只起播第一集。'
+          '没有安装它时，请先装好，或把播放器改成「系统默认」。',
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.7,
+            color: AppTheme.textSecondary,
+          ),
+        ),
+        const SizedBox(height: 14),
+        _StatusRow(
+          ready: installed,
+          text: DandanplayAndroidLauncher.statusTextOf(installed),
+        ),
+        const SizedBox(height: 14),
+        const _ResumeNotice(mpv: false),
+      ],
+    );
+  }
+
   /// 系统默认那一档：没有任何旋钮，只有一句说明。
   Widget _systemSettings() {
     final bool android = AppPlatform.isAndroid;
@@ -496,6 +536,31 @@ class _PlayerSectionState extends State<PlayerSection> {
     );
   }
 
+  /// 概念版的「验证」：重新查一次设备上装没装，把包名与调起方式说清。
+  ///
+  /// 与 Windows 的弹弹 play 同一个用途：装完不想重启程序时点一下。探测走控制器
+  /// 那条注入的通道 (与启动时同一份实现)，界面不自己发平台通道。
+  Future<void> _verifyDandanplayAndroid(
+    BuildContext context,
+    AppState state,
+  ) async {
+    await state.player.detect();
+    if (!context.mounted) {
+      return;
+    }
+    final bool installed = state.player.dandanplayAndroidInstalled;
+    await _showVerifyDialog(
+      context,
+      title: '弹弹 play 概念版检测结果',
+      body: installed
+          ? '已安装：${DandanplayAndroidLauncher.packageName}\n\n'
+                '播放时用 ACTION_VIEW 指定这个包名，一次只交给它起播的那一集；'
+                '弹幕搜索与进度都由概念版自己管。'
+          : '没有找到 ${DandanplayAndroidLauncher.packageName}\n\n'
+                '请先安装「弹弹 play 概念版」的最新 release，再点「验证」。',
+    );
+  }
+
   /// 与「关于」对话框同一版式：17 号标题 + 13 号正文 (可选中) + 「关闭」。
   Future<void> _showVerifyDialog(
     BuildContext context, {
@@ -521,7 +586,7 @@ class _PlayerSectionState extends State<PlayerSection> {
   }
 }
 
-/// 续播位置从哪来 —— 只有 mpv 会把自己的续播记录留给应用，另外两档用的是
+/// 续播位置从哪来 —— 只有 mpv 会把自己的续播记录留给应用，其余档用的是
 /// 本程序记下的播放记录。
 class _ResumeNotice extends StatelessWidget {
   const _ResumeNotice({required this.mpv});

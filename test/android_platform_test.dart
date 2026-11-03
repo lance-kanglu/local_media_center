@@ -7,6 +7,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:local_media_center/screens/detail/detail_hero.dart';
+import 'package:local_media_center/screens/settings/settings_player.dart';
+import 'package:local_media_center/services/dandanplay_android_launcher.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/services/folder_picker.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
@@ -123,6 +125,66 @@ void main() {
       expect(error, contains('播放器'));
     });
 
+    test('指定包名时把 package 一起发下去', () async {
+      MethodCall? seen;
+      handler = (MethodCall call) async {
+        seen = call;
+        return null;
+      };
+      final String? error = await ShellOpen.openInPackage(
+        '/sdcard/动画/[01].mp4',
+        DandanplayAndroidLauncher.packageName,
+      );
+      expect(error, isNull);
+      expect(seen?.method, 'openFile');
+      expect(seen?.arguments['mime'], 'video/mp4');
+      expect(seen?.arguments['package'], 'com.xyoye.dandanplay');
+    });
+
+    test('目标应用没装时给一句人话', () async {
+      handler = (MethodCall call) async {
+        throw PlatformException(code: 'package_missing');
+      };
+      final String? error = await ShellOpen.openInPackage(
+        '/sdcard/动画/[01].mp4',
+        DandanplayAndroidLauncher.packageName,
+      );
+      expect(error, contains('没有安装'));
+    });
+
+    test('指定包名只在 Android 上成立，桌面端不碰通道', () async {
+      AppPlatform.debugSetAndroid(false);
+      bool called = false;
+      handler = (MethodCall call) async {
+        called = true;
+        return null;
+      };
+      final String? error = await ShellOpen.openInPackage(
+        '/sdcard/动画/[01].mp4',
+        DandanplayAndroidLauncher.packageName,
+      );
+      expect(error, contains('Android'));
+      expect(called, isFalse);
+    });
+
+    test('查包名走 isPackageInstalled 通道', () async {
+      MethodCall? seen;
+      handler = (MethodCall call) async {
+        seen = call;
+        return true;
+      };
+      expect(await DandanplayAndroidLauncher.isInstalled(), isTrue);
+      expect(seen?.method, 'isPackageInstalled');
+      expect(seen?.arguments['package'], 'com.xyoye.dandanplay');
+    });
+
+    test('查包名的通道出错时按没装处理，不把异常抛给界面', () async {
+      handler = (MethodCall call) async {
+        throw PlatformException(code: 'unavailable');
+      };
+      expect(await DandanplayAndroidLauncher.isInstalled(), isFalse);
+    });
+
     test('空目标不碰通道', () async {
       bool called = false;
       handler = (MethodCall call) async {
@@ -198,14 +260,23 @@ void main() {
   });
 
   group('平台档位', () {
-    test('Android 只保留系统默认，旧配置里的 mpv 夹到 system', () {
-      expect(PlayerKind.available, <PlayerKind>[PlayerKind.system]);
+    test('Android 可选概念版与系统默认，旧配置里的 mpv / 弹弹 play 夹到 system', () {
+      expect(PlayerKind.available, <PlayerKind>[
+        PlayerKind.dandanplayAndroid,
+        PlayerKind.system,
+      ]);
+      expect(
+        PlayerKind.fromName('dandanplayAndroid'),
+        PlayerKind.dandanplayAndroid,
+      );
       expect(PlayerKind.fromName('mpv'), PlayerKind.system);
       expect(PlayerKind.fromName('dandanplay'), PlayerKind.system);
       expect(PlayerKind.fromName(null), PlayerKind.system);
+      // 默认档位没有跟着改：升级前的 Android 配置读出来都是 system。
+      expect(PlayerKind.fallback, PlayerKind.system);
     });
 
-    test('桌面端仍是 mpv / 弹弹 play / 系统默认三档', () {
+    test('桌面端仍是 mpv / 弹弹 play / 系统默认三档，认不出 Android 档位', () {
       AppPlatform.debugSetAndroid(false);
       expect(PlayerKind.available, <PlayerKind>[
         PlayerKind.mpv,
@@ -213,6 +284,82 @@ void main() {
         PlayerKind.system,
       ]);
       expect(PlayerKind.fromName('mpv'), PlayerKind.mpv);
+      expect(PlayerKind.fromName('dandanplayAndroid'), PlayerKind.mpv);
+    });
+  });
+
+  group('播放器面板 (Android)', () {
+    testWidgets('可选「弹弹 play 概念版」，选中后报装没装且没有路径输入', (tester) async {
+      final AppState state = testAppState(
+        settings: const AppSettings(playerKind: PlayerKind.system),
+        dandanplayAndroidInstalled: true,
+      );
+      await state.config.load();
+      await state.player.detect();
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const Scaffold(body: PlayerSection()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // 下拉里多出概念版，并排在系统默认前面。
+      expect(find.byType(DropdownButton<PlayerKind>), findsOneWidget);
+      await tester.tap(find.byType(DropdownButton<PlayerKind>));
+      await tester.pumpAndSettle();
+      expect(find.text('弹弹 play 概念版'), findsOneWidget);
+      await tester.tap(find.text('弹弹 play 概念版'));
+      await tester.pumpAndSettle();
+
+      expect(state.config.settings.playerKind, PlayerKind.dandanplayAndroid);
+      // 设备上的应用，本程序指定不了路径：没有 mpv / 弹弹 play 那一行的输入框。
+      expect(
+        find.byKey(const ValueKey<String>('mpv-path-input')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('dandanplay-path-input')),
+        findsNothing,
+      );
+      expect(find.textContaining('已找到弹弹 play 概念版'), findsOneWidget);
+      expect(find.textContaining('DanDanPlayForAndroid'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(PlayerSection),
+          matching: find.widgetWithText(TextButton, '验证'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('续播位置由本程序的播放记录给出。'), findsOneWidget);
+    });
+
+    testWidgets('没装时现状行说没找到，并给安装提示', (tester) async {
+      final AppState state = testAppState(
+        settings: const AppSettings(playerKind: PlayerKind.dandanplayAndroid),
+      );
+      await state.config.load();
+      await state.player.detect();
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const Scaffold(body: PlayerSection()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('没有找到弹弹 play 概念版'), findsOneWidget);
+      expect(state.player.ready, isFalse);
     });
   });
 

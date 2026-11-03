@@ -55,11 +55,27 @@ class PlatformBridge {
   }
 
   /// 把文件交给系统里注册的播放器。
-  static Future<void> openFile(String path, String mime) {
+  ///
+  /// [package] 非空时只把文件交给这个应用 (「弹弹 play 概念版」那一档)，留空则交给
+  /// 系统按文件关联自己挑 —— 也就是「系统默认」。
+  static Future<void> openFile(String path, String mime, {String? package}) {
     return channel.invokeMethod<void>('openFile', <String, Object?>{
       'path': path,
       'mime': mime,
+      if (package != null && package.isNotEmpty) 'package': package,
     });
+  }
+
+  /// 设备上装没装 [package]。
+  ///
+  /// 壳用 `PackageManager.getPackageInfo` 回答；Android 11 起的包可见性由
+  /// `AndroidManifest.xml` 里的 `<queries>` 声明 (概念版的包名列在那里)。
+  static Future<bool> isPackageInstalled(String package) async {
+    return await channel.invokeMethod<bool>(
+          'isPackageInstalled',
+          <String, Object?>{'package': package},
+        ) ??
+        false;
   }
 
   /// 系统文件夹选择器，返回换算好的真实路径；用户取消时返回 null。

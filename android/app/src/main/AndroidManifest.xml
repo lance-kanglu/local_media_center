@@ -68,5 +68,9 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:mimeType="video/*"/>
         </intent>
+        <!-- 「弹弹 play 概念版」的包名：Android 11 起的包可见性默认把别的应用藏起来，
+             `getPackageInfo` 查不到它就会把「装了」误报成「没装」。它没有上架应用
+             商店，包名是唯一稳定的身份。 -->
+        <package android:name="com.xyoye.dandanplay"/>
     </queries>
 </manifest>

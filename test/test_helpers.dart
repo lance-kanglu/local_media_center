@@ -194,15 +194,17 @@ VideoFingerprintHandler fakeFingerprint() =>
 ///
 /// **为什么要有它**：漏配的后果不对称且很难查 —— 漏 `detectHandler` /
 /// `dandanplayProbeHandler` 会真跑 `where.exe` / `reg.exe` (悬挂，还会被
-/// `utils/test.py` 判成环境抖动)；漏 `playHandler` 会真拉起播放器；
+/// `utils/test.py` 判成环境抖动)；漏 `dandanplayAndroidProbeHandler` 会真发平台
+/// 通道 (FakeAsync 区里等不到回复)；漏 `playHandler` 会真拉起播放器；
 /// 漏 `watchLaterStore` 会同步枚举开发者真实的 watch_later 目录；漏
 /// `cacheStore` 会读写 `%APPDATA%`。新用例一律从这里拿 `AppState`，
 /// 别再手写九行样板。
 ///
 /// 默认值：假 mpv 路径、控制台检查不弹窗、弹弹 play 探测为空 (不跑 reg.exe)、
-/// 「验证 mpv」返回一行假版本、扫描走 [scanWithoutIsolate]、扫描缓存走
-/// [NullScanCacheStore]、watch_later 是 [FakeWatchLaterStore]、指纹走
-/// [fakeFingerprint]、播放记进 [playLog] 并报成功。要哪个行为特殊就传哪个参数。
+/// 「弹弹 play 概念版」按没装处理、「验证 mpv」返回一行假版本、扫描走
+/// [scanWithoutIsolate]、扫描缓存走 [NullScanCacheStore]、watch_later 是
+/// [FakeWatchLaterStore]、指纹走 [fakeFingerprint]、播放记进 [playLog] 并报成功。
+/// 要哪个行为特殊就传哪个参数。
 AppState testAppState({
   SettingsStore? store,
   AppSettings? settings,
@@ -211,6 +213,7 @@ AppState testAppState({
   bool mpvIsConsole = false,
   DandanplayProbe dandanplayProbe = const DandanplayProbe(),
   void Function(String preferred)? onDandanplayProbe,
+  bool dandanplayAndroidInstalled = false,
   LibraryScanHandler? scanHandler,
   ScanCacheStore? cacheStore,
   WatchLaterStore? watchLaterStore,
@@ -237,6 +240,8 @@ AppState testAppState({
       onDandanplayProbe?.call(preferred);
       return dandanplayProbe;
     },
+    // 概念版的安装探测走平台通道，FakeAsync 区里等不到；默认按没装。
+    dandanplayAndroidProbeHandler: () async => dandanplayAndroidInstalled,
     scanHandler: scanHandler ?? scanWithoutIsolate,
     watchLaterStore: watchLaterStore ?? FakeWatchLaterStore(),
     cacheStore: cacheStore ?? const NullScanCacheStore(),
