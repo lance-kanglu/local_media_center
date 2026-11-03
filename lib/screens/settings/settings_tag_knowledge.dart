@@ -102,7 +102,7 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
             '目录名里方括号标签的归类名单，程序不内置任何标签：扫描到的制作公司、'
             '字幕组与压制组都先落在「未知」栏里，把标签拖到「制作公司」或'
             '「压制 / 字幕组」即完成归类，拖回「未知」即撤销归类，三栏之间都能自由拖动。'
-            '点击标签会在海报墙搜索它。修改后立即保存并重新扫描。',
+            '点击标签会在海报墙搜索「[标签]」。修改后立即保存并重新扫描。',
             style: TextStyle(
               fontSize: 13,
               height: 1.7,

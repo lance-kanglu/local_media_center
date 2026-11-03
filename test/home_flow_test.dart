@@ -625,7 +625,7 @@ void main() {
     expect(field(tester).focusNode.hasFocus, isFalse, reason: '按「完成」也要收键盘');
   });
 
-  testWidgets('详情页点标签即在海报墙搜索它，搜索框里看得见这个词', (WidgetTester tester) async {
+  testWidgets('详情页点标签即在海报墙搜索它，搜索框里看得见 [标签]', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);
 
@@ -636,14 +636,15 @@ void main() {
     await tester.tap(find.widgetWithText(TagChip, 'XKsub'));
     await tester.pumpAndSettle();
 
-    // 退回海报墙，并把标签原文写进搜索框 (搜索框不是发起搜索的一方，要跟到状态后面)。
+    // 退回海报墙，并把标签包成 [标签] 写进搜索框 (搜索框不是发起搜索的一方，
+    // 要跟到状态后面)。
     expect(find.byType(DetailScreen), findsNothing);
-    expect(state.catalog.query, 'XKsub');
+    expect(state.catalog.query, '[XKsub]');
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      'XKsub',
+      '[XKsub]',
     );
-    // 两个入口的目录名里都含 XKsub，所以两张版本仍在墙上。
+    // 两个入口的目录名里都含 [XKsub]，所以两张版本仍在墙上。
     expect(find.byType(PosterCard), findsOneWidget);
 
     // 清空按钮把标签清掉，海报墙恢复。
@@ -674,10 +675,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('标签知识'), findsNothing, reason: '点标签应当退回海报墙');
-    expect(state.catalog.query, 'TRIGGER');
+    expect(state.catalog.query, '[TRIGGER]');
     expect(
       tester.widget<TextField>(find.byType(TextField)).controller!.text,
-      'TRIGGER',
+      '[TRIGGER]',
     );
   });
 

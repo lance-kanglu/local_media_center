@@ -81,7 +81,7 @@ class _TagChipState extends State<TagChip> {
     }
 
     return Tooltip(
-      message: '在海报墙搜索「${widget.text}」',
+      message: '在海报墙搜索「[${widget.text}]」',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hovered = true),

@@ -956,7 +956,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(state.catalog.query, 'TRIGGER');
+    expect(state.catalog.query, '[TRIGGER]');
   });
 
   testWidgets('标签知识：当前扫描里没有的标签渲染成灰色', (WidgetTester tester) async {
