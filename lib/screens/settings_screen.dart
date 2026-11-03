@@ -12,9 +12,10 @@ import 'settings/settings_libraries.dart';
 import 'settings/settings_naming.dart';
 import 'settings/settings_panel.dart';
 import 'settings/settings_player.dart';
+import 'settings/settings_sync.dart';
 import 'settings/settings_tag_knowledge.dart';
 
-/// 设置页：媒体库管理 + 首页统计 + 播放器 + 标签知识 + 命名规则 + 扫描规则。
+/// 设置页：媒体库 + 首页统计 + 播放器 + 标签知识 + 命名规则 + 扫描规则 + 同步。
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({super.key});
 
@@ -56,6 +57,10 @@ class SettingsScreen extends StatelessWidget {
                       const NamingRulesSection(),
                       const SizedBox(height: 22),
                       const ScanRulesSection(),
+                      const SizedBox(height: 22),
+                      // 同步放最后：前面几块都是「本机这些设置」，同步是跨设备的
+                      // 一层，收口在这里。
+                      const SyncSection(),
                     ],
                   ),
                 ),

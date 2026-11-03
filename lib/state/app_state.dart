@@ -12,6 +12,7 @@ import '../services/storage_access.dart';
 import '../services/sync_engine.dart';
 import '../services/sync_store.dart';
 import '../services/video_fingerprint.dart';
+import '../services/webdav_client.dart';
 import '../services/watch_later_store.dart';
 import 'catalog_controller.dart';
 import 'library_controller.dart';
@@ -44,6 +45,7 @@ class AppState extends ChangeNotifier {
     VideoFingerprintHandler? fingerprintHandler,
     StorageAccess? storageAccess,
     SyncStore? syncStore,
+    DavTransport Function(SyncConfig config)? syncClientFactory,
   }) {
     final SettingsController config = SettingsController(store: store);
     final StorageAccess storage = storageAccess ?? StorageAccess();
@@ -55,6 +57,7 @@ class AppState extends ChangeNotifier {
     final SyncController sync = SyncController(
       settings: config,
       store: syncStore,
+      clientFactory: syncClientFactory,
     );
     return AppState._(
       config,

@@ -14,6 +14,7 @@ import 'package:local_media_center/services/scan_cache.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/storage_access.dart';
 import 'package:local_media_center/services/sync_store.dart';
+import 'package:local_media_center/services/webdav_client.dart';
 import 'package:local_media_center/services/video_fingerprint.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/app_state.dart';
@@ -263,6 +264,7 @@ AppState testAppState({
   StorageAccess? storageAccess,
   MpvVersionHandler? versionHandler,
   SyncStore? syncStore,
+  DavTransport Function(SyncConfig config)? syncClientFactory,
 }) {
   return AppState(
     store:
@@ -292,5 +294,6 @@ AppState testAppState({
     storageAccess: storageAccess ?? StorageAccess(hasAccess: () async => true),
     // 同步默认关闭：不建定时器、不发请求，用例要用就自己传一份打开的配置。
     syncStore: syncStore ?? InMemorySyncStore(),
+    syncClientFactory: syncClientFactory,
   );
 }

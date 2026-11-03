@@ -16,6 +16,19 @@ void main() {
     'android/app/src/main/kotlin/com/lmc/localmediacenter/VideoFileProvider.kt',
   ).readAsStringSync();
 
+  group('Android 网络权限', () {
+    test('release 的 Manifest 带 INTERNET', () {
+      // debug / profile 的 Manifest 自带这条，main 里没有；缺了它，release 包
+      // 每次请求都是 SocketException: Operation not permitted。
+      expect(manifest, contains('android.permission.INTERNET'));
+    });
+
+    test('允许局域网明文 HTTP', () {
+      // 家庭 NAS 的 WebDAV 常年是 http://192.168.x.x，Android 9+ 默认禁明文。
+      expect(manifest, contains('android:usesCleartextTraffic="true"'));
+    });
+  });
+
   group('Android FileProvider', () {
     test('provider 用补过 document 列的子类，权限模型不变', () {
       expect(manifest, contains('android:name=".VideoFileProvider"'));

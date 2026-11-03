@@ -166,6 +166,14 @@ class SyncController extends ChangeNotifier {
     }
     _config = _config.copyWith(enabled: value);
     await _store.saveConfig(_config);
+    if (!value) {
+      // 关掉之后不再重试、也不再补传：把两个定时器收掉，用户关掉同步就该安静。
+      _debounce?.cancel();
+      _debounce = null;
+      _retry?.cancel();
+      _retry = null;
+      _blockedUntil = null;
+    }
     if (!_disposed) {
       notifyListeners();
     }
@@ -240,13 +248,30 @@ class SyncController extends ChangeNotifier {
   Future<void> syncNow() => _cycle(manual: true);
 
   /// 只连一下，不写任何东西。
-  Future<SyncProbeResult> testConnection() async {
-    if (!_config.isComplete) {
+  ///
+  /// 传了字段值就按「界面上现在填的」去连 —— 用户不必先点「应用」再点「测试」，
+  /// 也就不会出现「测的是上一次保存的地址」这种误会。
+  Future<SyncProbeResult> testConnection({
+    String? baseUrl,
+    String? username,
+    String? password,
+    String? folder,
+  }) async {
+    final SyncConfig candidate = _config.copyWith(
+      baseUrl: SyncConfig.normalizeBaseUrl(baseUrl ?? _config.baseUrl),
+      username: (username ?? _config.username).trim(),
+      password: password ?? _config.password,
+      folder: SyncConfig.normalizeFolder(folder ?? _config.folder),
+      deviceId: _config.deviceId.isEmpty
+          ? SyncConfig.generateDeviceId()
+          : _config.deviceId,
+    );
+    if (!candidate.isComplete) {
       return const SyncProbeResult(false, '请先填写服务器地址、账号与应用密码');
     }
-    final DavTransport client = _clientFactory(_config);
+    final DavTransport client = _clientFactory(candidate);
     try {
-      final bool exists = await client.exists(_config.folder);
+      final bool exists = await client.exists(candidate.folder);
       final String? certificate = client is WebDavClient
           ? client.acceptedCertificateSha256
           : null;

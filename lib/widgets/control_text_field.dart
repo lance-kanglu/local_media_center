@@ -20,6 +20,7 @@ class ControlTextField extends StatelessWidget {
     this.onTapOutside,
     this.enabled = true,
     this.maxLines = 1,
+    this.obscureText = false,
   });
 
   final Key? fieldKey;
@@ -39,6 +40,9 @@ class ControlTextField extends StatelessWidget {
   final bool enabled;
   final int? maxLines;
 
+  /// 密码框用；默认明文。
+  final bool obscureText;
+
   @override
   Widget build(BuildContext context) {
     return Theme(
@@ -53,6 +57,7 @@ class ControlTextField extends StatelessWidget {
         onTapOutside: onTapOutside,
         enabled: enabled,
         maxLines: maxLines,
+        obscureText: obscureText,
       ),
     );
   }

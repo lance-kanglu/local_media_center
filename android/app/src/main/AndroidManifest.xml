@@ -3,11 +3,17 @@
          需要 MANAGE_EXTERNAL_STORAGE (API 30+)。不上架 Google Play，侧载自用。 -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
+    <!-- WebDAV 同步：debug / profile 的 Manifest 自带这条，release 没有；缺了它
+         每次请求都是 SocketException: Operation not permitted，且只在真机
+         release 包上出现，很难查。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <!-- enableOnBackInvokedCallback：Android 13+ 的预测性返回。开了之后返回手势
          由系统在手指划过时驱动动画 (而不是松手才响应)，应用退出也走同一套；
          Flutter 3.47 已接好这条通道，Routes 仍由框架的 Navigator 弹栈。 -->
     <application
         android:enableOnBackInvokedCallback="true"
+        android:usesCleartextTraffic="true"
         android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
