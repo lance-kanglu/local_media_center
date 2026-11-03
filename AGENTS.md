@@ -39,7 +39,7 @@ lib/
                              #   与 pubspec.yaml 的对账见「界面约定」
   models/                    # 纯数据：MediaEntry / MediaEpisode / MediaSeries /
                              #   MediaCover / MediaMeta / TagKnowledge / NamingRules /
-                             #   LibraryConfig / ResumePoint / PlayerKind
+                             #   LibraryConfig / ResumePoint / PlayerKind / SyncSnapshot
   services/
     library_scanner.dart     # isolate 里的递归扫描 (scanSync 供测试用)；
                              #   顺带数出「有视频但缺 Thumbs」的未收录目录；
@@ -65,6 +65,10 @@ lib/
     platform_bridge.dart     # Android 平台通道：filesDir / 全盘访问 / SAF / ACTION_VIEW
     storage_access.dart      # 「所有文件访问」状态 (Android 11+)；其它平台恒为已授权
     settings_store.dart      # config.json 原子写入 + 备份恢复
+    sync_engine.dart         # WebDAV 同步的单轮周期：拉 / 三路合并 / 应用 / 传 / 剪枝
+    sync_store.dart          # sync.json 与 sync_state.json (端点、凭据、base)
+    webdav_client.dart       # WebDAV 客户端 (dart:io HttpClient，零依赖)
+    dav_xml.dart             # PROPFIND 应答的极简解析
     scan_cache.dart          # 扫描结果缓存 (scan_cache.json)：启动先出墙，
                              #   后台重扫刷新；指纹失效见 LibraryController
     watch_later_store.dart   # 读 mpv 的续播记录 (同步 API)，定「续播点」；
@@ -74,9 +78,10 @@ lib/
     cover_backdrop.dart      # 详情页背景：解码 → 烘焙 Mica → 树外模糊 + 缓存
     image_decode_switch.dart # 测试用的全局图片解码开关
   state/app_state.dart       # 组合根：启动编排与跨领域规则 (bootstrap、删库前先撤
-                             #   选中的守卫、dispose)；五个领域控制器在同级文件
-                             #   (config / library / catalog / player / watched)，
-                             #   界面直接找对应控制器，别再往门面上加转发
+                             #   选中的守卫、sync 合并后的重扫、dispose)；六个领域
+                             #   控制器在同级文件 (config / library / catalog /
+                             #   player / watched / sync)，界面直接找对应控制器，
+                             #   别再往门面上加转发
   theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
   utils/app_platform.dart    # 平台判定 (测试可 debugSetAndroid 覆盖)
   utils/app_paths.dart       # 应用数据目录：Android 取 Context.filesDir
@@ -85,7 +90,7 @@ lib/
     home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页
                                     #   权限缺失时用 storage_permission_pane.dart 占位
     detail_screen.dart + detail/    # 详情页：背景 / 主视觉 / 版本 / 选集
-    settings_screen.dart + settings/  # 设置页：媒体库 / 首页统计 / 播放器 / 标签知识 / 命名规则 / 扫描规则
+    settings_screen.dart + settings/  # 设置页：媒体库 / 首页统计 / 播放器 / 标签知识 / 命名规则 / 扫描规则 / 同步
                              #   + 顶栏的「关于」对话框 (settings_about_dialog.dart)
   widgets/                   # 跨屏复用组件 (PosterCard、FocusableCard、FocusRing、ControlSlot、ControlTextField、
                              #   EdgeCrop、MediaImage...)
@@ -121,6 +126,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - mpv 探测 / 控制台检查 / 播放动作 / 弹弹 play 探测 (真实现跑 `reg.exe`) / 概念版的安装探测 (真实现走平台通道) 全部经 `AppState` 构造参数注入替身；
 - 存储权限状态注入已授权的 `StorageAccess` (`testAppState` 默认已注入)；Android 平台覆盖的用例不要真的发 `local_media_center/platform` 通道，FakeAsync 里等不到回复会让整个套件 `did not complete`；
 - 扫描缓存注入 `NullScanCacheStore` / `InMemoryScanCacheStore` (`FileScanCacheStore` 是真实异步文件 I/O)；
+- 同步的配置仓库与 WebDAV 传输一律换内存替身 (`InMemorySyncStore` / 假 `DavTransport`)：真实现会读写 `%APPDATA%` 并发真实网络请求，FakeAsync 里等不到；
 - **悬停 / 聚焦类的用例要在 `setUp` 里钉住高亮模式**：`FocusableActionDetector` 的悬停回调被 `FocusManager.highlightMode` 门控 —— 桌面端 (Windows) 初始是 `traditional`，鼠标一停上去就亮；测试环境按 android 解析、初始是 `touch`，而且一旦有过指针按下就更回不去，**悬停回调根本不会触发**。写 `FocusManager.instance.highlightStrategy = FocusHighlightStrategy.alwaysTraditional` 才测的是真机那一档 (`test/detail_episodes_test.dart` / `test/detail_cover_flow_test.dart` 都这么做)；不钉住的话，悬停相关的断言测的是一个真机上不存在的状态 (v1.17 踩过：悬停换封面的用例一直是「没换」)。
 
 新增用例前先读 `test/test_helpers.dart` 顶部的说明。

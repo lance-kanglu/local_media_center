@@ -244,7 +244,8 @@ VideoFingerprintHandler fakeFingerprint() =>
 /// 默认值：假 mpv 路径、控制台检查不弹窗、弹弹 play 探测为空 (不跑 reg.exe)、
 /// 「弹弹 play 概念版」按没装处理、「验证 mpv」返回一行假版本、扫描走
 /// [scanWithoutIsolate]、扫描缓存走 [NullScanCacheStore]、watch_later 是
-/// [FakeWatchLaterStore]、指纹走 [fakeFingerprint]、播放记进 [playLog] 并报成功。
+/// [FakeWatchLaterStore]、指纹走 [fakeFingerprint]、播放记进 [playLog] 并报成功、
+/// 同步默认关闭 (配置走 [InMemorySyncStore]，不建定时器也不发请求)。
 /// 要哪个行为特殊就传哪个参数。
 AppState testAppState({
   SettingsStore? store,

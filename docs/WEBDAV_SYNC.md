@@ -2,6 +2,8 @@
 
 把「观看标记 / 收藏 / 标签知识 / 命名规则」存到用户自己的 WebDAV 空间，多台设备之间用三路合并收敛。本文是设计定稿与实施清单，改这块代码前先读完。
 
+> 状态：v1.57 已实现。落地时与本稿的差异只有两处 (都记在下面)：重新开启分类按正常三路合并走；证书指纹是 SHA-256，实现见 `lib/utils/sha256.dart`。
+
 ## 1. 范围
 
 | 同步 | 不同步 |
@@ -129,7 +131,7 @@ else                      → local    // 真冲突，conflicts++
 
 ### 4.3 分类开关
 
-关掉的分类本机不读、不写、不上传，但仍会**原样透传**云端已有的那份 —— 否则一台设备关了某分类，下次上传就会把它从云端抹掉。重新开启时 `base` 里没有它，合并退化成并集，**不推断删除** (期间云端删掉的条目可能回来，对标记与收藏这类「多一条也无害」的数据可接受)。
+关掉的分类本机不读、不写、不上传，但仍会**原样透传**云端已有的那份 —— 否则一台设备关了某分类，下次上传就会把它从云端抹掉。`base` 里始终留着这一类，重新开启时走正常的三路合并：关掉期间本机新加的条目算「本地变了」，不会被云端那份盖掉。
 
 ### 4.4 比较口径
 
@@ -189,7 +191,7 @@ Future<SyncOutcome> run() async {
 | 项 | 做法 |
 | --- | --- |
 | 认证 | `Authorization: Basic base64(user:pass)`，401 直接说「账号或应用密码不对」，不做 Digest |
-| TLS | `badCertificateCallback` + 首见信任 (TOFU)，指纹存 `sync.json`；不符时拒绝并报错，界面给「确认信任新指纹」 |
+| TLS | `badCertificateCallback` + 首见信任 (TOFU)，SHA-256 指纹存 `sync.json`；不符时拒绝并报错，界面给「信任这张证书」。零依赖的 SHA-256 在 `lib/utils/sha256.dart` |
 | 重定向 | `followRedirects = false`，自己跟 301/302/303/307/308，最多 3 跳，重发同一方法同一 body |
 | 超时 | 连接 5 秒，整请求 15 秒 |
 | PROPFIND | `Depth` + `Content-Type: application/xml`，只要 `getlastmodified` / `getcontentlength` / `getetag` / `resourcetype` |
@@ -211,7 +213,7 @@ XML 解析在 `lib/services/dav_xml.dart`，一个约 100 行的极简 tokenizer
 设置页最末新增面板 (扫描规则之后)：前几块都是「本机这些设置」，同步是跨设备的一层，收口在最后。
 
 ```
-WebDAV 同步                                         [测试连接]
+WebDAV 同步                              [测试连接] [立即同步]
 云端只保存观看标记、收藏、标签知识与命名规则；媒体库与播放器设置不同步。
 
 启用同步                                          [开关]
@@ -250,6 +252,7 @@ WebDAV 同步                                         [测试连接]
 | `lib/services/webdav_client.dart` | `DavTransport` 接口与 HTTP 实现 |
 | `lib/services/sync_store.dart` | `sync.json` / `sync_state.json` 原子读写 |
 | `lib/services/sync_engine.dart` | 单轮周期：拉、合并、应用、上传、剪枝 |
+| `lib/utils/sha256.dart` | 零依赖的 SHA-256，只用来算证书指纹 |
 | `lib/state/sync_controller.dart` | `ChangeNotifier`：配置、状态、防抖/串行/退避、历史与恢复 |
 | `lib/screens/settings/settings_sync.dart` | 设置面板 |
 | `lib/screens/settings/sync_history_dialog.dart` | 历史列表与恢复确认 |
@@ -268,6 +271,7 @@ Android 发布版原本**没有** `INTERNET` 权限 (只有 debug / profile 的 
 | `test/webdav_client_test.dart` | 本机 `HttpServer` 起内存版 WebDAV：PUT/GET/PROPFIND/MKCOL(405)/DELETE、Basic 头、301 保方法保 body、404 → null、`If-Match` 回 412 |
 | `test/sync_store_test.dart` | 原子写入；损坏文件降级；地址或子目录变化清空 base |
 | `test/sync_engine_test.dart` | 首次建库；本地没动快进；只上传；两边改合并后上传；412 重跑一次；内容没变不 PUT；剪枝到 64；失败退避；3 秒防抖；60 秒拉取冷却 |
+| `test/sha256_test.dart` | 标准测试向量 (空串 / `abc` / 两块 / 一百万个 `a`) |
 | `test/settings_sync_test.dart` | 面板渲染；开关写回；状态行三态；密码框遮蔽；默认配置下无挂起定时器 |
 | `test/android_manifest_test.dart` | 扩 INTERNET 与明文开关两条断言 |
 
@@ -288,6 +292,7 @@ Android 发布版原本**没有** `INTERNET` 权限 (只有 debug / profile 的 
 - **明文密码**：`sync.json` 里是明文，设置页给一行小字说明并建议用应用专用密码；不进 `config.json`，分享配置文件或贴 bug 时不会带出去。
 - **不做**：`recent` 与 watch_later 同步、媒体库与播放器同步、增量上传、压缩、Digest 认证、系统代理、多账号、交互式冲突选择。
 - **服务器不支持 `If-Match` / ETag**：退化为无条件 PUT，并发窗口内可能丢一次，历史版本能捞回来。
+- **坚果云实测** (2026-11-03)：GET 返回的 ETag **不带引号** (`1Ff5E60_xnxUi5nHggSS9g`)，`If-Match` 送回这个无引号值照样生效；PUT 应答**不带 ETag**；对已存在的集合 MKCOL 回 **201** (多数服务器回 405)；`If-None-Match: *` **被忽略**，文件已存在时仍会覆盖。所以正确性以「先 GET 比内容 + `If-Match`」为准，`If-None-Match` 只当锦上添花。
 - **服务器拒绝 DELETE**：历史不剪枝，界面显示实际条数。
 - **移动端后台被杀**：`base` 与本地数据都在，下次启动按「本地有改动」自动补传。
 - **尺寸**：单份快照约 2000 条标记 ≈ 180 KB，64 个版本上限约 11 MB。
