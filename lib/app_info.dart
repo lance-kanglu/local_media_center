@@ -17,10 +17,10 @@ class AppInfo {
   static const String name = '本地媒体中心';
 
   /// 版本号主体，对应 `pubspec.yaml` 里 `+` 之前的部分。
-  static const String version = '1.53.1';
+  static const String version = '1.53.2';
 
   /// 构建号，对应 `pubspec.yaml` 里 `+` 之后的部分。
-  static const int buildNumber = 50;
+  static const int buildNumber = 51;
 
   /// 「关于」对话框里展示的那一行。
   static String get versionLabel => '$version (构建 $buildNumber)';
