@@ -143,6 +143,8 @@ void main() {
     }
     expect(find.textContaining('尚未配置'), findsOneWidget);
     expect(find.textContaining('填写服务器地址后显示完整路径'), findsOneWidget);
+    // 明文密码存哪是实现细节，不摆在面板上 (README 的 FAQ 里有)。
+    expect(find.textContaining('明文'), findsNothing);
   });
 
   testWidgets('四个输入框同款：36 高、都有边框与提示文案', (WidgetTester tester) async {

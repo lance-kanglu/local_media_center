@@ -190,16 +190,6 @@ class _SyncSectionState extends State<SyncSection> {
             const SizedBox(height: 8),
             _probeLine(state),
           ],
-          const SizedBox(height: 10),
-          const Text(
-            '应用密码以明文保存在本机 (不进 config.json)，建议使用服务商提供的'
-            '应用专用密码；分享配置文件时不会把它带出去。',
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.6,
-              color: AppTheme.textSecondary,
-            ),
-          ),
           const Divider(height: 22),
           const Text(
             '同步内容',
@@ -274,7 +264,8 @@ class _SyncSectionState extends State<SyncSection> {
   Widget _statusLine(AppState state) {
     final _StatusLine status = _statusOf(state);
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      // 图标与单行文字的视觉中心对齐 (文字行高 1.5 × 13 ≈ 19.5，图标 15)。
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: <Widget>[
         Icon(status.icon, size: 15, color: status.color),
         const SizedBox(width: 9),
@@ -295,7 +286,7 @@ class _SyncSectionState extends State<SyncSection> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
         Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: <Widget>[
             Icon(
               probe.ok

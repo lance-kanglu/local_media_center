@@ -152,7 +152,10 @@ class WebDavClient implements DavTransport {
   @override
   Future<DavResponse?> get(String path) async {
     final DavResponse response = await send('GET', path);
-    if (response.status == 404) {
+    // 404 = 文件不存在；409 = 这条路径整段都没有 (坚果云实测：不存在的路径，
+    // 不管父目录在不在，一律回 409 而不是 404)。两者都按「还没有」处理 ——
+    // 首次同步正是这种情况，把它当失败就会在第一次上传前报「下载失败」。
+    if (response.status == 404 || response.status == 409) {
       return null;
     }
     if (!response.ok) {
@@ -210,7 +213,7 @@ class WebDavClient implements DavTransport {
         'content-type': 'application/xml; charset=utf-8',
       },
     );
-    if (response.status == 404) {
+    if (response.status == 404 || response.status == 409) {
       return const <DavEntry>[];
     }
     if (!response.ok) {
@@ -234,7 +237,7 @@ class WebDavClient implements DavTransport {
         'content-type': 'application/xml; charset=utf-8',
       },
     );
-    if (response.status == 404) {
+    if (response.status == 404 || response.status == 409) {
       return false;
     }
     if (!response.ok) {

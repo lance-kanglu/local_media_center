@@ -195,7 +195,8 @@ Future<SyncOutcome> run() async {
 | 重定向 | `followRedirects = false`，自己跟 301/302/303/307/308，最多 3 跳，重发同一方法同一 body |
 | 超时 | 连接 5 秒，整请求 15 秒 |
 | PROPFIND | `Depth` + `Content-Type: application/xml`，只要 `getlastmodified` / `getcontentlength` / `getetag` / `resourcetype` |
-| 建目录 | MKCOL 逐段创建，405 视为已存在 |
+| 建目录 | MKCOL 逐段创建，405 / 201 都视为已存在 |
+| 「不存在」 | 404 **与 409** 一律按「还没有」处理：坚果云对不存在的路径 (含父目录不存在) 回 409 |
 | 编码 | 请求体 UTF-8，JSON 紧凑输出 (带缩进会让 64 份历史膨胀) |
 
 XML 解析在 `lib/services/dav_xml.dart`，一个约 100 行的极简 tokenizer：按**本地名**匹配 (忽略 `d:` / `D:` / `lp1:` 前缀)、解实体、识别自闭合的 `<d:collection/>`。**不许用正则抠标签** —— 各服务器前缀不同，Nextcloud、群晖、坚果云各是一套。响应里没有 `multistatus` 时抛异常，别把一份 HTML 错误页当成「空目录」。
@@ -291,10 +292,10 @@ Android 发布版原本**没有** `INTERNET` 权限 (只有 debug / profile 的 
 
 ## 12. 已知取舍
 
-- **明文密码**：`sync.json` 里是明文，设置页给一行小字说明并建议用应用专用密码；不进 `config.json`，分享配置文件或贴 bug 时不会带出去。
+- **明文密码**：`sync.json` 里是明文；不进 `config.json`，分享配置文件或贴 bug 时不会带出去。这条只写在 README 的 FAQ 里，面板上不摆实现细节。
 - **不做**：`recent` 与 watch_later 同步、媒体库与播放器同步、增量上传、压缩、Digest 认证、系统代理、多账号、交互式冲突选择。
 - **服务器不支持 `If-Match` / ETag**：退化为无条件 PUT，并发窗口内可能丢一次，历史版本能捞回来。
-- **坚果云实测** (2026-11-03)：GET 返回的 ETag **不带引号** (`1Ff5E60_xnxUi5nHggSS9g`)，`If-Match` 送回这个无引号值照样生效；PUT 应答**不带 ETag**；对已存在的集合 MKCOL 回 **201** (多数服务器回 405)；`If-None-Match: *` **被忽略**，文件已存在时仍会覆盖。所以正确性以「先 GET 比内容 + `If-Match`」为准，`If-None-Match` 只当锦上添花。
+- **坚果云实测** (2026-11-03)：GET 返回的 ETag **不带引号** (`1Ff5E60_xnxUi5nHggSS9g`)，`If-Match` 送回这个无引号值照样生效；PUT 应答**不带 ETag**；对已存在的集合 MKCOL 回 **201** (多数服务器回 405)；`If-None-Match: *` **被忽略**，文件已存在时仍会覆盖；不存在的路径 GET 回 **409** 而不是 404 (首次同步因此曾被误判成「下载失败」)，删除不存在的路径回 **403**。所以正确性以「先 GET 比内容 + `If-Match`」为准，`If-None-Match` 只当锦上添花。
 - **服务器拒绝 DELETE**：历史不剪枝，界面显示实际条数。
 - **移动端后台被杀**：`base` 与本地数据都在，下次启动按「本地有改动」自动补传。
 - **尺寸**：单份快照约 2000 条标记 ≈ 180 KB，64 个版本上限约 11 MB。

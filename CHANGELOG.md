@@ -10,7 +10,7 @@
 - **不丢数据的关键**：本地记一份「上次成功同步的快照」当基准，逐条取「变过的那边」，两边改了同一条才保留本地。首次同步与基准丢失时退化成并集，什么都不会删 —— 「启动时用云端覆盖本地」因此不会吃掉离线期间的改动。
 - **触发与节流**：落盘后 3 秒尾部防抖、启动与回前台各一轮、退后台冲一次；`If-Match` 撞上别的设备刚写过的版本时整轮重来一次。
 - **零依赖**：`dart:io` 的 `HttpClient` 直接发 PROPFIND / MKCOL / PUT / GET / DELETE，PROPFIND 的 XML 用手写 tokenizer 按本地名解析 (Nextcloud / 群晖 / 坚果云三种前缀都验过)，证书指纹用自己实现的 SHA-256。
-- **坚果云实测**：ETag 不带引号、PUT 应答不带 ETag、`If-None-Match` 被忽略 —— 正确性以「先 GET 比内容 + `If-Match`」为准。
+- **坚果云实测**：ETag 不带引号、PUT 应答不带 ETag、`If-None-Match` 被忽略、不存在的路径 GET 回 409 而非 404 —— 正确性以「先 GET 比内容 + `If-Match`」为准。
 - **Android**：release 包原本没有 `INTERNET` 权限 (只有 debug / profile 的 Manifest 里有)，补上并放行局域网明文 HTTP。
 
 ### v1.56

@@ -37,6 +37,18 @@ void main() {
     expect(await client.get('LMC/missing.json'), isNull);
   });
 
+  test('409 也当「还没有」：首次同步前整条路径都不存在', () async {
+    // 坚果云实测：不存在的路径 (不管父目录在不在) 一律回 409，不是 404。
+    server.nextStatus = 409;
+    expect(await client.get('LMC/config.json'), isNull);
+
+    server.nextStatus = 409;
+    expect(await client.exists('LMC'), isFalse);
+
+    server.nextStatus = 409;
+    expect(await client.list('LMC/versions'), isEmpty);
+  });
+
   test('认证失败给出中文原因', () async {
     final WebDavClient wrong = WebDavClient(
       baseUri: server.baseUri,
