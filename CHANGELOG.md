@@ -2,6 +2,13 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.56
+
+**Android 端多了「弹弹 play 概念版」这一档播放器，弹幕能自动加载**：
+
+- **播放器选项**：设置 → 播放器里可选它，播放时用 `ACTION_VIEW` 指定包名 `com.xyoye.dandanplay`，经 `VideoFileProvider` 的 `content://` 把起播那一集交给它；没装时播放前拦下并提示。弹幕搜索、播放与进度由概念版自己管，「播放全部」只起播第一集。
+- **弹幕一开始不加载的 root cause**：概念版用 `DocumentFileDanmuSource` 读文件算 hash，而 `DocumentFile.canRead()` 要求 `content://` 游标里有 `mime_type` 列；原生 FileProvider 只回 `_display_name` / `_size`，游标是「1 行 0 列」，`canRead()` 为 false → hash 算不出来 → 匹配静默放弃 (视频照播，不报错)。`VideoFileProvider` 子类补出 `mime_type` / `document_id` / `last_modified`，其余仍由 FileProvider 负责。真机验证：同一集经本程序打开后弹幕上屏，并写出第 1 话的弹幕 XML。
+
 ### v1.55
 
 - **标签知识新增导演 / 主演 / 其他三栏**：加上原有的未知 / 制作公司 / 压制 · 字幕组，六栏之间都能自由拖放归类；导演、主演、其他写进配置与导入导出文件，旧配置与旧导出文件缺这三个键时按空名单读取。详情页把这三类标签画在 credits 里，「其他」与「未知」用同一种灰。
