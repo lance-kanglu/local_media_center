@@ -61,6 +61,7 @@ class EpisodeTile extends StatelessWidget {
     required this.episode,
     required this.onTap,
     this.watched = false,
+    this.selected = false,
     this.onToggleWatched,
     this.onFocusChanged,
     this.focusNode,
@@ -68,6 +69,13 @@ class EpisodeTile extends StatelessWidget {
 
   final MediaEpisode episode;
   final VoidCallback onTap;
+
+  /// 当前封面绑定的那一集 (见 `DetailScreen._selectedEpisodePath`)。
+  ///
+  /// 它与键盘焦点分开：焦点环只在键盘模式下画，Android 触摸端点封面条后
+  /// `requestFocus()` 是真实焦点但没有可见反馈。这里让「当前封面 ↔ 选集」
+  /// 也有同一圈琥珀金，双端看到的是同一件事。
+  final bool selected;
 
   /// 用户是不是把这一集标成了「已看完」。
   ///
@@ -210,7 +218,8 @@ class EpisodeTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (focused) Positioned.fill(child: FocusRing(radius: 8)),
+            if (focused || selected)
+              Positioned.fill(child: FocusRing(radius: 8)),
           ],
         );
       },

@@ -19,6 +19,7 @@ import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/widgets/focus_ring.dart';
 import 'package:local_media_center/widgets/focusable_card.dart';
 import 'package:local_media_center/widgets/media_image.dart';
 import 'package:local_media_center/widgets/poster_card.dart';
@@ -449,6 +450,40 @@ void main() {
     expect(heroCover(tester), endsWith(coverName(5)));
     expect(backdropCover(tester), endsWith(coverName(5)));
     expect(activeCover(tester), 5);
+  });
+
+  testWidgets('触摸端点封面条也给对应集画选中环', (WidgetTester tester) async {
+    // Android 触摸端没有 traditional 高亮模式：requestFocus 之后没有焦点环，
+    // 用户点封面条只看到预览换了、看不到「对应哪一集」。选中态让双端都有反馈。
+    FocusManager.instance.highlightStrategy =
+        FocusHighlightStrategy.alwaysTouch;
+    final AppState state = await bootState(tester, settings());
+    await pumpApp(tester, state);
+    await openDetail(tester);
+
+    await tester.tap(thumb(5));
+    await tester.pumpAndSettle();
+
+    final Finder tile = episodeTileNamed(episodeName(5));
+    expect(tester.widget<EpisodeTile>(tile).selected, isTrue);
+    expect(
+      tester.widget<EpisodeTile>(tile).focusNode?.hasFocus,
+      isTrue,
+      reason: '选中态不改变真实焦点落点，键盘/遥控器仍从这一集继续',
+    );
+    expect(
+      find.descendant(of: tile, matching: find.byType(FocusRing)),
+      findsOneWidget,
+    );
+
+    final Finder neighbor = episodeTileNamed(episodeName(6));
+    if (neighbor.evaluate().isNotEmpty) {
+      expect(
+        tester.widget<EpisodeTile>(neighbor).selected,
+        isFalse,
+        reason: '只选中这张封面覆盖的第一集，别把相邻的集一起点亮',
+      );
+    }
   });
 
   testWidgets('点封面条上的一张，选集网格滚到它覆盖的那一集并落焦点', (WidgetTester tester) async {

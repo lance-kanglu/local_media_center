@@ -52,6 +52,14 @@ class _DetailScreenState extends State<DetailScreen> {
   /// 悬停不参与切换 (v1.21 起) —— 光标扫过选集区不再连带换整页背景。
   int? _pointedCover;
 
+  /// 当前封面绑定的那一集 (它覆盖的第一集)，用来给选集卡片画一圈选中态。
+  ///
+  /// 它和键盘焦点是两笔账：焦点环只在 `FocusManager.highlightMode` 为
+  /// traditional 时画，Android 触摸端点封面条后 `requestFocus()` 虽然落上去了，
+  /// 却没有任何可见反馈。这里显式记「当前封面 ↔ 哪一集」，双端画同一圈琥珀金；
+  /// 键盘聚焦某一集时也同步过来，同一位置只画一圈。
+  String? _selectedEpisodePath;
+
   /// 选集网格的 key：点封面条时靠它拿到 `RenderSliverGrid`，算要滚到哪一行。
   final GlobalKey _gridKey = GlobalKey();
 
@@ -79,7 +87,24 @@ class _DetailScreenState extends State<DetailScreen> {
   final ScrollController _scrollController = ScrollController();
 
   @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addHighlightModeListener(_handleHighlightMode);
+  }
+
+  /// 高亮模式切到触摸 (鼠标 / 手指按下) 时收走选集选中环。
+  ///
+  /// 与焦点环同一条时间线：用户一旦改用指针，上一次封面点击留下的选中环就不该
+  /// 还亮着；点封面本身会先经过这里，再由 `onTap` 重新设回目标集。
+  void _handleHighlightMode(FocusHighlightMode mode) {
+    if (mode == FocusHighlightMode.touch) {
+      _clearSelectedEpisode();
+    }
+  }
+
+  @override
   void dispose() {
+    FocusManager.instance.removeHighlightModeListener(_handleHighlightMode);
     for (final FocusNode node in _episodeFocusNodes.values) {
       node.dispose();
     }
@@ -208,6 +233,7 @@ class _DetailScreenState extends State<DetailScreen> {
                           _pickedVersion = value;
                           // 换了版本，指过的那张封面序号不再对应当前这一版。
                           _pointedCover = null;
+                          _selectedEpisodePath = null;
                         }),
                       ),
                     ),
@@ -220,13 +246,18 @@ class _DetailScreenState extends State<DetailScreen> {
                         entry: entry,
                         activeIndex: currentCover,
                         // 点缩略图：先把预览换成这张 (点按不产生键盘焦点上报，要立刻换)，
-                        // 再滚到它覆盖的第一集并把焦点落上去，键盘接着从那儿走。
+                        // 再把「当前封面 ↔ 选集」的选中态落到它覆盖的第一集；随后滚过去
+                        // 并请求焦点，键盘接着从那儿走。
                         onTap: (int coverIndex) {
-                          _pointAt(coverIndex);
-                          _scrollToEpisode(
-                            episodes,
-                            entry.firstEpisodeOfCover(coverIndex),
+                          final int? first = entry.firstEpisodeOfCover(
+                            coverIndex,
                           );
+                          if (first != null && first < episodes.length) {
+                            _selectEpisode(coverIndex, episodes[first].path);
+                          } else {
+                            _pointAt(coverIndex);
+                          }
+                          _scrollToEpisode(episodes, first);
                         },
                       ),
                     ),
@@ -263,6 +294,7 @@ class _DetailScreenState extends State<DetailScreen> {
                           key: ValueKey<String>(episodes[i].path),
                           episode: episodes[i],
                           watched: state.watched.isWatched(episodes[i]),
+                          selected: _selectedEpisodePath == episodes[i].path,
                           onToggleWatched: () => _toggleWatched(
                             context,
                             state,
@@ -276,7 +308,8 @@ class _DetailScreenState extends State<DetailScreen> {
                               i,
                             );
                             if (focused && coverIndex != null) {
-                              _pointAt(coverIndex);
+                              // 键盘聚焦哪一集，选中态也跟着走，两圈环落在同一处。
+                              _selectEpisode(coverIndex, episodes[i].path);
                             }
                           },
                           onTap: () => _play(
@@ -325,6 +358,31 @@ class _DetailScreenState extends State<DetailScreen> {
       return;
     }
     setState(() => _pointedCover = coverIndex);
+  }
+
+  /// 收走选集选中环；没有选中态时不重建。
+  void _clearSelectedEpisode() {
+    if (_selectedEpisodePath == null) {
+      return;
+    }
+    setState(() => _selectedEpisodePath = null);
+  }
+
+  /// 同时更新「当前封面」与它绑定的选集选中态。
+  ///
+  /// [coverIndex] 为空表示这一版没有封面，只更新选集；两笔账都没变就不 setState。
+  /// 封面条点击与键盘焦点都走这里，保证预览、封面条高亮与选集选中环始终指同一处。
+  void _selectEpisode(int? coverIndex, String episodePath) {
+    if ((coverIndex == null || coverIndex == _pointedCover) &&
+        _selectedEpisodePath == episodePath) {
+      return;
+    }
+    setState(() {
+      if (coverIndex != null) {
+        _pointedCover = coverIndex;
+      }
+      _selectedEpisodePath = episodePath;
+    });
   }
 
   /// 把这一版的封面挨个预热好 (只做一次)：之后点缩略图 / 聚焦选集切背景都直接命中缓存。
