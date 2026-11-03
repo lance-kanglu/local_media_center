@@ -1,0 +1,157 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:local_media_center/services/dav_xml.dart';
+import 'package:local_media_center/services/webdav_client.dart';
+
+import 'fake_webdav_server.dart';
+
+void main() {
+  late FakeWebDavServer server;
+  late WebDavClient client;
+
+  setUp(() async {
+    server = await FakeWebDavServer.start();
+    server.collections.add('LMC');
+    client = WebDavClient(
+      baseUri: server.baseUri,
+      username: 'user',
+      password: 'pass',
+    );
+  });
+
+  tearDown(() async {
+    client.close();
+    await server.close();
+  });
+
+  test('PUT 之后能读回来，ETag 原样带回', () async {
+    final DavResponse put = await client.put('LMC/config.json', '{"a":1}');
+    expect(put.ok, isTrue);
+    expect(put.etag, '"1"');
+
+    final DavResponse? got = await client.get('LMC/config.json');
+    expect(got?.body, '{"a":1}');
+    expect(got?.etag, '"1"');
+  });
+
+  test('文件不存在时 GET 返回 null', () async {
+    expect(await client.get('LMC/missing.json'), isNull);
+  });
+
+  test('认证失败给出中文原因', () async {
+    final WebDavClient wrong = WebDavClient(
+      baseUri: server.baseUri,
+      username: 'user',
+      password: 'wrong',
+    );
+    await expectLater(
+      wrong.get('LMC/config.json'),
+      throwsA(
+        isA<DavException>().having(
+          (DavException error) => error.message,
+          'message',
+          contains('账号或应用密码不对'),
+        ),
+      ),
+    );
+    wrong.close();
+  });
+
+  test('列目录时去掉目录自身，子项按服务器顺序返回', () async {
+    await client.put('LMC/a.json', '1');
+    await client.put('LMC/b.json', '2');
+
+    final List<DavEntry> entries = await client.list('LMC');
+    expect(entries.map((DavEntry entry) => entry.name), <String>[
+      'a.json',
+      'b.json',
+    ]);
+  });
+
+  test('目录不存在时列目录返回空表', () async {
+    expect(await client.list('Nope'), isEmpty);
+  });
+
+  test('ensureCollection 逐段创建，重复调用不报错', () async {
+    await client.ensureCollection('LMC/versions');
+    expect(server.collections, containsAll(<String>['LMC', 'LMC/versions']));
+
+    await client.ensureCollection('LMC/versions');
+    expect(server.collections, contains('LMC/versions'));
+  });
+
+  test('If-Match 对不上时返回 412 而不是抛异常', () async {
+    await client.put('LMC/config.json', 'v1');
+
+    final DavResponse stale = await client.put(
+      'LMC/config.json',
+      'v2',
+      ifMatch: '"999"',
+    );
+    expect(stale.conflict, isTrue);
+    expect(server.files['LMC/config.json'], 'v1');
+  });
+
+  test('If-None-Match: * 在文件已存在时回 412', () async {
+    final DavResponse created = await client.put(
+      'LMC/config.json',
+      'v1',
+      ifNoneMatch: '*',
+    );
+    expect(created.ok, isTrue);
+
+    final DavResponse again = await client.put(
+      'LMC/config.json',
+      'v2',
+      ifNoneMatch: '*',
+    );
+    expect(again.conflict, isTrue);
+  });
+
+  test('301 重定向保留方法与请求体', () async {
+    server.nextStatus = 301;
+    server.nextLocation = '/dav/LMC/moved.json';
+
+    final DavResponse response = await client.put(
+      'LMC/original.json',
+      'payload',
+    );
+    expect(response.ok, isTrue);
+    expect(server.files['LMC/moved.json'], 'payload');
+    expect(
+      server.requests,
+      containsAll(<String>['PUT LMC/original.json', 'PUT LMC/moved.json']),
+    );
+  });
+
+  test('服务器不给 ETag 时也能正常读写', () async {
+    server.exposeEtag = false;
+
+    final DavResponse put = await client.put('LMC/config.json', 'x');
+    expect(put.etag, isNull);
+    final DavResponse? got = await client.get('LMC/config.json');
+    expect(got?.etag, isNull);
+    expect(got?.body, 'x');
+  });
+
+  test('删除不存在的文件不报错', () async {
+    await client.delete('LMC/missing.json');
+  });
+
+  test('baseUrl 末尾没有斜杠时自动补上', () {
+    final WebDavClient noSlash = WebDavClient(
+      baseUri: Uri.parse('http://127.0.0.1:${server.baseUri.port}/dav'),
+    );
+    expect(
+      noSlash.resolve('LMC/config.json').toString(),
+      endsWith('/dav/LMC/config.json'),
+    );
+    noSlash.close();
+  });
+
+  test('状态码翻译成人话', () {
+    expect(describeDavStatus(401), '账号或应用密码不对');
+    expect(describeDavStatus(405), contains('不支持 WebDAV'));
+    expect(describeDavStatus(500), contains('HTTP 500'));
+    expect(describeDavStatus(403, action: '上传'), startsWith('上传失败：'));
+  });
+}
