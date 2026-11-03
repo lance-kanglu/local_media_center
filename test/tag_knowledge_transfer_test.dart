@@ -43,6 +43,9 @@ void main() {
       const TagKnowledge knowledge = TagKnowledge(
         groups: <String>['VCB-Studio', 'Mabors-Raws'],
         studios: <String>['8bit', 'TRIGGER'],
+        directors: <String>['新海诚'],
+        actors: <String>['花泽香菜'],
+        others: <String>['其他组'],
       );
       final String content = encodeTagKnowledgeExport(knowledge);
       expect(content, contains('"version":1'));
@@ -174,6 +177,9 @@ void main() {
         const TagKnowledge(
           groups: <String>['VCB-Studio', 'Mabors-Raws'],
           studios: <String>['TRIGGER'],
+          directors: <String>['新海诚'],
+          actors: <String>['花泽香菜'],
+          others: <String>['其他组'],
         ),
       );
       await pumpPanel(tester, state);
@@ -186,6 +192,9 @@ void main() {
       expect(find.text('导入标签知识'), findsOneWidget);
       expect(find.textContaining('2 个压制 / 字幕组'), findsOneWidget);
       expect(find.textContaining('1 个制作公司'), findsOneWidget);
+      expect(find.textContaining('1 个导演'), findsOneWidget);
+      expect(find.textContaining('1 个主演'), findsOneWidget);
+      expect(find.textContaining('1 个其他'), findsOneWidget);
 
       await tester.tap(
         find.descendant(
@@ -201,6 +210,9 @@ void main() {
         const TagKnowledge(
           groups: <String>['VCB-Studio', 'Mabors-Raws'],
           studios: <String>['TRIGGER'],
+          directors: <String>['新海诚'],
+          actors: <String>['花泽香菜'],
+          others: <String>['其他组'],
         ),
       );
     });

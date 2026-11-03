@@ -11,9 +11,9 @@ import '../../widgets/control_slot.dart';
 import '../../widgets/picker_actions.dart';
 import 'settings_panel.dart';
 
-/// 「标签知识」三栏里标签区的固定高度。
+/// 「标签知识」六栏里标签区的固定高度。
 ///
-/// 三栏必须一样高：早先用的是 `minHeight ~ maxHeight` 的浮动高度，栏里标签一多一少，
+/// 六栏必须一样高：早先用的是 `minHeight ~ maxHeight` 的浮动高度，栏里标签一多一少，
 /// 三块底色就跟着高高低低，标题与下面的添加行也错开一大截，看着很零碎。
 /// 内容超过这个高度时标签区自己滚动，不再把这一栏撑长。
 const double kTagPoolHeight = 232;
@@ -32,8 +32,11 @@ TooltipTriggerMode tagTooltipTriggerMode() {
 /// 标签归类栏。
 enum _TagBucket {
   unknown('未知'),
+  director('导演'),
+  actor('主演'),
   studio('制作公司'),
-  group('压制 / 字幕组');
+  group('压制 / 字幕组'),
+  other('其他');
 
   const _TagBucket(this.label);
 
@@ -41,12 +44,12 @@ enum _TagBucket {
   final String label;
 }
 
-/// 标签知识的编辑区：把扫描到的标签拖进「制作公司」或「压制 / 字幕组」。
+/// 标签知识的编辑区：把扫描到的标签拖进五个归类栏。
 ///
-/// 程序不内置任何标签，因此这里是三栏而不是两张名单：「未知」栏的数据来自扫描结果
-/// (见 [AppState.unknownTags])，另外两栏是落盘的两张名单。三栏都同时是拖拽源与
-/// 放置目标，任意两栏之间都能互拖；归类后立即保存并重新扫描，海报墙与详情页
-/// 立刻按新归类展示。
+/// 程序不内置任何标签，因此这里是六栏而不是几张空名单：「未知」栏的数据来自扫描结果
+/// (见 [AppState.unknownTags])，另外五栏 (导演 / 主演 / 制作公司 / 压制 · 字幕组 /
+/// 其他) 是落盘的名单。六栏都同时是拖拽源与放置目标，任意两栏之间都能互拖；
+/// 归类后立即保存并重新扫描，海报墙与详情页立刻按新归类展示。
 class TagKnowledgeSection extends StatefulWidget {
   const TagKnowledgeSection({super.key});
 
@@ -57,11 +60,17 @@ class TagKnowledgeSection extends StatefulWidget {
 class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
   final TextEditingController _groupController = TextEditingController();
   final TextEditingController _studioController = TextEditingController();
+  final TextEditingController _directorController = TextEditingController();
+  final TextEditingController _actorController = TextEditingController();
+  final TextEditingController _otherController = TextEditingController();
 
   @override
   void dispose() {
     _groupController.dispose();
     _studioController.dispose();
+    _directorController.dispose();
+    _actorController.dispose();
+    _otherController.dispose();
     super.dispose();
   }
 
@@ -99,9 +108,10 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
           const Text(
-            '目录名里方括号标签的归类名单，程序不内置任何标签：扫描到的制作公司、'
-            '字幕组与压制组都先落在「未知」栏里，把标签拖到「制作公司」或'
-            '「压制 / 字幕组」即完成归类，拖回「未知」即撤销归类，三栏之间都能自由拖动。'
+            '目录名里方括号标签的归类名单，程序不内置任何标签：扫描到的导演、主演、'
+            '制作公司、字幕组与压制组都先落在「未知」栏里，把标签拖到「导演」'
+            '「主演」「制作公司」「压制 / 字幕组」或「其他」即完成归类，拖回「未知」'
+            '即撤销归类，六栏之间都能自由拖动。'
             '点击标签会在海报墙搜索「[标签]」。修改后立即保存并重新扫描。',
             style: TextStyle(
               fontSize: 13,
@@ -162,6 +172,66 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
               ),
             ],
           ),
+          const SizedBox(height: 16),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Expanded(
+                child: _TagPool(
+                  bucket: _TagBucket.director,
+                  entries: knowledge.directors,
+                  emptyHint: '还没有导演，从「未知」栏拖过来',
+                  seenTags: seen,
+                  enabled: enabled,
+                  onAccept: (String tag) =>
+                      _move(state, tag, _TagBucket.director),
+                  onRemove: (String tag) =>
+                      _move(state, tag, _TagBucket.unknown),
+                  controller: _directorController,
+                  inputKey: const ValueKey<String>('tag-director-input'),
+                  addButtonKey: const ValueKey<String>('tag-director-add'),
+                  onAdded: (String value) =>
+                      _add(state, value, _TagBucket.director),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _TagPool(
+                  bucket: _TagBucket.actor,
+                  entries: knowledge.actors,
+                  emptyHint: '还没有主演，从「未知」栏拖过来',
+                  seenTags: seen,
+                  enabled: enabled,
+                  onAccept: (String tag) => _move(state, tag, _TagBucket.actor),
+                  onRemove: (String tag) =>
+                      _move(state, tag, _TagBucket.unknown),
+                  controller: _actorController,
+                  inputKey: const ValueKey<String>('tag-actor-input'),
+                  addButtonKey: const ValueKey<String>('tag-actor-add'),
+                  onAdded: (String value) =>
+                      _add(state, value, _TagBucket.actor),
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: _TagPool(
+                  bucket: _TagBucket.other,
+                  entries: knowledge.others,
+                  emptyHint: '还没有其他标签，从「未知」栏拖过来',
+                  seenTags: seen,
+                  enabled: enabled,
+                  onAccept: (String tag) => _move(state, tag, _TagBucket.other),
+                  onRemove: (String tag) =>
+                      _move(state, tag, _TagBucket.unknown),
+                  controller: _otherController,
+                  inputKey: const ValueKey<String>('tag-other-input'),
+                  addButtonKey: const ValueKey<String>('tag-other-add'),
+                  onAdded: (String value) =>
+                      _add(state, value, _TagBucket.other),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -169,26 +239,30 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
 
   /// 把标签挪到某一栏。
   ///
-  /// 先从两张名单里摘掉再写进目标名单，保证「一个标签只归一栏」；
+  /// 先从五张名单里全部摘掉再写进目标名单，保证「一个标签只归一栏」；
   /// 目标是「未知」时只摘不写 —— 「未知」栏本身是从扫描结果现算的，
   /// 撤销归类的标签只要还在媒体库里就会自己回到那一栏。
   void _move(AppState state, String tag, _TagBucket target) {
     final TagKnowledge knowledge = state.config.settings.tagKnowledge;
-    final List<String> groups = <String>[
-      for (final String item in knowledge.groups)
-        if (!_sameTag(item, tag)) item,
-    ];
-    final List<String> studios = <String>[
-      for (final String item in knowledge.studios)
-        if (!_sameTag(item, tag)) item,
-    ];
-    if (target == _TagBucket.group) {
-      groups.add(tag);
-    } else if (target == _TagBucket.studio) {
-      studios.add(tag);
+    final Map<_TagBucket, List<String>> lists = <_TagBucket, List<String>>{
+      _TagBucket.group: <String>[...knowledge.groups],
+      _TagBucket.studio: <String>[...knowledge.studios],
+      _TagBucket.director: <String>[...knowledge.directors],
+      _TagBucket.actor: <String>[...knowledge.actors],
+      _TagBucket.other: <String>[...knowledge.others],
+    };
+    for (final List<String> list in lists.values) {
+      list.removeWhere((String item) => _sameTag(item, tag));
     }
+    lists[target]?.add(tag);
     state.library.updateTagKnowledge(
-      TagKnowledge.sanitized(groups: groups, studios: studios),
+      TagKnowledge.sanitized(
+        groups: lists[_TagBucket.group]!,
+        studios: lists[_TagBucket.studio]!,
+        directors: lists[_TagBucket.director]!,
+        actors: lists[_TagBucket.actor]!,
+        others: lists[_TagBucket.other]!,
+      ),
     );
   }
 
@@ -199,16 +273,49 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
       return;
     }
     final TagKnowledge knowledge = state.config.settings.tagKnowledge;
-    final bool exists = target == _TagBucket.group
-        ? knowledge.containsGroup(trimmed)
-        : knowledge.containsStudio(trimmed);
-    if (exists) {
+    if (_contains(knowledge, target, trimmed)) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('名单里已经有「$trimmed」了')));
       return;
     }
-    (target == _TagBucket.group ? _groupController : _studioController).clear();
+    switch (target) {
+      case _TagBucket.group:
+        _groupController.clear();
+        break;
+      case _TagBucket.studio:
+        _studioController.clear();
+        break;
+      case _TagBucket.director:
+        _directorController.clear();
+        break;
+      case _TagBucket.actor:
+        _actorController.clear();
+        break;
+      case _TagBucket.other:
+        _otherController.clear();
+        break;
+      case _TagBucket.unknown:
+        break;
+    }
     _move(state, trimmed, target);
+  }
+
+  /// 这个标签是否已经在目标栏里。
+  static bool _contains(TagKnowledge knowledge, _TagBucket bucket, String tag) {
+    switch (bucket) {
+      case _TagBucket.group:
+        return knowledge.containsGroup(tag);
+      case _TagBucket.studio:
+        return knowledge.containsStudio(tag);
+      case _TagBucket.director:
+        return knowledge.containsDirector(tag);
+      case _TagBucket.actor:
+        return knowledge.containsActor(tag);
+      case _TagBucket.other:
+        return knowledge.containsOther(tag);
+      case _TagBucket.unknown:
+        return false;
+    }
   }
 
   /// 归一化比较：名单里的 `VCB-Studio` 与扫描出来的 `vcb-studio` 是同一个标签。
@@ -218,7 +325,7 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
 
 /// 一栏标签：标题 + 计数 + 可拖放的标签区 (+ 手动添加行)。
 ///
-/// 标签区是 [DragTarget]，栏里的每枚标签又是 [Draggable]，于是三栏之间可以互拖；
+/// 标签区是 [DragTarget]，栏里的每枚标签又是 [Draggable]，于是六栏之间可以互拖；
 /// 光标带着标签悬在某一栏上时，这一栏的底色与边框一起亮起来。
 class _TagPool extends StatelessWidget {
   const _TagPool({
@@ -299,7 +406,7 @@ class _TagPool extends StatelessWidget {
                 return AnimatedContainer(
                   key: ValueKey<String>('tag-pool-${bucket.name}'),
                   duration: const Duration(milliseconds: 120),
-                  // 固定高度：三栏的底色块、标题与添加行都对齐；内容多了自己滚动。
+                  // 固定高度：六栏的底色块、标题与添加行都对齐；内容多了自己滚动。
                   height: kTagPoolHeight,
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(

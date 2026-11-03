@@ -6,10 +6,16 @@ import '../theme/app_theme.dart';
 /// 目录名里某个标签的展示色。
 Color tagColorOf(TagKind kind) {
   switch (kind) {
+    case TagKind.director:
+      return AppTheme.accent;
+    case TagKind.actor:
+      return const Color(0xFFE08BB0);
     case TagKind.studio:
       return AppTheme.accentCool;
     case TagKind.group:
       return AppTheme.okColor;
+    case TagKind.other:
+      return AppTheme.textSecondary;
     case TagKind.spec:
       return const Color(0xFFB9C2CF);
     case TagKind.language:

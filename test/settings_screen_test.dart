@@ -301,6 +301,9 @@ void main() {
       'subtitle-folder-input',
       'tag-studio-input',
       'tag-group-input',
+      'tag-director-input',
+      'tag-actor-input',
+      'tag-other-input',
     ]) {
       expect(
         _paintedFieldHeight(tester, key),
@@ -322,10 +325,11 @@ void main() {
       expect(_paintedButtonHeight(tester, button), AppTheme.controlHeight);
     }
 
-    // 制作公司与压制 / 字幕组两栏各有一个「添加」按钮，与各自的输入框并排。
+    // 导演 / 主演 / 制作公司 / 压制 / 字幕组 / 其他五栏各有一个「添加」按钮，
+    // 与各自的输入框并排。
     final Finder addButtons = find.widgetWithText(OutlinedButton, '添加');
-    expect(addButtons, findsNWidgets(2), reason: '两栏各一个添加按钮，都按类型与文案定位');
-    for (int i = 0; i < 2; i++) {
+    expect(addButtons, findsNWidgets(5), reason: '五个归类栏各一个添加按钮');
+    for (int i = 0; i < 5; i++) {
       expect(
         _paintedButtonHeight(tester, addButtons.at(i)),
         AppTheme.controlHeight,
@@ -835,6 +839,9 @@ void main() {
     expect(find.text('未知'), findsOneWidget);
     expect(find.text('制作公司'), findsOneWidget);
     expect(find.text('压制 / 字幕组'), findsOneWidget);
+    expect(find.text('导演'), findsOneWidget);
+    expect(find.text('主演'), findsOneWidget);
+    expect(find.text('其他'), findsOneWidget);
 
     // 添加一个压制组，立即落盘。设置页现在有六段，标签知识被推到滚动区下方，
     // 先把输入框与「添加」滚进视口再点，别让用例依赖整页高度。
@@ -922,6 +929,19 @@ void main() {
     expect(state.config.settings.tagKnowledge.groups, <String>['VCB-Studio']);
     // 一个标签只归一栏。
     expect(state.config.settings.tagKnowledge.studios, <String>['TRIGGER']);
+
+    // 新增的三栏也能接：未知 → 导演 → 主演 → 其他，每一步都从原栏摘掉。
+    await _dragChip(tester, from: 'unknown', tag: 'MagicStar', to: 'director');
+    expect(state.config.settings.tagKnowledge.directors, <String>['MagicStar']);
+    expect(state.library.unknownTags, isNot(contains('MagicStar')));
+
+    await _dragChip(tester, from: 'director', tag: 'MagicStar', to: 'actor');
+    expect(state.config.settings.tagKnowledge.directors, isEmpty);
+    expect(state.config.settings.tagKnowledge.actors, <String>['MagicStar']);
+
+    await _dragChip(tester, from: 'actor', tag: 'MagicStar', to: 'other');
+    expect(state.config.settings.tagKnowledge.actors, isEmpty);
+    expect(state.config.settings.tagKnowledge.others, <String>['MagicStar']);
 
     // 拖回「未知」即撤销归类。
     await _dragChip(tester, from: 'studio', tag: 'TRIGGER', to: 'unknown');
@@ -1039,11 +1059,11 @@ void main() {
     // 停用的库不参与扫描，于是它独有的标签在停用期间显灰；重新启用后就恢复强调色。
     expect(_chipColor(tester, 'studio', 'WIT STUDIO'), AppTheme.textSecondary);
   });
-  testWidgets('标签知识：三栏标签区固定等高，不随栏里标签多少浮动', (WidgetTester tester) async {
+  testWidgets('标签知识：六栏标签区固定等高，不随栏里标签多少浮动', (WidgetTester tester) async {
     final Directory library = Directory(
       '${sandbox.path}${Platform.pathSeparator}动画',
     )..createSync(recursive: true);
-    // 「未知」栏塞满十条，另外两栏一多一少 —— 高度一旦浮动，这三块底色就会参差不齐。
+    // 「未知」栏塞满十条，其它栏一多一少 —— 高度一旦浮动，这几块底色就会参差不齐。
     for (int i = 0; i < 10; i++) {
       _writeEntry(library, '[2018.10] 作品$i [Tag-$i]');
     }
@@ -1069,9 +1089,16 @@ void main() {
     double poolHeight(String pool) =>
         tester.getSize(find.byKey(ValueKey<String>('tag-pool-$pool'))).height;
 
-    expect(poolHeight('unknown'), kTagPoolHeight);
-    expect(poolHeight('group'), kTagPoolHeight);
-    expect(poolHeight('studio'), kTagPoolHeight, reason: '空栏也要与满栏一样高');
+    for (final String pool in <String>[
+      'unknown',
+      'group',
+      'studio',
+      'director',
+      'actor',
+      'other',
+    ]) {
+      expect(poolHeight(pool), kTagPoolHeight, reason: '$pool 栏高度不对齐');
+    }
   });
 
   testWidgets('标签知识：拖动归类后，挪进空位的那枚标签不会接着亮着', (WidgetTester tester) async {
@@ -1114,7 +1141,14 @@ void main() {
 /// (见 `settings_tag_knowledge.dart` 里的 `_TagPill`)。
 List<String> _highlightedChips(WidgetTester tester) {
   final List<String> stuck = <String>[];
-  for (final String pool in <String>['unknown', 'studio', 'group']) {
+  for (final String pool in <String>[
+    'unknown',
+    'studio',
+    'group',
+    'director',
+    'actor',
+    'other',
+  ]) {
     final Finder poolFinder = find.byKey(ValueKey<String>('tag-pool-$pool'));
     for (final Element element
         in tester

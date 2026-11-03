@@ -149,6 +149,9 @@ void main() {
       tagKnowledge: const TagKnowledge(
         groups: <String>['Mabors-Raws'],
         studios: <String>['8bit'],
+        directors: <String>['新海诚'],
+        actors: <String>['花泽香菜'],
+        others: <String>['其他组'],
       ),
       favorites: <String>['2018|片名', '2019|别的片'],
       watched: <WatchedMark>[
@@ -185,6 +188,9 @@ void main() {
     expect(loaded.recent.single.playedAt.millisecondsSinceEpoch, 1700000000000);
     expect(loaded.tagKnowledge.groups, <String>['Mabors-Raws']);
     expect(loaded.tagKnowledge.studios, <String>['8bit']);
+    expect(loaded.tagKnowledge.directors, <String>['新海诚']);
+    expect(loaded.tagKnowledge.actors, <String>['花泽香菜']);
+    expect(loaded.tagKnowledge.others, <String>['其他组']);
     expect(loaded.favorites, <String>['2018|片名', '2019|别的片']);
     // 已看完标记的身份是视频文件的取样指纹，落在配置里。
     expect(loaded.watched, hasLength(1));
@@ -697,9 +703,12 @@ void main() {
 
   test('TagKnowledge 不再内置任何标签', () {
     // 旧实现内置了几十条组名与制作公司名，还能一键恢复；
-    // 现在两张名单都从空开始，归类完全交给用户。
+    // 现在五张名单都从空开始，归类完全交给用户。
     expect(const TagKnowledge().groups, isEmpty);
     expect(const TagKnowledge().studios, isEmpty);
+    expect(const TagKnowledge().directors, isEmpty);
+    expect(const TagKnowledge().actors, isEmpty);
+    expect(const TagKnowledge().others, isEmpty);
     expect(const TagKnowledge().isEmpty, isTrue);
   });
 }

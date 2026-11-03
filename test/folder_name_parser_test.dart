@@ -112,6 +112,22 @@ void main() {
       expect(meta.tags.single.kind, TagKind.unknown);
     });
 
+    test('导演 / 主演 / 其他三张名单同样参与归类', () {
+      final FolderNameParser custom = FolderNameParser(
+        directors: <String>{'新海诚'},
+        actors: <String>{'花泽香菜'},
+        others: <String>{'某工作室'},
+      );
+      final MediaMeta meta = custom.parse(
+        '[2016.11] 你的名字 [新海诚][花泽香菜][某工作室]'
+        '[BDRip 1080p AVC-8bit AAC]',
+      );
+      expect(meta.textsOf(TagKind.director), <String>['新海诚']);
+      expect(meta.textsOf(TagKind.actor), <String>['花泽香菜']);
+      expect(meta.textsOf(TagKind.other), <String>['某工作室']);
+      expect(meta.textsOf(TagKind.unknown), isEmpty);
+    });
+
     test('语言标签要求每一段都是语言代号，规格不会被误判成语言', () {
       final MediaMeta meta = parser.parse(
         '[2021.10] 宿命回响：命运节拍 [MAPPA & MADHOUSE]'

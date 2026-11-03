@@ -14,20 +14,32 @@ import '../utils/bracket_tokens.dart';
 /// 压制 · 字幕组只认设置里的名单；两者都不是的就是「未知」，等用户在设置页归类。
 /// 程序不内置任何名单，也不再用「studio」「raws」这类特征词去猜。
 class FolderNameParser {
-  /// [groups] / [studios] 是归一化后的已知名单，来自设置里的「标签知识」；
-  /// 留空表示两张名单都是空的。[rules] 是判据表 (见 [NamingRules])，
-  /// 留空用默认规则，解析结果与历来一致。
+  /// [groups] / [studios] / [directors] / [actors] / [others] 是归一化后的
+  /// 已知名单，来自设置里的「标签知识」；留空表示名单都是空的。[rules] 是判据表
+  /// (见 [NamingRules])，留空用默认规则，解析结果与历来一致。
   FolderNameParser({
     Set<String>? groups,
     Set<String>? studios,
+    Set<String>? directors,
+    Set<String>? actors,
+    Set<String>? others,
     NamingRules? rules,
   }) : groups = groups ?? const <String>{},
        studios = studios ?? const <String>{},
+       directors = directors ?? const <String>{},
+       actors = actors ?? const <String>{},
+       others = others ?? const <String>{},
        rules = rules ?? NamingRules.defaults;
 
   final Set<String> groups;
 
   final Set<String> studios;
+
+  final Set<String> directors;
+
+  final Set<String> actors;
+
+  final Set<String> others;
 
   /// 判据表：哪些方括号算首播日期 / 规格 / 语言，全由它说了算。
   final NamingRules rules;
@@ -142,11 +154,20 @@ class FolderNameParser {
       return TagKind.spec;
     }
     final String lower = TagKnowledge.normalize(text);
+    if (directors.contains(lower)) {
+      return TagKind.director;
+    }
+    if (actors.contains(lower)) {
+      return TagKind.actor;
+    }
     if (groups.contains(lower)) {
       return TagKind.group;
     }
     if (studios.contains(lower)) {
       return TagKind.studio;
+    }
+    if (others.contains(lower)) {
+      return TagKind.other;
     }
     return TagKind.unknown;
   }

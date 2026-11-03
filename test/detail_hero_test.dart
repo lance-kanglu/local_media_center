@@ -119,6 +119,24 @@ void main() {
     expect(find.text('BDRip'), findsOneWidget);
   });
 
+  testWidgets('导演 / 主演 / 其他标签也画在 credits 里', (WidgetTester tester) async {
+    await pumpHero(
+      tester,
+      entry: entryWith(
+        tags: <MediaTag>[
+          const MediaTag(text: '新海诚', kind: TagKind.director),
+          const MediaTag(text: '花泽香菜', kind: TagKind.actor),
+          const MediaTag(text: '某工作室', kind: TagKind.other),
+        ],
+      ),
+      size: const Size(900, 520),
+    );
+
+    expect(find.text('新海诚'), findsOneWidget);
+    expect(find.text('花泽香菜'), findsOneWidget);
+    expect(find.text('某工作室'), findsOneWidget);
+  });
+
   testWidgets('看过这一版时五个操作按钮在 760 宽窗口下换行而不溢出', (WidgetTester tester) async {
     // 760 逻辑像素是 AGENTS 点名的窄窗：续播 / 从头播放 / 打开目录 / 复制路径 /
     // 收藏五个按钮排一行放不下。当初用 Row 在这里溢出过 123 像素，改成 Wrap；

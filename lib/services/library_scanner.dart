@@ -590,6 +590,9 @@ class LibraryScanner {
       folderParser: FolderNameParser(
         groups: knowledge.normalizedGroups,
         studios: knowledge.normalizedStudios,
+        directors: knowledge.normalizedDirectors,
+        actors: knowledge.normalizedActors,
+        others: knowledge.normalizedOthers,
         rules: rules,
       ),
       episodeParser: EpisodeNameParser(rules: rules),

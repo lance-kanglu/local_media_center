@@ -95,10 +95,8 @@ Future<void> importTagKnowledge(BuildContext context) async {
     builder: (BuildContext dialogContext) => AlertDialog(
       title: const Text('导入标签知识'),
       content: Text(
-        '将用文件里的 ${incoming.groups.length} 个压制 / 字幕组、'
-        '${incoming.studios.length} 个制作公司，替换当前的 '
-        '${current.groups.length} 个压制 / 字幕组、'
-        '${current.studios.length} 个制作公司。当前归类会被覆盖。',
+        '将用文件里的 ${_knowledgeCounts(incoming)}，替换当前的 '
+        '${_knowledgeCounts(current)}。当前归类会被覆盖。',
       ),
       actions: <Widget>[
         TextButton(
@@ -119,14 +117,18 @@ Future<void> importTagKnowledge(BuildContext context) async {
   if (!context.mounted) {
     return;
   }
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        '已导入 ${incoming.groups.length} 个压制 / 字幕组、'
-        '${incoming.studios.length} 个制作公司',
-      ),
-    ),
-  );
+  ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text('已导入 ${_knowledgeCounts(incoming)}')));
+}
+
+/// 「N 个压制 / 字幕组、N 个制作公司、N 个导演…」——导入确认与结果提示共用。
+String _knowledgeCounts(TagKnowledge knowledge) {
+  return '${knowledge.groups.length} 个压制 / 字幕组、'
+      '${knowledge.studios.length} 个制作公司、'
+      '${knowledge.directors.length} 个导演、'
+      '${knowledge.actors.length} 个主演、'
+      '${knowledge.others.length} 个其他';
 }
 
 /// 确认已经拿到「所有文件访问」；没有就解释清楚并送去系统设置。

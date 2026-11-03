@@ -78,8 +78,11 @@ class DetailHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final MediaMeta meta = entry.meta;
     final List<MediaTag> credits = _uniqueTags(<MediaTag>[
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.director),
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.actor),
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.studio),
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.group),
+      ...meta.tags.where((MediaTag t) => t.kind == TagKind.other),
       ...meta.tags.where((MediaTag t) => t.kind == TagKind.unknown),
     ]);
     final List<MediaTag> technical = _uniqueTags(<MediaTag>[
