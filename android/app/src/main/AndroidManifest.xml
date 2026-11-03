@@ -37,9 +37,13 @@
         </activity>
 
         <!-- 把媒体库里的视频交给系统里注册的播放器：文件可能是 SD 卡上的任意路径，
-             所以路径表覆盖整个文件系统。授权只随单次 Intent 的读权限下发。 -->
+             所以路径表覆盖整个文件系统。授权只随单次 Intent 的读权限下发。
+             provider 用我们自己的子类：除了 FileProvider 的 `_display_name` /
+             `_size`，它还补 `mime_type` / `document_id` 等列，让外部播放器用
+             `DocumentFile` 读这份 `content://` 时 canRead() 不为 false（详见
+             VideoFileProvider 的类注释）—— 弹弹 play 概念版算弹幕 hash 就卡在这里。 -->
         <provider
-            android:name="androidx.core.content.FileProvider"
+            android:name=".VideoFileProvider"
             android:authorities="${applicationId}.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">

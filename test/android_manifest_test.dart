@@ -1,0 +1,61 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// Android 壳里两处「不写就静默失效」的配置。
+///
+/// 它们不是 Flutter 代码，widget 测试碰不到；但它们是弹弹 play 概念版能否
+/// 自动加载弹幕的硬前提：provider 必须是补过 document 列的
+/// `VideoFileProvider`（否则 `DocumentFile.canRead()` 为 false、hash 算不出来），
+/// `<queries>` 里必须有概念版的包名（否则 Android 11+ 把「装了」报成「没装」）。
+/// 读文件断言比等真机回归便宜。
+void main() {
+  final String manifest = File('android/app/src/main/AndroidManifest.xml')
+      .readAsStringSync();
+  final String providerFile = File(
+    'android/app/src/main/kotlin/com/lmc/localmediacenter/VideoFileProvider.kt',
+  ).readAsStringSync();
+
+  group('Android FileProvider', () {
+    test('provider 用补过 document 列的子类，权限模型不变', () {
+      expect(manifest, contains('android:name=".VideoFileProvider"'));
+      expect(
+        manifest,
+        isNot(contains('android:name="androidx.core.content.FileProvider"')),
+        reason: '原生 FileProvider 只回答 _display_name / _size，DocumentFile 会读不出 mime_type',
+      );
+      expect(
+        manifest,
+        contains(r'android:authorities="${applicationId}.fileprovider"'),
+      );
+      expect(manifest, contains('android:exported="false"'));
+      expect(manifest, contains('android:grantUriPermissions="true"'));
+    });
+
+    test('VideoFileProvider 补出 DocumentFile 需要的列', () {
+      // DocumentFile.exists() 查 document_id；canRead() 要求 mime_type 非空。
+      expect(
+        providerFile,
+        contains('DocumentsContract.Document.COLUMN_MIME_TYPE'),
+      );
+      expect(
+        providerFile,
+        contains('DocumentsContract.Document.COLUMN_DOCUMENT_ID'),
+      );
+      expect(
+        providerFile,
+        contains('DocumentsContract.Document.COLUMN_LAST_MODIFIED'),
+      );
+      // 名称与大小仍按 FileProvider 认的两列回填。
+      expect(providerFile, contains('OpenableColumns.DISPLAY_NAME'));
+      expect(providerFile, contains('OpenableColumns.SIZE'));
+    });
+
+    test('包可见性里留着弹弹 play 概念版', () {
+      expect(
+        manifest,
+        contains('<package android:name="com.xyoye.dandanplay"/>'),
+      );
+    });
+  });
+}
