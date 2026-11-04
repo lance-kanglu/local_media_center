@@ -7,7 +7,7 @@
 `AppInfo` 那份手写镜像有 `app_info_test` 拿 `pubspec.yaml` 逐字段对账，README 首行的「当前版本」却没有：v1.57 的 tag 上它还写着 v1.56，而同一个文件的更新说明里已经有 v1.57 的条目。双标，而且漂的正好是用户唯一会看的那一处。
 
 - [x] `test/app_info_test.dart` 加一条：读 `README.md` 首行的 `当前版本：**vX.Y.Z**`，按现有规则 (末位 `.0` 省略) 与 `AppInfo.version` 对账。
-- [ ] 同批把 README 里 Android 播放器仍写「两档」的段落改成四档 (概念版 / MX 播放器专业版 / VLC / 系统默认)：首段、依赖说明表、Android 行为表、「设置」那一条与 FAQ 里的「点播放弹出『打开方式』」。
+- [x] 同批把 README 里 Android 播放器仍写「两档」的段落改成四档 (概念版 / MX 播放器专业版 / VLC / 系统默认)：首段、依赖说明表、Android 行为表、「设置」那一条与 FAQ 里的「点播放弹出『打开方式』」。
 
 ### 删掉 dart_test.yaml
 
