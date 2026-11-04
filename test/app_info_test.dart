@@ -30,4 +30,26 @@ void main() {
       reason: '构建号同理 (pubspec.yaml 的 + 后面那一截)',
     );
   });
+
+  test('README 的「当前版本」与 AppInfo.version 一致', () {
+    // README 是用户唯一会看版本号的地方，它漂了比 AppInfo 漂了更显眼：v1.57 的
+    // tag 上首行还写着 v1.56，而同一个文件的「更新说明」里已经有 v1.57 的条目。
+    final String readme = File('README.md').readAsStringSync();
+    final RegExpMatch? match = RegExp(
+      r'^> 当前版本：\*\*(v\S+?)\*\*',
+      multiLine: true,
+    ).firstMatch(readme);
+    expect(match, isNotNull, reason: 'README 首部应当有一行「> 当前版本：**vX.Y**」');
+
+    // 与 README 的写法对齐：末位为 0 的段省略 (1.57.0 → v1.57、1.2.0 → v1.2)。
+    final List<String> parts = AppInfo.version.split('.');
+    while (parts.length > 1 && parts.last == '0') {
+      parts.removeLast();
+    }
+    expect(
+      match!.group(1),
+      'v${parts.join('.')}',
+      reason: 'bump 版本号时 README 的「当前版本」要跟着改 (末位 0 省略)',
+    );
+  });
 }
