@@ -11,6 +11,7 @@ import 'package:local_media_center/services/sync_store.dart';
 import 'package:local_media_center/services/webdav_client.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
+import 'package:local_media_center/state/sync_controller.dart';
 import 'package:local_media_center/theme/app_theme.dart';
 
 import 'test_helpers.dart';
@@ -93,7 +94,16 @@ class _FakeDav implements DavTransport {
   Future<void> ensureCollection(String path) async {}
 
   @override
-  Future<bool> exists(String path) async => files.containsKey(path);
+  Future<bool> exists(String path) async {
+    calls.add('EXISTS $path');
+    // failure 表示「每个请求都失败」：exists 也要跟着抛，否则「测试连接」
+    // 那条路径在它上面永远走不到失败分支。
+    final Object? error = failure;
+    if (error != null) {
+      throw error;
+    }
+    return files.containsKey(path);
+  }
 
   @override
   void close() {}
@@ -133,6 +143,8 @@ Future<AppState> _pump(
 }
 
 void main() {
+  testConnectionCases();
+
   test('同步跑完时控制器已销毁：不再回调 onApplied', () async {
     // onApplied 会去触发一轮重扫，落在应用销毁的窗口里时那次重扫只能对着已销毁
     // 的控制器通知。这里把请求卡住，在同步中途销毁。
@@ -483,6 +495,91 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(state.config.settings.favorites, <String>['A', 'B']);
+  });
+}
+
+/// 「测试连接」是排障第一入口：它以前零覆盖，用户报「连不上」时作者没有任何用例
+/// 能证明这条路本身是对的。这里守四件事 —— 字段不全时先说缺什么 (不碰网络)、
+/// 连得上时分开「目录已存在 / 会在首次同步时创建」、连不上时把原因与地址带出来、
+/// 以及**测的是界面上现在填的**而不是已保存的配置。
+void testConnectionCases() {
+  Future<(AppState, _FakeDav)> makeState({SyncConfig? config}) async {
+    final _FakeDav dav = _FakeDav();
+    final AppState state = testAppState(
+      syncStore: InMemorySyncStore(config: config ?? _completeConfig),
+      syncClientFactory: (SyncConfig _) => dav,
+    );
+    await state.sync.load();
+    return (state, dav);
+  }
+
+  test('字段不全时说缺什么，不碰网络', () async {
+    final (AppState state, _FakeDav dav) = await makeState();
+    final SyncProbeResult result = await state.sync.testConnection(
+      baseUrl: '',
+      username: '',
+      password: '',
+    );
+    expect(result.ok, isFalse);
+    expect(result.message, contains('请先填写'));
+    expect(dav.calls, isEmpty, reason: '字段都没填就不该发请求');
+  });
+
+  test('目录已存在时只说「连接成功」', () async {
+    final (AppState state, _FakeDav dav) = await makeState();
+    dav.files['LMC'] = '';
+    final SyncProbeResult result = await state.sync.testConnection();
+    expect(result.ok, isTrue);
+    expect(result.message, '连接成功');
+    expect(result.remoteMissing, isFalse);
+  });
+
+  test('目录还没建时说明会在首次同步时创建', () async {
+    // 首次使用就是这个状态：报「失败」会让用户以为自己填错了。
+    final (AppState state, _FakeDav dav) = await makeState();
+    final SyncProbeResult result = await state.sync.testConnection();
+    expect(result.ok, isTrue);
+    expect(result.message, contains('首次同步时创建'));
+    expect(result.remoteMissing, isTrue);
+  });
+
+  test('连不上时把原因与服务器地址都带出来', () async {
+    final (AppState state, _FakeDav dav) = await makeState();
+    dav.failure = const DavException('账号或应用密码不对', status: 401);
+    final SyncProbeResult result = await state.sync.testConnection();
+    expect(result.ok, isFalse);
+    expect(result.message, contains('账号或应用密码不对'));
+    expect(result.message, contains('HTTP 401'));
+    expect(result.message, contains('example.com'), reason: '要能定位到哪个地址');
+  });
+
+  test('测的是界面上现在填的，不是已保存的配置', () async {
+    // 否则用户改了地址点「测试」还测上一次的，白折腾。
+    SyncConfig? seen;
+    final _FakeDav dav = _FakeDav();
+    final AppState state = testAppState(
+      syncStore: InMemorySyncStore(config: _completeConfig),
+      syncClientFactory: (SyncConfig config) {
+        seen = config;
+        return dav;
+      },
+    );
+    await state.sync.load();
+
+    await state.sync.testConnection(
+      baseUrl: 'dav.example.com/dav',
+      username: ' me ',
+      password: 'new-pw',
+      folder: '/LMC/',
+    );
+
+    expect(seen?.baseUrl, 'https://dav.example.com/dav/');
+    expect(seen?.username, 'me');
+    expect(seen?.password, 'new-pw');
+    expect(seen?.folder, 'LMC');
+    // 已保存的配置一个字都不动。
+    expect(state.sync.config.baseUrl, _completeConfig.baseUrl);
+    expect(state.sync.config.password, _completeConfig.password);
   });
 }
 

@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/app_info.dart';
@@ -365,6 +366,50 @@ void main() {
         AppTheme.controlHeight,
       );
     }
+  });
+
+  testWidgets('「浏览」选出来的 exe 立即写进输入框并落盘', (WidgetTester tester) async {
+    // 这条链路以前零覆盖：选完不落盘 / 落的是上一次的值，用户会以为「浏览」坏了。
+    const MethodChannel picker = MethodChannel('local_media_center/picker');
+    MethodCall? seen;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(picker, (MethodCall call) async {
+          seen = call;
+          return r'C:	ools\mpv.exe';
+        });
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(picker, null);
+    });
+
+    final InMemorySettingsStore store = InMemorySettingsStore(
+      const AppSettings(),
+    );
+    final AppState state = testAppState(store: store, mpvExecutable: null);
+    await state.bootstrap();
+    await pumpAt(tester, state, const SettingsScreen());
+
+    await tester.tap(find.widgetWithText(OutlinedButton, '浏览'));
+    await tester.pumpAndSettle();
+
+    expect(seen?.method, 'pickFile');
+    expect(
+      (seen?.arguments as Map<Object?, Object?>)['filterSpec'],
+      '*.exe',
+      reason: '选择器要按可执行文件过滤，别让用户在一堆视频里找',
+    );
+    expect(
+      tester
+          .widget<TextField>(
+            find.byKey(const ValueKey<String>('mpv-path-input')),
+          )
+          .controller
+          ?.text,
+      r'C:	ools\mpv.exe',
+      reason: '选完要回填输入框',
+    );
+    expect(state.config.settings.mpvPath, r'C:	ools\mpv.exe');
+    expect(store.saveCount, greaterThanOrEqualTo(1), reason: '选中即落盘');
   });
 
   testWidgets('mpv 路径行的三个按钮按「自动 / 浏览 / 应用」从左到右排，样式分两档', (
