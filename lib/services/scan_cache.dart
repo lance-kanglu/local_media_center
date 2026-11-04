@@ -90,10 +90,13 @@ class FileScanCacheStore implements ScanCacheStore {
   @override
   Future<void> save(String context, ScanReport report) async {
     final Directory dir = resolveDirectory();
-    await dir.create(recursive: true);
     final File file = resolveFile();
     final File temp = File('${file.path}.tmp');
     try {
+      // 目录创建也放在 try 里：它失败的异常以前直抛进 `rescan` 的 catch，
+      // 把**已成功**的扫描报成「扫描失败」，还跳过其后的缺 Thumbs 诊断汇总。
+      // 缓存写不进去不是扫描失败，只该记一行日志。
+      await dir.create(recursive: true);
       const JsonEncoder encoder = JsonEncoder.withIndent('  ');
       await temp.writeAsString(
         encoder.convert(<String, dynamic>{

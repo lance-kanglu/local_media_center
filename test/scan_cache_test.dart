@@ -188,6 +188,17 @@ void main() {
       expect(store().resolveFile().existsSync(), isTrue);
       expect(File('${store().resolveFile().path}.tmp').existsSync(), isFalse);
     });
+
+    test('缓存目录建不出来时 save 不抛异常', () async {
+      // 把缓存目录的位置占成一个文件：create 必失败。这个异常以前直抛给调用方。
+      final File occupied = File('${sandbox.path}/blocked')
+        ..writeAsStringSync('x');
+      final FileScanCacheStore broken = FileScanCacheStore(
+        overrideDirectory: Directory(occupied.path),
+      );
+
+      await expectLater(broken.save('指纹', sampleReport()), completes);
+    });
   });
 
   group('LibraryController 两段式', () {
@@ -235,6 +246,42 @@ void main() {
       expect(await library.loadCache(), isTrue);
       expect(library.totalEntryCount, 1);
       expect(scanned, isFalse);
+    });
+
+    test('缓存写不进去时，已扫完的结果照常上墙、不报「扫描失败」', () async {
+      final Directory sandbox = Directory.systemTemp.createTempSync(
+        'lmc_cache_blocked_',
+      );
+      addTearDown(() {
+        if (sandbox.existsSync()) {
+          sandbox.deleteSync(recursive: true);
+        }
+      });
+      final File occupied = File('${sandbox.path}/blocked')
+        ..writeAsStringSync('x');
+
+      final LibraryController library = await controller(
+        cache: FileScanCacheStore(overrideDirectory: Directory(occupied.path)),
+        scan: (
+          List<LibraryConfig> libraries, {
+          void Function(int index, LibraryScanResult result)? onProgress,
+          TagKnowledge? knowledge,
+          NamingRules? rules,
+          ScanReport? previous,
+        }) async => sampleReport(),
+      );
+
+      await library.rescan();
+
+      expect(library.totalEntryCount, 1);
+      expect(
+        library.scanError,
+        isNot(contains('扫描失败')),
+        reason: '缓存写不进去不等于扫描失败',
+      );
+      // 诊断汇总在落缓存之后才拼：以前这一步被异常跳过，用户只看到一句「扫描失败」。
+      expect(library.scanError, contains('读不了'));
+      expect(library.scanning, isFalse);
     });
 
     test('rescan 用新结果整份替换并落缓存', () async {
