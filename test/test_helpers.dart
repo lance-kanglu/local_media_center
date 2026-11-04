@@ -3,10 +3,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_library.dart';
+import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/detail/detail_episodes.dart';
+import 'package:local_media_center/services/android_player_launcher.dart';
 import 'package:local_media_center/services/library_scanner.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/player_launcher.dart';
@@ -235,14 +237,14 @@ VideoFingerprintHandler fakeFingerprint() =>
 ///
 /// **为什么要有它**：漏配的后果不对称且很难查 —— 漏 `detectHandler` /
 /// `dandanplayProbeHandler` 会真跑 `where.exe` / `reg.exe` (悬挂，还会被
-/// `utils/test.py` 判成环境抖动)；漏 `dandanplayAndroidProbeHandler` 会真发平台
+/// `utils/test.py` 判成环境抖动)；漏 `androidPlayerProbeHandler` 会真发平台
 /// 通道 (FakeAsync 区里等不到回复)；漏 `playHandler` 会真拉起播放器；
 /// 漏 `watchLaterStore` 会同步枚举开发者真实的 watch_later 目录；漏
 /// `cacheStore` 会读写 `%APPDATA%`。新用例一律从这里拿 `AppState`，
 /// 别再手写九行样板。
 ///
 /// 默认值：假 mpv 路径、控制台检查不弹窗、弹弹 play 探测为空 (不跑 reg.exe)、
-/// 「弹弹 play 概念版」按没装处理、「验证 mpv」返回一行假版本、扫描走
+/// Android 播放器 (概念版 / MX 专业版) 都按没装处理、「验证 mpv」返回一行假版本、扫描走
 /// [scanWithoutIsolate]、扫描缓存走 [NullScanCacheStore]、watch_later 是
 /// [FakeWatchLaterStore]、指纹走 [fakeFingerprint]、播放记进 [playLog] 并报成功、
 /// 同步默认关闭 (配置走 [InMemorySyncStore]，不建定时器也不发请求)。
@@ -255,7 +257,7 @@ AppState testAppState({
   bool mpvIsConsole = false,
   DandanplayProbe dandanplayProbe = const DandanplayProbe(),
   void Function(String preferred)? onDandanplayProbe,
-  bool dandanplayAndroidInstalled = false,
+  Set<PlayerKind> installedAndroidPlayers = const <PlayerKind>{},
   LibraryScanHandler? scanHandler,
   ScanCacheStore? cacheStore,
   WatchLaterStore? watchLaterStore,
@@ -284,8 +286,15 @@ AppState testAppState({
       onDandanplayProbe?.call(preferred);
       return dandanplayProbe;
     },
-    // 概念版的安装探测走平台通道，FakeAsync 区里等不到；默认按没装。
-    dandanplayAndroidProbeHandler: () async => dandanplayAndroidInstalled,
+    // Android 播放器的安装探测走平台通道，FakeAsync 区里等不到；默认按没装。
+    androidPlayerProbeHandler: (String package) async {
+      for (final AndroidPlayer player in androidPlayers) {
+        if (player.packageName == package) {
+          return installedAndroidPlayers.contains(player.kind);
+        }
+      }
+      return false;
+    },
     scanHandler: scanHandler ?? scanWithoutIsolate,
     watchLaterStore: watchLaterStore ?? FakeWatchLaterStore(),
     cacheStore: cacheStore ?? const NullScanCacheStore(),

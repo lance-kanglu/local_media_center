@@ -64,10 +64,16 @@ void main() {
       expect(providerFile, contains('OpenableColumns.SIZE'));
     });
 
-    test('包可见性里留着弹弹 play 概念版', () {
+    test('包可见性里留着两个按包名调起的播放器', () {
+      // 少一条就会把「装了」误报成「没装」：Android 11+ 的包可见性对没声明的包
+      // 直接抛 NameNotFoundException，设置页那一档就永远显示「没有找到」。
       expect(
         manifest,
         contains('<package android:name="com.xyoye.dandanplay"/>'),
+      );
+      expect(
+        manifest,
+        contains('<package android:name="com.mxtech.videoplayer.pro"/>'),
       );
     });
   });

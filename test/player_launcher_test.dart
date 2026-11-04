@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/models/player_kind.dart';
-import 'package:local_media_center/services/dandanplay_android_launcher.dart';
+import 'package:local_media_center/services/android_player_launcher.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/system_player_launcher.dart';
@@ -395,17 +395,38 @@ void main() {
 
       expect(result.ok, isTrue);
       expect(opened.single.$1, first);
-      expect(opened.single.$2, DandanplayAndroidLauncher.packageName);
+      expect(opened.single.$2, dandanplayAndroidPlayer.packageName);
+    });
+
+    test('MX 专业版那一档同样按包名交给它，包名是它自己的', () async {
+      final List<(String, String)> opened = <(String, String)>[];
+      final String first = videoFile('片名 [01].mp4');
+
+      final PlayResult result = await PlayerLauncher.play(
+        PlayRequest(
+          kind: PlayerKind.mxPlayerPro,
+          episodes: <MediaEpisode>[episodeOf(first)],
+        ),
+        openInPackage: (String path, String package) async {
+          opened.add((path, package));
+          return null;
+        },
+      );
+
+      expect(result.ok, isTrue);
+      expect(opened.single.$1, first);
+      expect(opened.single.$2, 'com.mxtech.videoplayer.pro');
     });
   });
 
-  group('弹弹 play 概念版 (Android)', () {
+  group('Android 包名播放器', () {
     test('只把起播那一集按包名交给它', () async {
       final String first = videoFile('片名 [01].mp4');
       final String second = videoFile('片名 [02].mp4');
       final List<(String, String)> opened = <(String, String)>[];
 
-      final PlayResult result = await DandanplayAndroidLauncher.launch(
+      final PlayResult result = await AndroidPlayerLauncher.launch(
+        dandanplayAndroidPlayer,
         <String>[first, second],
         open: (String path, String package) async {
           opened.add((path, package));
@@ -420,19 +441,52 @@ void main() {
       expect(opened.single.$2, 'com.xyoye.dandanplay');
     });
 
+    test('MX 专业版走同一条路，只换包名与文案', () async {
+      final String first = videoFile('片名 [01].mp4');
+      final List<(String, String)> opened = <(String, String)>[];
+
+      final PlayResult result = await AndroidPlayerLauncher.launch(
+        mxPlayerPlayer,
+        <String>[first, videoFile('片名 [02].mp4')],
+        open: (String path, String package) async {
+          opened.add((path, package));
+          return null;
+        },
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.playedCount, 1);
+      expect(opened.single.$1, first);
+      expect(opened.single.$2, 'com.mxtech.videoplayer.pro');
+    });
+
     test('壳拒绝时把原因带出来', () async {
-      final PlayResult result = await DandanplayAndroidLauncher.launch(<String>[
-        videoFile('片名 [01].mp4'),
-      ], open: (String path, String package) async => '没有安装这个应用');
+      final PlayResult result = await AndroidPlayerLauncher.launch(
+        dandanplayAndroidPlayer,
+        <String>[videoFile('片名 [01].mp4')],
+        open: (String path, String package) async => '没有安装这个应用',
+      );
 
       expect(result.ok, isFalse);
       expect(result.message, contains('弹弹 play 概念版'));
       expect(result.message, contains('没有安装这个应用'));
     });
 
+    test('MX 专业版被拒时的提示带上它自己的名字', () async {
+      final PlayResult result = await AndroidPlayerLauncher.launch(
+        mxPlayerPlayer,
+        <String>[videoFile('片名 [01].mp4')],
+        open: (String path, String package) async => '没有安装这个应用',
+      );
+
+      expect(result.ok, isFalse);
+      expect(result.message, contains('MX 播放器专业版'));
+    });
+
     test('空列表不碰目标应用，直接报没有可播的文件', () async {
       bool called = false;
-      final PlayResult result = await DandanplayAndroidLauncher.launch(
+      final PlayResult result = await AndroidPlayerLauncher.launch(
+        mxPlayerPlayer,
         const <String>[],
         open: (String path, String package) async {
           called = true;

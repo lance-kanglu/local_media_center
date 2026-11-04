@@ -6,7 +6,7 @@ import '../models/media_entry.dart';
 import '../models/media_episode.dart';
 import '../models/player_kind.dart';
 import '../models/resume_point.dart';
-import '../services/dandanplay_android_launcher.dart';
+import '../services/android_player_launcher.dart';
 import '../services/dandanplay_launcher.dart';
 import '../services/mpv_launcher.dart';
 import '../services/playback_confirmation.dart';
@@ -29,7 +29,7 @@ class PlayerController extends ChangeNotifier {
     MpvConsoleCheckHandler? consoleCheckHandler,
     MpvVersionHandler? versionHandler,
     DandanplayProbeHandler? dandanplayProbeHandler,
-    DandanplayAndroidProbeHandler? dandanplayAndroidProbeHandler,
+    AndroidPlayerProbeHandler? androidPlayerProbeHandler,
     WatchLaterStore? watchLater,
     PlaybackConfirmation? playbackConfirmation,
   }) : _playHandler = playHandler ?? PlayerLauncher.play,
@@ -42,9 +42,8 @@ class PlayerController extends ChangeNotifier {
        _versionHandler = versionHandler ?? MpvLauncher.version,
        _dandanplayProbeHandler =
            dandanplayProbeHandler ?? DandanplayLauncher.probe,
-       _dandanplayAndroidProbeHandler =
-           dandanplayAndroidProbeHandler ??
-           DandanplayAndroidLauncher.isInstalled,
+       _androidPlayerProbeHandler =
+           androidPlayerProbeHandler ?? _probeAndroidPlayer,
        _watchLater = watchLater ?? const WatchLaterStore();
 
   final SettingsController _settings;
@@ -64,13 +63,14 @@ class PlayerController extends ChangeNotifier {
   /// 弹弹 play 探测动作，测试里替换成替身以免执行 reg.exe。
   final DandanplayProbeHandler _dandanplayProbeHandler;
 
-  /// 「弹弹 play 概念版」的安装探测动作，测试里替换成替身以免真的发平台通道。
-  final DandanplayAndroidProbeHandler _dandanplayAndroidProbeHandler;
+  /// Android 上「按包名调起」的播放器的安装探测动作，测试里替换成同步替身以免
+  /// 真的发平台通道。
+  final AndroidPlayerProbeHandler _androidPlayerProbeHandler;
 
   /// mpv 的续播记录，用来回答「上次看到第几集」。
   final WatchLaterStore _watchLater;
 
-  /// Android 上「交给系统播放」的播放记录确认门 (见 [PlaybackConfirmation])。
+  /// Android 上「丢给外部播放器」的播放记录确认门 (见 [PlaybackConfirmation])。
   final PlaybackConfirmation _confirmation;
 
   /// 解析过的续播快照与它对应的目录指纹，见 [_watchLaterSnapshot]。
@@ -85,8 +85,8 @@ class PlayerController extends ChangeNotifier {
   bool _mpvConsoleBuild = false;
   DandanplayProbe? _dandanplayProbe;
 
-  /// 设备上装没装「弹弹 play 概念版」，只在 Android 上探测。
-  bool _dandanplayAndroidInstalled = false;
+  /// Android 上各包名播放器装没装；只在 Android 上探测当前选中的那一档。
+  final Map<PlayerKind, bool> _androidInstalled = <PlayerKind, bool>{};
 
   /// 探测请求的序号：只有最新一轮的结果才作数，见 [detect]。
   int _detectRequest = 0;
@@ -109,8 +109,9 @@ class PlayerController extends ChangeNotifier {
   /// 弹弹 play 的探测结果，当前用的不是弹弹 play 时为 null。
   DandanplayProbe? get dandanplayProbe => _dandanplayProbe;
 
-  /// 设备上装没装「弹弹 play 概念版」；当前用的不是这一档时为 false。
-  bool get dandanplayAndroidInstalled => _dandanplayAndroidInstalled;
+  /// 设备上装没装 [kind] 这一档的 Android 应用；没探过的按没装算。
+  bool androidPlayerInstalled(PlayerKind kind) =>
+      _androidInstalled[kind] ?? false;
 
   /// 当前选中的播放器能不能用。
   ///
@@ -120,7 +121,8 @@ class PlayerController extends ChangeNotifier {
   bool get ready => switch (kind) {
     PlayerKind.mpv => _mpvExecutable != null,
     PlayerKind.dandanplay => _dandanplayProbe?.ready ?? false,
-    PlayerKind.dandanplayAndroid => _dandanplayAndroidInstalled,
+    PlayerKind.dandanplayAndroid ||
+    PlayerKind.mxPlayerPro => androidPlayerInstalled(kind),
     PlayerKind.system => true,
   };
 
@@ -149,8 +151,11 @@ class PlayerController extends ChangeNotifier {
         }
         return '没找到弹弹 play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
       case PlayerKind.dandanplayAndroid:
-        return DandanplayAndroidLauncher.statusTextOf(
-          _dandanplayAndroidInstalled,
+      case PlayerKind.mxPlayerPro:
+        final AndroidPlayer player = androidPlayerFor(kind)!;
+        return AndroidPlayerLauncher.statusTextOf(
+          player,
+          androidPlayerInstalled(kind),
         );
       case PlayerKind.system:
         return '播放时把视频文件交给系统里注册的播放器打开';
@@ -193,16 +198,19 @@ class PlayerController extends ChangeNotifier {
     _mpvExecutable = null;
     _mpvConsoleBuild = false;
     _dandanplayProbe = null;
-    _dandanplayAndroidInstalled = false;
+    _androidInstalled.clear();
     // Android 上没有 mpv、没有注册表，`where` / `reg` 两条命令必然白跑；唯一要探的
-    // 是「弹弹 play 概念版」装没装 (走平台通道，不是进程)。
+    // 是当前这一档的包名装没装 (走平台通道，不是进程)。
     if (AppPlatform.isAndroid) {
-      if (settings.playerKind == PlayerKind.dandanplayAndroid) {
-        final bool installed = await _dandanplayAndroidProbeHandler();
+      final AndroidPlayer? target = androidPlayerFor(settings.playerKind);
+      if (target != null) {
+        final bool installed = await _androidPlayerProbeHandler(
+          target.packageName,
+        );
         if (request != _detectRequest || _disposed) {
           return;
         }
-        _dandanplayAndroidInstalled = installed;
+        _androidInstalled[target.kind] = installed;
       }
       if (!_disposed) {
         notifyListeners();
@@ -233,9 +241,10 @@ class PlayerController extends ChangeNotifier {
         }
         _dandanplayProbe = probe;
       case PlayerKind.dandanplayAndroid:
+      case PlayerKind.mxPlayerPro:
       case PlayerKind.system:
-        // 概念版只在 Android 上可选，上面那个分支已经探过了；Windows 上读到这个
-        // 档位时配置早就被 `SettingsController._normalize` 夹成 mpv 了。
+        // 两个包名播放器只在 Android 上可选，上面那个分支已经探过了；Windows 上
+        // 读到这两档时配置早就被 `SettingsController._normalize` 夹成 mpv 了。
         break;
     }
     if (!_disposed) {
@@ -514,8 +523,10 @@ class PlayerController extends ChangeNotifier {
               : '没找到弹弹 play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
         }
       case PlayerKind.dandanplayAndroid:
-        if (!_dandanplayAndroidInstalled) {
-          return '没找到${DandanplayAndroidLauncher.appName}，'
+      case PlayerKind.mxPlayerPro:
+        if (!androidPlayerInstalled(settings.playerKind)) {
+          final AndroidPlayer player = androidPlayerFor(settings.playerKind)!;
+          return '没找到${player.appName}，'
               '请先在设备上安装它，或在设置里改成「系统默认」';
         }
       case PlayerKind.system:
@@ -526,13 +537,23 @@ class PlayerController extends ChangeNotifier {
 
   /// 交给当前播放器的可执行文件：mpv 是探测到的 mpv，弹弹 play 是手动指定或从
   /// 专用链注册命令里解析出来的 dandanplay.exe (都没有时留空，改走专用链)，
-  /// 概念版与交给系统打开时没有可执行文件。
+  /// 两个包名播放器与交给系统打开时没有可执行文件。
   String _executableFor(AppSettings settings) => switch (settings.playerKind) {
     PlayerKind.mpv => _mpvExecutable ?? '',
     PlayerKind.dandanplay => _dandanplayProbe?.executable ?? '',
-    PlayerKind.dandanplayAndroid => '',
+    PlayerKind.dandanplayAndroid || PlayerKind.mxPlayerPro => '',
     PlayerKind.system => '',
   };
+
+  /// 默认的安装探测：按包名问平台通道。
+  static Future<bool> _probeAndroidPlayer(String package) async {
+    for (final AndroidPlayer player in androidPlayers) {
+      if (player.packageName == package) {
+        return AndroidPlayerLauncher.isInstalled(player);
+      }
+    }
+    return false;
+  }
 
   /// 续播快照按「目录指纹」记忆化：指纹没变时不重读文件内容，只做一次
   /// listSync + statSync；同一轮界面重建里连这轮指纹也省掉。

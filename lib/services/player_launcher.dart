@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/media_episode.dart';
 import '../models/player_kind.dart';
-import 'dandanplay_android_launcher.dart';
+import 'android_player_launcher.dart';
 import 'dandanplay_launcher.dart';
 import 'mpv_launcher.dart';
 import 'play_result.dart';
@@ -64,7 +64,7 @@ typedef PlayHandler = Future<PlayResult> Function(PlayRequest request);
 ///
 /// 这里只做三件与播放器无关的事：拦下「一集都没有」、把文件已不在的集数滤掉、
 /// 按 [PlayRequest.kind] 转发。真正的参数组装在各播放器自己的文件里
-/// (`mpv_launcher` / `dandanplay_launcher` / `dandanplay_android_launcher` /
+/// (`mpv_launcher` / `dandanplay_launcher` / `android_player_launcher` /
 /// `system_player_launcher`)。
 class PlayerLauncher {
   const PlayerLauncher._();
@@ -73,12 +73,12 @@ class PlayerLauncher {
   ///
   /// [open] 是把文件或专用链交给系统的动作，只在「弹弹 play 走专用链」与「交给系统
   /// 打开」两条路上用得到；[openInPackage] 是 Android 上指定包名打开的动作，只有
-  /// 「弹弹 play 概念版」用得到。两者留成参数都是为了单测能注入替身 (真实调用会
-  /// 弹出播放窗口)。
+  /// 「弹弹 play 概念版」与「MX 播放器专业版」用得到。两者留成参数都是为了单测能
+  /// 注入替身 (真实调用会弹出播放窗口)。
   static Future<PlayResult> play(
     PlayRequest request, {
     ShellOpenHandler? open,
-    DandanplayAndroidOpenHandler? openInPackage,
+    AndroidPlayerOpenHandler? openInPackage,
   }) async {
     if (request.episodes.isEmpty) {
       return const PlayResult.failure('没有可播放的视频文件');
@@ -113,7 +113,17 @@ class PlayerLauncher {
       case PlayerKind.dandanplay:
         return DandanplayLauncher.launch(request.executable, paths, open: open);
       case PlayerKind.dandanplayAndroid:
-        return DandanplayAndroidLauncher.launch(paths, open: openInPackage);
+        return AndroidPlayerLauncher.launch(
+          dandanplayAndroidPlayer,
+          paths,
+          open: openInPackage,
+        );
+      case PlayerKind.mxPlayerPro:
+        return AndroidPlayerLauncher.launch(
+          mxPlayerPlayer,
+          paths,
+          open: openInPackage,
+        );
       case PlayerKind.system:
         return SystemPlayerLauncher.launch(paths, open: open);
     }

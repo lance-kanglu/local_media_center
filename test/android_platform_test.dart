@@ -8,7 +8,7 @@ import 'dart:io';
 
 import 'package:local_media_center/screens/detail/detail_hero.dart';
 import 'package:local_media_center/screens/settings/settings_player.dart';
-import 'package:local_media_center/services/dandanplay_android_launcher.dart';
+import 'package:local_media_center/services/android_player_launcher.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/services/folder_picker.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
@@ -133,7 +133,7 @@ void main() {
       };
       final String? error = await ShellOpen.openInPackage(
         '/sdcard/动画/[01].mp4',
-        DandanplayAndroidLauncher.packageName,
+        dandanplayAndroidPlayer.packageName,
       );
       expect(error, isNull);
       expect(seen?.method, 'openFile');
@@ -147,7 +147,7 @@ void main() {
       };
       final String? error = await ShellOpen.openInPackage(
         '/sdcard/动画/[01].mp4',
-        DandanplayAndroidLauncher.packageName,
+        dandanplayAndroidPlayer.packageName,
       );
       expect(error, contains('没有安装'));
     });
@@ -161,7 +161,7 @@ void main() {
       };
       final String? error = await ShellOpen.openInPackage(
         '/sdcard/动画/[01].mp4',
-        DandanplayAndroidLauncher.packageName,
+        dandanplayAndroidPlayer.packageName,
       );
       expect(error, contains('Android'));
       expect(called, isFalse);
@@ -173,7 +173,10 @@ void main() {
         seen = call;
         return true;
       };
-      expect(await DandanplayAndroidLauncher.isInstalled(), isTrue);
+      expect(
+        await AndroidPlayerLauncher.isInstalled(dandanplayAndroidPlayer),
+        isTrue,
+      );
       expect(seen?.method, 'isPackageInstalled');
       expect(seen?.arguments['package'], 'com.xyoye.dandanplay');
     });
@@ -182,7 +185,10 @@ void main() {
       handler = (MethodCall call) async {
         throw PlatformException(code: 'unavailable');
       };
-      expect(await DandanplayAndroidLauncher.isInstalled(), isFalse);
+      expect(
+        await AndroidPlayerLauncher.isInstalled(dandanplayAndroidPlayer),
+        isFalse,
+      );
     });
 
     test('空目标不碰通道', () async {
@@ -260,15 +266,17 @@ void main() {
   });
 
   group('平台档位', () {
-    test('Android 可选概念版与系统默认，旧配置里的 mpv / 弹弹 play 夹到 system', () {
+    test('Android 可选概念版 / MX 专业版与系统默认，旧配置里的 mpv / 弹弹 play 夹到 system', () {
       expect(PlayerKind.available, <PlayerKind>[
         PlayerKind.dandanplayAndroid,
+        PlayerKind.mxPlayerPro,
         PlayerKind.system,
       ]);
       expect(
         PlayerKind.fromName('dandanplayAndroid'),
         PlayerKind.dandanplayAndroid,
       );
+      expect(PlayerKind.fromName('mxPlayerPro'), PlayerKind.mxPlayerPro);
       expect(PlayerKind.fromName('mpv'), PlayerKind.system);
       expect(PlayerKind.fromName('dandanplay'), PlayerKind.system);
       expect(PlayerKind.fromName(null), PlayerKind.system);
@@ -285,6 +293,7 @@ void main() {
       ]);
       expect(PlayerKind.fromName('mpv'), PlayerKind.mpv);
       expect(PlayerKind.fromName('dandanplayAndroid'), PlayerKind.mpv);
+      expect(PlayerKind.fromName('mxPlayerPro'), PlayerKind.mpv);
     });
   });
 
@@ -292,7 +301,7 @@ void main() {
     testWidgets('可选「弹弹 play 概念版」，选中后报装没装且没有路径输入', (tester) async {
       final AppState state = testAppState(
         settings: const AppSettings(playerKind: PlayerKind.system),
-        dandanplayAndroidInstalled: true,
+        installedAndroidPlayers: <PlayerKind>{PlayerKind.dandanplayAndroid},
       );
       await state.config.load();
       await state.player.detect();
@@ -360,6 +369,83 @@ void main() {
 
       expect(find.textContaining('没有找到弹弹 play 概念版'), findsOneWidget);
       expect(state.player.ready, isFalse);
+    });
+
+    testWidgets('可选「MX 播放器专业版」，说明与包名都跟着这一档走', (tester) async {
+      final AppState state = testAppState(
+        settings: const AppSettings(playerKind: PlayerKind.mxPlayerPro),
+        installedAndroidPlayers: <PlayerKind>{PlayerKind.mxPlayerPro},
+      );
+      await state.config.load();
+      await state.player.detect();
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const Scaffold(body: PlayerSection()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('已找到MX 播放器专业版'), findsOneWidget);
+      expect(
+        find.textContaining('com.mxtech.videoplayer.pro'),
+        findsOneWidget,
+        reason: '包名写错时这一档会永远「没装」',
+      );
+      expect(find.textContaining('MX Player Pro'), findsOneWidget);
+      // 与概念版同一种布局：设备上的应用，本程序指定不了路径。
+      expect(
+        find.byKey(const ValueKey<String>('dandanplay-path-input')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: find.byType(PlayerSection),
+          matching: find.widgetWithText(TextButton, '验证'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('续播位置由本程序的播放记录给出。'), findsOneWidget);
+    });
+
+    testWidgets('换到 MX 专业版时下拉里三档都在', (tester) async {
+      final AppState state = testAppState(
+        settings: const AppSettings(playerKind: PlayerKind.system),
+        installedAndroidPlayers: <PlayerKind>{
+          PlayerKind.dandanplayAndroid,
+          PlayerKind.mxPlayerPro,
+        },
+      );
+      await state.config.load();
+      await state.player.detect();
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const Scaffold(body: PlayerSection()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byType(DropdownButton<PlayerKind>));
+      await tester.pumpAndSettle();
+      expect(find.text('弹弹 play 概念版'), findsOneWidget);
+      expect(find.text('MX 播放器专业版'), findsOneWidget);
+      expect(find.text('系统默认'), findsWidgets);
+
+      await tester.tap(find.text('MX 播放器专业版'));
+      await tester.pumpAndSettle();
+      expect(state.config.settings.playerKind, PlayerKind.mxPlayerPro);
+      expect(find.textContaining('已找到MX 播放器专业版'), findsOneWidget);
     });
   });
 

@@ -6,6 +6,7 @@ import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_episode.dart';
 import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/models/player_kind.dart';
+import 'package:local_media_center/services/android_player_launcher.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/player_launcher.dart';
@@ -234,7 +235,7 @@ void main() {
         },
         detectHandler: (String preferred) async => null,
         consoleCheckHandler: (String path) async => false,
-        dandanplayAndroidProbeHandler: () async {
+        androidPlayerProbeHandler: (String package) async {
           probeLog?.add(installed);
           return installed;
         },
@@ -287,11 +288,17 @@ void main() {
       );
       await player.setPlayerKind(PlayerKind.system);
       expect(probes, hasLength(1), reason: '系统默认没有可探测的东西');
-      expect(player.dandanplayAndroidInstalled, isFalse);
+      expect(
+        player.androidPlayerInstalled(PlayerKind.dandanplayAndroid),
+        isFalse,
+      );
 
       await player.setPlayerKind(PlayerKind.dandanplayAndroid);
       expect(probes, <bool>[true, true]);
-      expect(player.dandanplayAndroidInstalled, isTrue);
+      expect(
+        player.androidPlayerInstalled(PlayerKind.dandanplayAndroid),
+        isTrue,
+      );
     });
 
     test('播放记录仍要等应用真的退到后台', () async {
@@ -303,6 +310,51 @@ void main() {
       await player.play(seriesOf(episodes), episodes);
       expect(config.settings.recent, isEmpty, reason: '概念版也可能报解析失败');
 
+      await player.noteAppBackground();
+      expect(config.settings.recent.single.episodePath, episodes.single.path);
+    });
+
+    test('MX 专业版走同一条探测与调起路径，探测问的是它自己的包名', () async {
+      config = SettingsController(
+        store: InMemorySettingsStore(
+          const AppSettings(playerKind: PlayerKind.mxPlayerPro),
+        ),
+      );
+      await config.load();
+      final List<String> probes = <String>[];
+      final PlayerController player = PlayerController(
+        config,
+        playHandler: (PlayRequest request) async {
+          played.add(request);
+          return PlayResult.success(null, 1);
+        },
+        detectHandler: (String preferred) async => null,
+        consoleCheckHandler: (String path) async => false,
+        androidPlayerProbeHandler: (String package) async {
+          probes.add(package);
+          return true;
+        },
+        watchLater: WatchLaterStore(
+          settingsStore: SettingsStore(overrideDirectory: sandbox),
+        ),
+      );
+      addTearDown(player.dispose);
+      await player.detect();
+
+      expect(probes, <String>[mxPlayerPlayer.packageName]);
+      expect(player.ready, isTrue);
+      expect(player.statusText, contains('已找到MX 播放器专业版'));
+
+      final List<MediaEpisode> episodes = <MediaEpisode>[
+        episodeOf(videoFile('片名 [01].mp4')),
+      ];
+      final PlayResult result = await player.play(seriesOf(episodes), episodes);
+      expect(result.ok, isTrue);
+      expect(played.single.kind, PlayerKind.mxPlayerPro);
+      expect(played.single.executable, isEmpty);
+
+      // 与概念版一样：Intent 发出去了不代表播起来了，记录等退到后台再写。
+      expect(config.settings.recent, isEmpty);
       await player.noteAppBackground();
       expect(config.settings.recent.single.episodePath, episodes.single.path);
     });

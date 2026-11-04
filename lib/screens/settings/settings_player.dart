@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../models/player_kind.dart';
-import '../../services/dandanplay_android_launcher.dart';
+import '../../services/android_player_launcher.dart';
 import '../../services/dandanplay_launcher.dart';
 import '../../services/settings_store.dart';
 import '../../state/app_scope.dart';
@@ -92,7 +92,11 @@ class _PlayerSectionState extends State<PlayerSection> {
           switch (settings.playerKind) {
             PlayerKind.mpv => _mpvSettings(context, state, settings),
             PlayerKind.dandanplay => _dandanplaySettings(context, state),
-            PlayerKind.dandanplayAndroid => _dandanplayAndroidSettings(state),
+            PlayerKind.dandanplayAndroid ||
+            PlayerKind.mxPlayerPro => _androidPlayerSettings(
+              state,
+              androidPlayerFor(settings.playerKind)!,
+            ),
             PlayerKind.system => _systemSettings(),
           },
         ],
@@ -113,8 +117,9 @@ class _PlayerSectionState extends State<PlayerSection> {
         icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
         label: const Text('验证'),
       ),
-      PlayerKind.dandanplayAndroid => TextButton.icon(
-        onPressed: () => _verifyDandanplayAndroid(context, state),
+      PlayerKind.dandanplayAndroid || PlayerKind.mxPlayerPro => TextButton.icon(
+        onPressed: () =>
+            _verifyAndroidPlayer(context, state, androidPlayerFor(kind)!),
         icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
         label: const Text('验证'),
       ),
@@ -420,22 +425,20 @@ class _PlayerSectionState extends State<PlayerSection> {
     return '没找到弹弹 play，请手动指定 dandanplay.exe 的路径，或先安装它';
   }
 
-  /// 弹弹 play 概念版那一档：设备上的应用，本程序指定不了路径，只报装没装。
+  /// Android 上「按包名调起」的播放器那一档：设备上的应用，本程序指定不了路径，
+  /// 只报装没装。
   ///
-  /// 与 Windows 的弹弹 play 是同一件事的两个落点：那一档靠注册表里的程序路径调起，
-  /// 这一档靠包名 + `ACTION_VIEW` 把文件交过去。弹幕搜索、播放与进度都由概念版
-  /// 自己管，本程序只负责把起播那一集交给它。
-  Widget _dandanplayAndroidSettings(AppState state) {
-    final bool installed = state.player.dandanplayAndroidInstalled;
+  /// 概念版与 MX 专业版是同一种东西的两个落点：都靠包名 + `ACTION_VIEW` 把文件
+  /// 交过去，播放、解码与进度都由它们自己管。两档的布局完全一样，说明文字跟着
+  /// [player] 走 (见 `androidPlayers`)，别为第二个播放器再抄一遍这块。
+  Widget _androidPlayerSettings(AppState state, AndroidPlayer player) {
+    final bool installed = state.player.androidPlayerInstalled(player.kind);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        const Text(
-          '播放交给本机的「弹弹 play 概念版」(DanDanPlayForAndroid，开源)。'
-          '它会按文件名自动搜索弹幕，播放、弹幕与进度都由它自己管；本程序只把文件'
-          '交给它，一次只打开起播的那一集 ——「播放全部」同样只起播第一集。'
-          '没有安装它时，请先装好，或把播放器改成「系统默认」。',
-          style: TextStyle(
+        Text(
+          player.description,
+          style: const TextStyle(
             fontSize: 13,
             height: 1.7,
             color: AppTheme.textSecondary,
@@ -444,7 +447,7 @@ class _PlayerSectionState extends State<PlayerSection> {
         const SizedBox(height: 14),
         _StatusRow(
           ready: installed,
-          text: DandanplayAndroidLauncher.statusTextOf(installed),
+          text: AndroidPlayerLauncher.statusTextOf(player, installed),
         ),
         const SizedBox(height: 14),
         const _ResumeNotice(mpv: false),
@@ -536,28 +539,29 @@ class _PlayerSectionState extends State<PlayerSection> {
     );
   }
 
-  /// 概念版的「验证」：重新查一次设备上装没装，把包名与调起方式说清。
+  /// Android 播放器的「验证」：重新查一次设备上装没装，把包名与调起方式说清。
   ///
   /// 与 Windows 的弹弹 play 同一个用途：装完不想重启程序时点一下。探测走控制器
   /// 那条注入的通道 (与启动时同一份实现)，界面不自己发平台通道。
-  Future<void> _verifyDandanplayAndroid(
+  Future<void> _verifyAndroidPlayer(
     BuildContext context,
     AppState state,
+    AndroidPlayer player,
   ) async {
     await state.player.detect();
     if (!context.mounted) {
       return;
     }
-    final bool installed = state.player.dandanplayAndroidInstalled;
+    final bool installed = state.player.androidPlayerInstalled(player.kind);
     await _showVerifyDialog(
       context,
-      title: '弹弹 play 概念版检测结果',
+      title: '${player.appName}检测结果',
       body: installed
-          ? '已安装：${DandanplayAndroidLauncher.packageName}\n\n'
+          ? '已安装：${player.packageName}\n\n'
                 '播放时用 ACTION_VIEW 指定这个包名，一次只交给它起播的那一集；'
-                '弹幕搜索与进度都由概念版自己管。'
-          : '没有找到 ${DandanplayAndroidLauncher.packageName}\n\n'
-                '请先安装「弹弹 play 概念版」的最新 release，再点「验证」。',
+                '播放与进度都由它自己管。'
+          : '没有找到 ${player.packageName}\n\n'
+                '请先安装「${player.appName}」，再点「验证」。',
     );
   }
 
