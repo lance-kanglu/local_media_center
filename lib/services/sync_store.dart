@@ -5,7 +5,8 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import '../models/sync_snapshot.dart';
-import 'settings_store.dart' show resolveAppDataDirectory;
+import '../utils/app_log.dart';
+import '../utils/app_paths.dart';
 
 /// WebDAV 同步的端点、凭据与开关。
 ///
@@ -253,7 +254,7 @@ class SyncState {
         base = SyncSnapshot.fromJson(Map<String, dynamic>.from(rawBase));
       } on Object catch (error) {
         // 基准读不出来就当作没有：合并退化成并集，安全的一侧。
-        debugPrint('同步基准损坏，按「从未同步」处理：$error');
+        AppLog.log('同步基准损坏，按「从未同步」处理：$error');
         base = null;
       }
     }
@@ -271,7 +272,7 @@ class SyncState {
 
 /// `sync.json` 与 `sync_state.json` 的读写。
 ///
-/// 写入流程与 [SettingsStore] 一致 (tmp → bak → rename)，读取按主文件 → 备份，
+/// 写入流程与配置那份一致 (tmp → bak → rename)，读取按主文件 → 备份，
 /// 两边都读不出来时按默认值继续 —— 同步配置坏掉不该让应用起不来。
 class SyncStore {
   const SyncStore({this.overrideDirectory});
@@ -343,7 +344,7 @@ class SyncStore {
           return Map<String, dynamic>.from(decoded);
         }
       } on Object catch (error) {
-        debugPrint('读取 ${candidate.path} 失败：$error');
+        AppLog.log('读取 ${candidate.path} 失败：$error');
       }
     }
     return null;
@@ -360,7 +361,7 @@ class SyncStore {
         flush: true,
       );
     } on FileSystemException catch (error) {
-      debugPrint('写入 ${temp.path} 失败：$error');
+      AppLog.log('写入 ${temp.path} 失败：$error');
       return;
     }
 
@@ -384,7 +385,7 @@ class SyncStore {
         }
         await temp.rename(file.path);
       } on Object catch (error) {
-        debugPrint('保存 ${file.path} 失败：$error');
+        AppLog.log('保存 ${file.path} 失败：$error');
       }
     }
   }

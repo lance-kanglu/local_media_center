@@ -10,6 +10,7 @@ import '../../models/media_episode.dart';
 import '../../models/media_meta.dart';
 import '../../models/resume_point.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
 import '../../utils/app_platform.dart';
 import '../../utils/tag_search.dart';
 import '../../widgets/edge_crop.dart';
@@ -456,6 +457,6 @@ Future<void> _runExplorer(String path) async {
   try {
     await debugExplorerRunner('explorer.exe', explorerOpenArguments(path));
   } on Object catch (error) {
-    debugPrint('打开目录失败：$error');
+    AppLog.log('打开目录失败：$error');
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../models/player_kind.dart';
 import '../services/settings_store.dart';
+import '../utils/app_log.dart';
 
 /// 配置的落盘通道：持有当前 [AppSettings]，把修改串成队列依次写入磁盘。
 ///
@@ -90,10 +91,10 @@ class SettingsController extends ChangeNotifier {
         try {
           onSaved?.call(snapshot);
         } on Object catch (error) {
-          debugPrint('同步触发失败：$error');
+          AppLog.log('同步触发失败：$error');
         }
       } on Object catch (error) {
-        debugPrint('保存配置失败：$error');
+        AppLog.log('保存配置失败：$error');
       }
     });
     _persistQueue = next;

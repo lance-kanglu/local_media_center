@@ -1,10 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
-
 import '../models/media_library.dart';
-import 'settings_store.dart';
+import '../utils/app_log.dart';
+import '../utils/app_paths.dart';
 
 /// 扫描结果缓存的读写通道。
 ///
@@ -82,7 +81,7 @@ class FileScanCacheStore implements ScanCacheStore {
       return ScanReport.fromJson(Map<String, dynamic>.from(rawReport));
     } on Object catch (error) {
       // 缓存读不出来不值得报错：没有缓存就是回到「等扫描」的旧行为。
-      debugPrint('读扫描缓存失败：$error');
+      AppLog.log('读扫描缓存失败：$error');
       return null;
     }
   }
@@ -113,7 +112,7 @@ class FileScanCacheStore implements ScanCacheStore {
         await temp.rename(file.path);
       }
     } on Object catch (error) {
-      debugPrint('写扫描缓存失败：$error');
+      AppLog.log('写扫描缓存失败：$error');
     }
   }
 }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../models/sync_snapshot.dart';
+import '../utils/app_log.dart';
 import 'dav_xml.dart';
 import 'settings_store.dart';
 import 'sync_store.dart';
@@ -258,7 +259,7 @@ class SyncEngine {
     try {
       await dav.put(versionPath, body);
     } on Object catch (error) {
-      debugPrint('写历史版本失败：$error');
+      AppLog.log('写历史版本失败：$error');
     }
 
     final DavResponse response = await dav.put(
@@ -310,7 +311,7 @@ class SyncEngine {
         await dav.delete('${config.folder}/versions/${names[i]}');
       }
     } on Object catch (error) {
-      debugPrint('清理历史版本失败：$error');
+      AppLog.log('清理历史版本失败：$error');
     }
   }
 

@@ -4,10 +4,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'app_info.dart';
 import 'screens/home_screen.dart';
 import 'state/app_scope.dart';
 import 'state/app_state.dart';
 import 'theme/app_theme.dart';
+import 'utils/app_log.dart';
 import 'utils/app_paths.dart';
 import 'utils/app_platform.dart';
 import 'widgets/app_ui_scale.dart';
@@ -23,6 +25,12 @@ Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Android 上没有 %APPDATA% 可用，配置目录要先从 Context.filesDir 取回来。
   await AppPaths.initialize();
+  // 落盘日志从这里打开：release 版没有控制台，启动这一行是排查的第一条线索。
+  AppLog.enable();
+  AppLog.log(
+    '启动 ${AppInfo.name} ${AppInfo.version}+${AppInfo.buildNumber} · '
+    '${Platform.operatingSystem} · 数据目录 ${AppPaths.dataDirectory.path}',
+  );
   if (Platform.isAndroid) {
     // 只做横屏；沉浸式全屏与桌面端「无标题栏铺满」的观感一致。
     await SystemChrome.setPreferredOrientations(<DeviceOrientation>[

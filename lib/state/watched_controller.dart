@@ -6,6 +6,7 @@ import '../models/media_episode.dart';
 import '../models/watched_mark.dart';
 import '../services/settings_store.dart';
 import '../services/video_fingerprint.dart';
+import '../utils/app_log.dart';
 import 'settings_controller.dart';
 
 /// 一次「标记 / 取消已看完」的结果。
@@ -127,7 +128,7 @@ class WatchedController extends ChangeNotifier {
     try {
       hash = await _resolve(episode);
     } on Object catch (error) {
-      debugPrint('读视频文件指纹失败 (${episode.path})：$error');
+      AppLog.log('读视频文件指纹失败 (${episode.path})：$error');
       return WatchedToggleResult.unreadable;
     }
     final bool nowWatched = !_hashes.contains(hash);
@@ -176,7 +177,7 @@ class WatchedController extends ChangeNotifier {
         _fingerprints[next.key] = await _resolve(next.value);
         changed = true;
       } on Object catch (error) {
-        debugPrint('读视频文件指纹失败 (${next.value.path})：$error');
+        AppLog.log('读视频文件指纹失败 (${next.value.path})：$error');
       }
     }
     // 这里与上面的 while 之间没有 await，新的排队请求只会在下一次事件循环进来。

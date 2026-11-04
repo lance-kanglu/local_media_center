@@ -9,8 +9,13 @@ import '../models/naming_rules.dart';
 import '../models/player_kind.dart';
 import '../models/tag_knowledge.dart';
 import '../models/watched_mark.dart';
+import '../utils/app_log.dart';
 import '../utils/app_paths.dart';
-import '../utils/app_platform.dart';
+
+// 数据目录的解析住在 utils/app_paths.dart (配置 / 缓存 / 同步 / 日志共用一份)，
+// 这里转出去，老调用点与测试照旧从 settings_store 取。
+export '../utils/app_paths.dart'
+    show resolveAppDataDirectory, debugSetEnvironment;
 
 /// 配置字段的容错读取：手改 config.json 把类型写坏时按「当没有这个键」处理。
 ///
@@ -506,41 +511,6 @@ class SettingsLoadResult {
   }
 }
 
-/// 应用数据目录：`%APPDATA%\local_media_center`，拿不到 APPDATA 时退回用户主目录。
-/// 配置 (config.json) 与扫描缓存 (scan_cache.json) 都落在这里。
-///
-/// Android 上没有这些环境变量，目录由壳通过 `Context.filesDir` 提供，启动时
-/// 已经存进 [AppPaths]；不这么走会退到 `Directory.systemTemp`，配置重启即丢。
-Directory resolveAppDataDirectory() {
-  if (AppPlatform.isAndroid) {
-    return AppPaths.dataDirectory;
-  }
-  final Map<String, String> env = _environment;
-  final String? appData = env['APPDATA'] ?? env['XDG_CONFIG_HOME'];
-  if (appData != null && appData.trim().isNotEmpty) {
-    return Directory('$appData${Platform.pathSeparator}local_media_center');
-  }
-  final String? home = env['USERPROFILE'] ?? env['HOME'];
-  if (home != null && home.trim().isNotEmpty) {
-    return Directory('$home${Platform.pathSeparator}.local_media_center');
-  }
-  return Directory.systemTemp;
-}
-
-Map<String, String>? _environmentOverride;
-
-Map<String, String> get _environment =>
-    _environmentOverride ?? Platform.environment;
-
-/// 仅测试使用：替换 [resolveAppDataDirectory] 读到的环境变量表。
-///
-/// 直连 `Platform.environment` 时那几条回退分支 (APPDATA / XDG_CONFIG_HOME /
-/// 用户主目录 / 临时目录) 只能靠真机环境成立，测试里换成替身才能逐档断言。
-@visibleForTesting
-void debugSetEnvironment(Map<String, String>? environment) {
-  _environmentOverride = environment;
-}
-
 /// 配置读写。零第三方依赖，直接落在 `%APPDATA%` 下。
 ///
 /// 写入是三步的原子流程：先写 `config.json.tmp`，再把旧主文件挪成
@@ -633,7 +603,7 @@ class SettingsStore {
         }
         await temp.rename(file.path);
       } on Object catch (error) {
-        debugPrint('保存配置失败：$error');
+        AppLog.log('保存配置失败：$error');
       }
     }
   }
