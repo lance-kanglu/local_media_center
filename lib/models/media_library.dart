@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../utils/app_platform.dart';
+import '../utils/json_read.dart';
 import 'media_entry.dart';
 
 /// 海报墙排序方式。
@@ -200,9 +201,10 @@ class ScanIssue {
       return null;
     }
     final Object? message = raw['message'];
+    final Object? kind = raw['kind'];
     return ScanIssue(
       path: path,
-      kind: ScanIssueKind.fromName(raw['kind'] as String?),
+      kind: ScanIssueKind.fromName(kind is String ? kind : null),
       message: message is String ? message : null,
     );
   }
@@ -285,8 +287,7 @@ class LibraryScanResult {
       return null;
     }
     final List<MediaEntry> entries = <MediaEntry>[];
-    for (final Object? item
-        in (json['entries'] as List?) ?? const <Object?>[]) {
+    for (final Object? item in readList(json, 'entries')) {
       if (item is! Map) {
         continue;
       }
@@ -301,31 +302,30 @@ class LibraryScanResult {
     final Object? rawFingerprints = json['entryFingerprints'];
     if (rawFingerprints is Map) {
       for (final MapEntry<Object?, Object?> item in rawFingerprints.entries) {
-        if (item.key is String && item.value is String) {
-          fingerprints[item.key! as String] = item.value! as String;
+        final Object? key = item.key;
+        final Object? value = item.value;
+        if (key is String && value is String) {
+          fingerprints[key] = value;
         }
       }
     }
     return LibraryScanResult(
       library: LibraryConfig.fromJson(Map<String, dynamic>.from(rawLibrary)),
       entries: entries,
-      error: json['error'] as String?,
-      scannedDirectories: (json['scannedDirectories'] as num?)?.toInt() ?? 0,
-      skippedVideoDirCount:
-          (json['skippedVideoDirCount'] as num?)?.toInt() ?? 0,
+      error: readStringOrNull(json, 'error'),
+      scannedDirectories: readInt(json, 'scannedDirectories', 0),
+      skippedVideoDirCount: readInt(json, 'skippedVideoDirCount', 0),
       skippedVideoDirs: <String>[
-        for (final Object? item
-            in (json['skippedVideoDirs'] as List?) ?? const <Object?>[])
+        for (final Object? item in readList(json, 'skippedVideoDirs'))
           if (item is String) item,
       ],
-      unreadableDirCount: (json['unreadableDirCount'] as num?)?.toInt() ?? 0,
+      unreadableDirCount: readInt(json, 'unreadableDirCount', 0),
       unreadableDirs: <ScanIssue>[
-        for (final Object? item
-            in (json['unreadableDirs'] as List?) ?? const <Object?>[])
+        for (final Object? item in readList(json, 'unreadableDirs'))
           if (ScanIssue.fromJson(item) case final ScanIssue issue) issue,
       ],
       entryFingerprints: fingerprints,
-      reusedEntryCount: (json['reusedEntryCount'] as num?)?.toInt() ?? 0,
+      reusedEntryCount: readInt(json, 'reusedEntryCount', 0),
     );
   }
 
@@ -404,8 +404,7 @@ class ScanReport {
 
   static ScanReport? fromJson(Map<String, dynamic> json) {
     final List<LibraryScanResult> results = <LibraryScanResult>[];
-    for (final Object? item
-        in (json['libraries'] as List?) ?? const <Object?>[]) {
+    for (final Object? item in readList(json, 'libraries')) {
       if (item is! Map) {
         continue;
       }
@@ -418,10 +417,8 @@ class ScanReport {
     }
     return ScanReport(
       libraries: List<LibraryScanResult>.unmodifiable(results),
-      elapsed: Duration(
-        milliseconds: (json['elapsedMs'] as num?)?.toInt() ?? 0,
-      ),
-      parseContext: (json['parseContext'] as String?) ?? '',
+      elapsed: Duration(milliseconds: readInt(json, 'elapsedMs', 0)),
+      parseContext: readString(json, 'parseContext', ''),
     );
   }
 

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../utils/json_read.dart';
+
 /// 一个可播放的视频文件，集数信息由文件名推断。
 @immutable
 class MediaEpisode {
@@ -50,23 +52,22 @@ class MediaEpisode {
   };
 
   static MediaEpisode? fromJson(Map<String, dynamic> json) {
-    final String? path = json['path'] as String?;
+    final String? path = readStringOrNull(json, 'path');
     if (path == null || path.isEmpty) {
       return null;
     }
     return MediaEpisode(
       path: path,
-      fileName: (json['fileName'] as String?) ?? '',
-      displayName: (json['displayName'] as String?) ?? '',
-      episodeTitle: json['episodeTitle'] as String?,
-      number: json['number'] as String?,
-      numberValue: (json['numberValue'] as num?)?.toDouble(),
+      fileName: readString(json, 'fileName', ''),
+      displayName: readString(json, 'displayName', ''),
+      episodeTitle: readStringOrNull(json, 'episodeTitle'),
+      number: readStringOrNull(json, 'number'),
+      numberValue: readDoubleOrNull(json, 'numberValue'),
       marks: <String>[
-        for (final Object? item
-            in (json['marks'] as List?) ?? const <Object?>[])
+        for (final Object? item in readList(json, 'marks'))
           if (item is String) item,
       ],
-      sizeBytes: (json['sizeBytes'] as num?)?.toInt() ?? 0,
+      sizeBytes: readInt(json, 'sizeBytes', 0),
     );
   }
 

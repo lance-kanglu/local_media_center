@@ -151,6 +151,38 @@ void main() {
       expect(await store().load('指纹'), isNull);
     });
 
+    test('一条字段写坏只丢那一条，不整份作废', () async {
+      await store().save('指纹', sampleReport());
+      final File file = store().resolveFile();
+      final Map<String, dynamic> json =
+          jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+      final Map<String, dynamic> report =
+          json['report'] as Map<String, dynamic>;
+      // 手改缓存 (或旧版本写下的形态)：计数写成字符串、某个入口没有路径。
+      // 裸 `as num?` / `as String?` 会把 TypeError 抛到 load 的 catch 里，
+      // 整份缓存作废 → 冷启动全量重解析。坏的字段现在各自退回落值。
+      report['elapsedMs'] = '345';
+      final List<Object?> libraries = report['libraries'] as List<Object?>;
+      final Map<String, dynamic> first =
+          libraries.first as Map<String, dynamic>;
+      first['scannedDirectories'] = '12';
+      first['skippedVideoDirs'] = 7;
+      (first['entries'] as List<Object?>).add(<String, dynamic>{'dirPath': 17});
+      file.writeAsStringSync(jsonEncode(json));
+
+      final ScanReport? loaded = await store().load('指纹');
+
+      expect(loaded, isNotNull, reason: '一个坏字段不该让整份缓存作废');
+      expect(loaded!.elapsed, Duration.zero);
+      expect(loaded.libraries, hasLength(2));
+      expect(loaded.libraries.first.scannedDirectories, 0);
+      expect(loaded.libraries.first.skippedVideoDirs, isEmpty);
+      // 坏的那条入口被跳过，好的那条照常带着分集与封面。
+      expect(loaded.libraries.first.entries, hasLength(1));
+      expect(loaded.libraries.first.entries.first.episodes, hasLength(2));
+      expect(loaded.libraries.first.entries.first.meta.year, 1995);
+    });
+
     test('读写不留下临时文件', () async {
       await store().save('指纹', sampleReport());
       expect(store().resolveFile().existsSync(), isTrue);

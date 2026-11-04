@@ -12,7 +12,7 @@
 
 **中**
 
-2. **一条坏字段废掉整份数据** (`settings_store.dart:445` 的 `as num?`，`media_entry.dart:127`、`media_episode.dart:53`、`media_library.dart:205` 同款裸强转)：手改 `config.json` 把 `version` 写成 `"11"` 就抛 `TypeError` → 整份判损坏 → 按默认启动，媒体库 / 收藏 / 已看完全部陪葬；与本文件「一个字段写坏不该整份配置判损坏」的口径自相矛盾。scan_cache 侧一条坏字段让整份缓存作废 (全量重解析)。修：标量读取走 `_readString` / `_readBool` 同款判别，列表条目坏的跳过、好的留下。
+2. [x] **一条坏字段废掉整份数据** (`settings_store.dart:445` 的 `as num?`，`media_entry.dart:127`、`media_episode.dart:53`、`media_library.dart:205` 同款裸强转)：手改 `config.json` 把 `version` 写成 `"11"` 就抛 `TypeError` → 整份判损坏 → 按默认启动，媒体库 / 收藏 / 已看完全部陪葬；与本文件「一个字段写坏不该整份配置判损坏」的口径自相矛盾。scan_cache 侧一条坏字段让整份缓存作废 (全量重解析)。修：标量读取走 `_readString` / `_readBool` 同款判别，列表条目坏的跳过、好的留下。
 3. **原子写入的「先删备份再改名」有交错窗口** (`settings_store.dart:580`，`sync_store.dart:368` 同款)：`backup.delete()` 成功而 `file.rename(backup)` 失败时旧备份已没；随后 `temp.rename` 在 Windows 上必失败、走「删主文件再改名」兜底，两步全失败就是主文件与备份尽失，而 `load()` 不认 `.tmp`，最后一次保存的内容无人认领。修：改「主文件先改名进备份位 (失败即中止，不动旧备份)」，`load()` 两者都读不出时兜 `.tmp`。
 4. **`dir.create` 落在 try 之外，破坏「写失败不抛」的契约** (`scan_cache.dart:91`，`sync_store.dart:354` 同款)：目录创建失败的异常直抛进 `rescan` 的 catch，把**已成功**的扫描报成「扫描失败」(`library_controller.dart:239`)，还跳过其后的缺 Thumbs 诊断汇总；`sync_controller` 的保存链路同理。修：挪进 try，失败只记日志。
 5. **Android 方法通道异常逃逸 → Dart 悬挂 + 选择器卡死** (`MainActivity.kt:115`、`:216`)：`pickFolder` / `pickFile` / `openFile` 只 catch `ActivityNotFoundException`，`SecurityException` 等逃出后 reply 不发出 (Dart 侧 `ShellOpen` 无超时，Future 永久悬挂)，且 `pendingFolderResult` 已赋值不清 → 此后所有选择永远回 `busy`。修：catch `Exception` 并 reply，照 `openAllFilesAccessSettings` 的口径。

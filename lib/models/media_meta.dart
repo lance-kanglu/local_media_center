@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../utils/json_read.dart';
+
 /// 标签分类：把目录名里各个 `[...]` 片段归入可展示的分组。
 ///
 /// 规格与语言由固定规则识别，导演 / 主演 / 制作公司 / 压制 / 字幕组 / 其他
@@ -44,11 +46,11 @@ class MediaTag {
   };
 
   static MediaTag? fromJson(Map<String, dynamic> json) {
-    final String? text = json['text'] as String?;
+    final String? text = readStringOrNull(json, 'text');
     if (text == null || text.isEmpty) {
       return null;
     }
-    final String? kindName = json['kind'] as String?;
+    final String? kindName = readStringOrNull(json, 'kind');
     return MediaTag(
       text: text,
       kind: TagKind.values.firstWhere(
@@ -148,10 +150,10 @@ class MediaMeta {
   };
 
   static MediaMeta fromJson(Map<String, dynamic> json) {
-    final String folderName = (json['folderName'] as String?) ?? '';
-    final String title = (json['title'] as String?) ?? '';
+    final String folderName = readString(json, 'folderName', '');
+    final String title = readString(json, 'title', '');
     final List<MediaTag> tags = <MediaTag>[];
-    for (final Object? item in (json['tags'] as List?) ?? const <Object?>[]) {
+    for (final Object? item in readList(json, 'tags')) {
       if (item is! Map) {
         continue;
       }
@@ -163,8 +165,8 @@ class MediaMeta {
     return MediaMeta(
       folderName: folderName,
       title: title.isEmpty ? folderName : title,
-      year: (json['year'] as num?)?.toInt(),
-      month: (json['month'] as num?)?.toInt(),
+      year: readIntOrNull(json, 'year'),
+      month: readIntOrNull(json, 'month'),
       tags: tags,
     );
   }

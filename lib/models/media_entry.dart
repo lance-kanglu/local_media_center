@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../utils/json_read.dart';
 import '../utils/text_collator.dart';
 import 'media_cover.dart';
 import 'media_episode.dart';
@@ -124,12 +125,12 @@ class MediaEntry {
   };
 
   static MediaEntry? fromJson(Map<String, dynamic> json) {
-    final String? dirPath = json['dirPath'] as String?;
+    final String? dirPath = readStringOrNull(json, 'dirPath');
     if (dirPath == null || dirPath.isEmpty) {
       return null;
     }
     final List<MediaCover> covers = <MediaCover>[];
-    for (final Object? item in (json['covers'] as List?) ?? const <Object?>[]) {
+    for (final Object? item in readList(json, 'covers')) {
       if (item is! Map) {
         continue;
       }
@@ -141,8 +142,7 @@ class MediaEntry {
       }
     }
     final List<MediaEpisode> episodes = <MediaEpisode>[];
-    for (final Object? item
-        in (json['episodes'] as List?) ?? const <Object?>[]) {
+    for (final Object? item in readList(json, 'episodes')) {
       if (item is! Map) {
         continue;
       }
@@ -154,7 +154,7 @@ class MediaEntry {
       }
     }
     final Object? metaJson = json['meta'];
-    final int? modifiedAt = (json['modifiedAt'] as num?)?.toInt();
+    final int? modifiedAt = readIntOrNull(json, 'modifiedAt');
     return MediaEntry(
       dirPath: dirPath,
       meta: metaJson is Map
@@ -166,8 +166,7 @@ class MediaEntry {
           ? null
           : DateTime.fromMillisecondsSinceEpoch(modifiedAt),
       subtitleDirs: <String>[
-        for (final Object? item
-            in (json['subtitleDirs'] as List?) ?? const <Object?>[])
+        for (final Object? item in readList(json, 'subtitleDirs'))
           if (item is String) item,
       ],
     );

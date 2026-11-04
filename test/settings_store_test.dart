@@ -332,6 +332,29 @@ void main() {
     expect(settings.libraries.single.enabled, isTrue);
   });
 
+  test('版本号写成字符串不拖垮整份配置', () async {
+    // 版本号是唯一还在裸 `as num?` 的标量：`"11"` 抛出的 TypeError 会被
+    // `_read` 当成「文件损坏」，媒体库 / 收藏 / 已看完全部陪葬。
+    final File file = store.resolveFile();
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(
+      jsonEncode(<String, dynamic>{
+        'version': '11',
+        'favorites': <String>['2018|片名'],
+        'libraries': <Object?>[
+          <String, Object?>{'path': r'D:\媒体', 'enabled': true},
+        ],
+      }),
+    );
+
+    final SettingsLoadResult result = await store.load();
+
+    expect(result.fellBackToDefaults, isFalse, reason: '一个字段写坏不该整份判损坏');
+    expect(result.recoveredFromBackup, isFalse);
+    expect(result.settings.favorites, <String>['2018|片名']);
+    expect(result.settings.libraries.single.path, r'D:\媒体');
+  });
+
   test('收藏名单清洗空串与重复项，旧版配置读到空表', () async {
     final AppSettings cleaned = AppSettings.fromJson(<String, dynamic>{
       'version': 7,

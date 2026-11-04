@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../utils/json_read.dart';
+
 /// 入口目录里的一张封面。
 ///
 /// 一个入口目录可以有多张封面，真实媒体库的形态是「一张封面对一集」：
@@ -25,13 +27,13 @@ class MediaCover {
   };
 
   static MediaCover? fromJson(Map<String, dynamic> json) {
-    final String? path = json['path'] as String?;
+    final String? path = readStringOrNull(json, 'path');
     if (path == null || path.isEmpty) {
       return null;
     }
     return MediaCover(
       path: path,
-      aspectRatio: (json['aspectRatio'] as num?)?.toDouble(),
+      aspectRatio: readDoubleOrNull(json, 'aspectRatio'),
     );
   }
 

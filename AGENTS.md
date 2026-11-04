@@ -91,6 +91,8 @@ lib/
                              #   过 256 KB 滚一份；默认不开，main 启动时打开
   utils/app_paths.dart       # 应用数据目录的唯一来源：Android 取 Context.filesDir，
                              #   桌面取 %APPDATA%；配置 / 缓存 / 同步 / 日志都从这里派生
+  utils/json_read.dart       # 手改 JSON 的容错读取：类型不对按「没有这个键」，
+                             #   不许让一个坏字段把整份配置 / 缓存判损坏
   utils/pinyin_collator.dart # Android 拼音排序；表在 pinyin_table.dart (脚本生成，别手改)
   screens/
     home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页

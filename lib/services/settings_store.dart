@@ -11,28 +11,12 @@ import '../models/tag_knowledge.dart';
 import '../models/watched_mark.dart';
 import '../utils/app_log.dart';
 import '../utils/app_paths.dart';
+import '../utils/json_read.dart';
 
 // 数据目录的解析住在 utils/app_paths.dart (配置 / 缓存 / 同步 / 日志共用一份)，
 // 这里转出去，老调用点与测试照旧从 settings_store 取。
 export '../utils/app_paths.dart'
     show resolveAppDataDirectory, debugSetEnvironment;
-
-/// 配置字段的容错读取：手改 config.json 把类型写坏时按「当没有这个键」处理。
-///
-/// 列表元素本来就是坏的跳过、好的留下；标量此前是裸 `as` 强转，一个字段写坏
-/// 整份配置判损坏，媒体库、播放器、标签知识、收藏、已看完全部陪葬。
-String? _readStringOrNull(Map<String, dynamic> json, String key) {
-  final Object? value = json[key];
-  return value is String ? value : null;
-}
-
-String _readString(Map<String, dynamic> json, String key, String fallback) =>
-    _readStringOrNull(json, key) ?? fallback;
-
-bool _readBool(Map<String, dynamic> json, String key, bool fallback) {
-  final Object? value = json[key];
-  return value is bool ? value : fallback;
-}
 
 /// 一条播放记录，用于首页的「继续观看」。
 @immutable
@@ -81,20 +65,20 @@ class RecentPlay {
   };
 
   static RecentPlay? fromJson(Map<String, dynamic> json) {
-    final String? path = _readStringOrNull(json, 'episodePath');
-    final String? title = _readStringOrNull(json, 'title');
+    final String? path = readStringOrNull(json, 'episodePath');
+    final String? title = readStringOrNull(json, 'title');
     if (path == null || title == null) {
       return null;
     }
     final Object? rawPlayedAt = json['playedAt'];
     return RecentPlay(
       episodePath: path,
-      episodeLabel: _readString(json, 'episodeLabel', ''),
+      episodeLabel: readString(json, 'episodeLabel', ''),
       title: title,
       // 手改 config.json 漏了 `seriesKey` 时按空串容错收下，记录的身份退回文件
       // 路径 (见 [RecentPlay.dedupeKey])，而不是整条丢掉 —— 别让手滑删掉整个键
       // 就把播放记录弄没。代价是这张卡跳不回详情页 (系列 id 对不上)，保留可删。
-      seriesKey: _readString(json, 'seriesKey', ''),
+      seriesKey: readString(json, 'seriesKey', ''),
       playedAt: DateTime.fromMillisecondsSinceEpoch(
         rawPlayedAt is num ? rawPlayedAt.toInt() : 0,
       ),
@@ -403,27 +387,27 @@ class AppSettings {
 
     return AppSettings(
       libraries: List<LibraryConfig>.unmodifiable(libraries),
-      mpvPath: _readString(json, 'mpvPath', ''),
-      mpvFullscreen: _readBool(json, 'mpvFullscreen', false),
+      mpvPath: readString(json, 'mpvPath', ''),
+      mpvFullscreen: readBool(json, 'mpvFullscreen', false),
       // 旧版配置里没有这两个键：保持「自动读取字幕子目录、目录名 Subs」的老行为。
-      autoLoadSubtitles: _readBool(json, 'autoLoadSubtitles', true),
+      autoLoadSubtitles: readBool(json, 'autoLoadSubtitles', true),
       subtitleFolderName: normalizeSubtitleFolderName(
-        _readString(json, 'subtitleFolderName', defaultSubtitleFolderName),
+        readString(json, 'subtitleFolderName', defaultSubtitleFolderName),
       ),
       // 旧版配置里没有这两个键：播放器退回 mpv (升级前的行为)，弹弹 play 的路径留空
       // (也就是按专用链的注册项自动识别)。
-      playerKind: PlayerKind.fromName(_readStringOrNull(json, 'playerKind')),
-      dandanplayPath: _readString(json, 'dandanplayPath', ''),
+      playerKind: PlayerKind.fromName(readStringOrNull(json, 'playerKind')),
+      dandanplayPath: readString(json, 'dandanplayPath', ''),
       recent: List<RecentPlay>.unmodifiable(recent),
       sortMode: sortMode,
       // 旧版配置里没有这个键：默认「全部媒体库」。
-      activeLibraryPath: _readString(json, 'activeLibraryPath', ''),
-      hasCompletedFirstRun: _readBool(json, 'hasCompletedFirstRun', false),
+      activeLibraryPath: readString(json, 'activeLibraryPath', ''),
+      hasCompletedFirstRun: readBool(json, 'hasCompletedFirstRun', false),
       tagKnowledge: knowledge,
       namingRules: namingRules,
       favorites: List<String>.unmodifiable(favorites),
       watched: List<WatchedMark>.unmodifiable(watched),
-      watchedHintShown: _readBool(json, 'watchedHintShown', false),
+      watchedHintShown: readBool(json, 'watchedHintShown', false),
       hiddenHomeStats: Set<HomeStat>.unmodifiable(hiddenHomeStats),
     );
   }
@@ -443,7 +427,7 @@ class AppSettings {
   /// 版本 11 起多记「长按标记已看完的一次性提示是否弹过」 ([watchedHintShown])，
   /// 旧配置读到 false (升级后第一次进详情页会弹一次，之后不再弹)。
   static int _configVersion(Map<String, dynamic> json) =>
-      (json['version'] as num?)?.toInt() ?? 1;
+      readInt(json, 'version', 1);
 
   /// 这份配置里是否有会被丢掉的旧版标签名单 (版本 < 4 且名单非空)。
   ///

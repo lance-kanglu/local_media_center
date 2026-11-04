@@ -4,6 +4,7 @@ import 'dart:io';
 import '../models/media_library.dart';
 import '../utils/app_log.dart';
 import '../utils/app_paths.dart';
+import '../utils/json_read.dart';
 
 /// 扫描结果缓存的读写通道。
 ///
@@ -68,10 +69,10 @@ class FileScanCacheStore implements ScanCacheStore {
         return null;
       }
       final Map<String, dynamic> json = Map<String, dynamic>.from(decoded);
-      if ((json['version'] as num?)?.toInt() != _formatVersion) {
+      if (readInt(json, 'version', 0) != _formatVersion) {
         return null;
       }
-      if (json['context'] != context) {
+      if (readStringOrNull(json, 'context') != context) {
         return null;
       }
       final Object? rawReport = json['report'];
