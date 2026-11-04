@@ -257,8 +257,9 @@ def iter_suites() -> list[Path]:
 def main(argv: list[str]) -> int:
     force_utf8_stdio()
 
-    # 串行跑套件：`flutter test` **不读** dart_test.yaml 里的 concurrency，不显式传参时
-    # 它会并行编译多个套件 —— 而那正是运行器崩溃的主要触发条件 (实测同一个套件：并行
+    # 串行跑套件：`flutter test` 不会读项目里的配置文件来串行 (曾经放着
+    # `dart_test.yaml` 的 concurrency，它根本不看，那个文件已删)，不显式传参时它会
+    # 并行编译多个套件 —— 而那正是运行器崩溃的主要触发条件 (实测同一个套件：并行
     # 跑崩在第一条详情页用例、显式串行跑则全绿)。调用方自己传了 --concurrency 就以
     # 调用方为准。
     serial = [] if any(arg.startswith('--concurrency') for arg in argv) else ['--concurrency=1']

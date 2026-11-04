@@ -145,7 +145,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 - 事后残留 `flutter_tester.exe` 进程；
 - 真回归则一定有 `Expected:` / `Actual:` 断言差异 —— **只有这一条值得改代码**，别的都放过。
 
-处理方式已自动化：`python utils/test.py` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency`，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
+处理方式已自动化：`python utils/test.py` 跑前清残留进程，失败时按上述特征判别，抖动自动重跑 (最多三轮)，有断言差异立即判真回归。**串行跑套件靠脚本显式传 `--concurrency=1`** —— `flutter test` 并不读 `dart_test.yaml` 里的 `concurrency` (那个文件已经删了，别再建回来)，不传参时它会并行编译多个套件 (实测同一套件：并行跑崩在第一条详情页用例，显式串行跑则全绿)，所以裸跑 `flutter test` 的崩溃率明显高于这个包装脚本。
 
 **这个包装脚本是 Python 而不是 PowerShell (v1.28 换的)，别再改回去**：pwsh 7 在 Windows 上按**控制台代码页** (本机 GBK) 写重定向 / 管道输出，按 UTF-8 读它的父进程 (AI coding 工具、CI) 拿到的是乱码；Python 侧 `sys.stdout.reconfigure(encoding='utf-8')` 一次就够。PowerShell 的坑与实测矩阵见 `powershell-windows-pitfalls` 技能；脚本行为与旧版逐条对齐 (判据、三轮重试、逐套件策略、`--concurrency=1`、taskkill 清残留)，唯一的额外要求是本机有 `python` (≥3.8，只用标准库)。
 

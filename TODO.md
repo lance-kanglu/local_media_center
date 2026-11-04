@@ -13,8 +13,8 @@
 
 它写着 `concurrency: 1` 并注明「串行跑测试套件」，而 `flutter test` 根本不读它 (见 AGENTS「测试稳定性」)，真正生效的是 `utils/test.py` 显式传的 `--concurrency=1`。两份文档对同一件事给出相反结论，其中一个还是执行配置 —— 这种文件比没有更坏。
 
-- [ ] 删除 `dart_test.yaml`。项目只有 `flutter test` 一个入口，没有 `dart test` 的调用点。
-- [ ] 若确有保留理由，注释改成「历史遗留，`flutter test` 不读这里的 `concurrency`」，别让它继续冒充生效配置。
+- [x] 删除 `dart_test.yaml`。项目只有 `flutter test` 一个入口，没有 `dart test` 的调用点。
+- [x] 若确有保留理由，注释改成「历史遗留，`flutter test` 不读这里的 `concurrency`」，别让它继续冒充生效配置。(已删除，无需保留注释)
 
 ### 协议边界的失败要算失败
 
