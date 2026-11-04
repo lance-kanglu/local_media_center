@@ -365,6 +365,10 @@ class SyncEngine {
 /// [baseUrl] 是这次同步的服务器地址。异常自己带地址 / HTTP 状态时用它们，否则退回
 /// 地址 —— 面板上只留一句「同步失败」，用户分不清是自己填错了地址、路径不对，还是
 /// 服务器那边出了事，作者也拿不到任何现场。
+///
+/// 地址里如果带 `user:pass@` (有人直接把凭据写在地址栏里) 会先被剥掉再显示：
+/// 同步状态行在设置页上明摆着，一张截图就把密码带出去了。凭据只从 `sync.json`
+/// 读，显示层不需要它。
 String describeSyncError(Object error, {String? baseUrl}) {
   final String message = _syncErrorMessage(error);
   final int? status = error is DavException ? error.status : null;
@@ -372,11 +376,11 @@ String describeSyncError(Object error, {String? baseUrl}) {
       ? error.uri
       : (error is DavFormatException ? error.uri : null);
 
-  final String address = baseUrl?.trim() ?? '';
+  final String address = _withoutUserInfo(baseUrl?.trim() ?? '');
   final List<String> locators = <String>[
     if (status != null) 'HTTP $status',
     if (uri != null)
-      uri.path.isEmpty ? uri.toString() : uri.path
+      _withoutUserInfo(uri.path.isEmpty ? uri.toString() : uri.path)
     else if (address.isNotEmpty)
       address,
   ];
@@ -384,6 +388,26 @@ String describeSyncError(Object error, {String? baseUrl}) {
     return message;
   }
   return '$message · ${locators.join(' · ')}';
+}
+
+/// 剥掉显示用地址里的 `user:pass@`；本来没有凭据时原样返回。
+///
+/// 不走 `Uri.parse`：凭据写在地址栏里时常带着没转义的 `@` 与 `:` (如
+/// `https://me@example.com:pw@host/dav/`)，那种串解析不出来，而它恰恰是要遮的。
+/// 只在 authority 段里找最后一个 `@` —— 路径里的 `@` 不算。
+String _withoutUserInfo(String value) {
+  final int scheme = value.indexOf('://');
+  if (scheme < 0) {
+    return value;
+  }
+  final int authorityStart = scheme + 3;
+  final int pathStart = value.indexOf(RegExp(r'[/?#]'), authorityStart);
+  final int authorityEnd = pathStart < 0 ? value.length : pathStart;
+  final int at = value.lastIndexOf('@', authorityEnd - 1);
+  if (at < authorityStart) {
+    return value;
+  }
+  return value.substring(0, authorityStart) + value.substring(at + 1);
 }
 
 String _syncErrorMessage(Object error) {

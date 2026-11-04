@@ -528,5 +528,30 @@ void main() {
         '连不上服务器 (Connection refused) · https://dav.example.com/dav/',
       );
     });
+
+    test('地址里写了 user:pass@ 时显示前剥掉凭据', () {
+      // 有人把凭据直接写在地址栏里 (这样确实能连上)，错误行会被截图外传 —— 显示
+      // 用的地址与异常里的 URI 都不许带 userinfo。
+      final String text = describeSyncError(
+        const DavException('连不上服务器 (Connection refused)'),
+        baseUrl: 'https://me@example.com:pw@dav.example.com/dav/',
+      );
+      expect(
+        text,
+        '连不上服务器 (Connection refused) · https://dav.example.com/dav/',
+      );
+      expect(text, isNot(contains('pw')));
+
+      expect(
+        describeSyncError(
+          DavException(
+            '连不上服务器',
+            uri: Uri.parse('https://me:pw@dav.example.com'),
+          ),
+          baseUrl: 'https://me:pw@dav.example.com/',
+        ),
+        '连不上服务器 · https://dav.example.com',
+      );
+    });
   });
 }
