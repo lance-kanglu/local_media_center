@@ -4,7 +4,7 @@
 
 ## 项目速览
 
-Flutter Windows 桌面 / Android 平板应用：扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集。播放交给用户在「设置 → 播放器」里选的那一档 (Windows 上是 mpv / 弹弹 play / 系统默认，Android 上是弹弹 play 概念版 / MX 播放器专业版 / 系统默认)，元数据全部由目录名与文件名推断，**不做任何刮削**。
+Flutter Windows 桌面 / Android 平板应用：扫描用户指定的文件夹 → 把「直接含有 Thumbs 文件夹」的目录当作海报入口 → 海报墙展示 → 点进详情页选集。播放交给用户在「设置 → 播放器」里选的那一档 (Windows 上是 mpv / 弹弹 play / 系统默认，Android 上是弹弹 play 概念版 / MX 播放器专业版 / VLC / 系统默认)，元数据全部由目录名与文件名推断，**不做任何刮削**。
 
 **运行时零第三方依赖**是项目的明确取舍：只用 Flutter SDK 与 `dart:io` / `dart:ffi` 标准库，平台能力自建 (选择器在 `windows/runner` 里用 C++ 调 `IFileOpenDialog`，中文排序 FFI 调 `CompareStringEx`，PE 头解析手写；Android 侧的通道在 `MainActivity.kt`，拼音排序表由脚本生成)。引入任何 pub 依赖前先想清楚是否值得打破这条。
 
@@ -52,14 +52,14 @@ lib/
                              #   读 mpv 的输出按 UTF-8、读 where.exe 的输出按系统
                              #   ANSI —— 两者相反，别「顺手统一」 (实测见文件注释)
     player_launcher.dart     # 播放的唯一入口：按 PlayerKind 分发 (mpv / 弹弹 play /
-                             #   Android 两个包名播放器 / 系统默认)，只做「拦空集 /
+                             #   Android 三个包名播放器 / 系统默认)，只做「拦空集 /
                              #   滤掉已不在的文件 / 转发」
     dandanplay_launcher.dart # 弹弹 play：读 HKCR\ddplay\shell\open\command
                              #   推出 dandanplay.exe (用户手填的优先)，走命令行
                              #   整批交给它；解析不出才退回 ddplay: 专用链
     android_player_launcher.dart # Android 上「按包名调起」的播放器 (弹弹 play
-                             #   概念版 / MX 播放器专业版)：查包名装没装，ACTION_VIEW
-                             #   指定包名只带起播那一集；两档共用一份实现
+                             #   概念版 / MX 播放器专业版 / VLC)：查包名装没装，
+                             #   ACTION_VIEW 指定包名只带起播那一集；三档共用一份实现
     system_player_launcher.dart # 「系统默认」：把文件交给系统 (只带起播那一集)
     shell_open.dart          # 交给系统打开的 Dart 侧，壳实现在 runner/shell_open.cpp
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
@@ -154,7 +154,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 同一个工程带 `android/` 壳：Android 11+、锁横屏、沉浸式全屏。界面、扫描、解析、缓存与 Windows 共用，改平台相关代码前看这几条：
 
 - **平台判定只走 `AppPlatform`** (`utils/app_platform.dart`)，业务代码里别散落 `Platform.isAndroid`；测试用 `debugSetAndroid(true/false)` 覆盖。`main.dart` 的启动分支是例外 (只在真机跑)。
-- **播放**：Android 三档 (`PlayerKind.available` 是唯一来源)：`dandanplayAndroid` / `mxPlayerPro` 用 `ACTION_VIEW` 指定包名 (`com.xyoye.dandanplay` / `com.mxtech.videoplayer.pro`) 把文件交给设备上的那个应用，`system` 交给系统里注册的播放器；配置里的 mpv / 弹弹 play 在读取时夹到 `system`。三者都走 `ShellOpen` → `PlatformBridge.openFile` → Kotlin `VideoFileProvider` + `ACTION_VIEW` (经 `<root-path>` 的 `content://` + 一次性读权限)；两个包名播放器的包名、文案与说明集中在 `android_player_launcher.dart` 的 `androidPlayers` 里，别再为第三个播放器抄一份实现。**provider 不能换回原生 `FileProvider`**：它只回答 `_display_name` / `_size`，而概念版用 `DocumentFile` 算弹幕 hash 时 `canRead()` 要求 `mime_type` 非空，缺列会让弹幕静默不加载 (`VideoFileProvider` 补了 `mime_type` / `document_id` / `last_modified`，`test/android_manifest_test.dart` 守着)。**这两个包名必须留在 Manifest 的 `<queries>` 里**：Android 11 起的包可见性会让 `getPackageInfo` 查不到它，把「装了」误报成「没装」。一次只起播一集，**没有集内进度**。别在 Android 上复活 `watch_later` (`PlayerController._watchLaterSnapshot` 里有提前返回)。
+- **播放**：Android 四档 (`PlayerKind.available` 是唯一来源)：`dandanplayAndroid` / `mxPlayerPro` / `vlcAndroid` 用 `ACTION_VIEW` 指定包名 (`com.xyoye.dandanplay` / `com.mxtech.videoplayer.pro` / `org.videolan.vlc`) 把文件交给设备上的那个应用，`system` 交给系统里注册的播放器；配置里的 mpv / 弹弹 play 在读取时夹到 `system`。四者都走 `ShellOpen` → `PlatformBridge.openFile` → Kotlin `VideoFileProvider` + `ACTION_VIEW` (经 `<root-path>` 的 `content://` + 一次性读权限)；三个包名播放器的包名、文案与说明集中在 `android_player_launcher.dart` 的 `androidPlayers` 里，别再为又一个播放器抄一份实现。**provider 不能换回原生 `FileProvider`**：它只回答 `_display_name` / `_size`，而概念版用 `DocumentFile` 算弹幕 hash 时 `canRead()` 要求 `mime_type` 非空，缺列会让弹幕静默不加载 (`VideoFileProvider` 补了 `mime_type` / `document_id` / `last_modified`，`test/android_manifest_test.dart` 守着)。**这三个包名必须留在 Manifest 的 `<queries>` 里**：Android 11 起的包可见性会让 `getPackageInfo` 查不到它，把「装了」误报成「没装」。一次只起播一集，**没有集内进度**。别在 Android 上复活 `watch_later` (`PlayerController._watchLaterSnapshot` 里有提前返回)。
 - **配置目录**：只认 `AppPaths.dataDirectory` (壳给的 `Context.filesDir`)。`resolveAppDataDirectory()` 的 `%APPDATA%` 分支只服务 Windows；Android 上读环境变量会落到临时目录，重启即丢。
 - **全盘访问**：扫描前 `StorageAccess` 必须已授权；未授权时首页显示 `StoragePermissionPane`，不许退化成「没有找到海报入口」。从系统设置回来靠 `AppState.onResumed` 重查并补扫。**真机冒烟 (`flutter test integration_test/...`) 跑完会把包卸掉**，于是下次跑是全新安装、没有这个授权 → `bootstrap()` 直接跳过扫描，用例卡在「收下预置的那个入口」上且看不出原因；重跑前先 `adb install -r build/app/outputs/flutter-apk/app-debug.apk` 再 `adb shell appops set com.lmc.localmediacenter MANAGE_EXTERNAL_STORAGE allow`，随后测试自己的 `install -r` 覆盖安装不会丢这个授权。
 - **选目录**：`FolderPicker.pickFolder` 在 Android 上走 SAF，Kotlin 把 tree URI 换算成真实路径；换算不出来返回 `unmappable_path`。**外置卷 (U 盘 / SD 卡) 的挂载点不能按 `/storage/<卷 id>` 硬拼**：本机 (TB371FC / ZUI, 2026-11-02 实测 U 盘 `1231-100E`) 应用能读的是 `/mnt/media_rw/1231-100E`，`/storage/1231-100E` 不存在 —— 硬拼出来的路径一路传到 `canRead()` 就变成「读不了这个目录，请先开启「所有文件访问」」，把用户引到权限设置里白转一圈。取卷根一律走 `StorageManager.storageVolumes` 的 `directory` (见 `volumeRoot` / `storageRoots`)；手输的 `/storage/<卷 id>` / `/mnt/media_rw/<卷 id>` 由 `resolveStoragePath` 按卷 id (不区分大小写) 换算，别在 Dart 侧拼字符串。**添加媒体库只落配置就返回，整轮扫描用 `unawaited` 在后台跑** —— 别改回 await 整轮扫描，U 盘冷扫十几秒，会把「添加」模态框卡成假死。`file_paths.xml` 用 `<root-path>` 是为了覆盖 SD 卡，读权限只随单次 Intent 下发。该 ROM 上物理拔插 U 盘时动态注册的接收器收不到 `MEDIA_MOUNTED/UNMOUNTED` (拔插两次无记录)，所以**不要**把自动重扫挂在挂载广播上：手动「重新扫描」与「上一轮扫描有错时回前台补扫」才是可靠的两条路。

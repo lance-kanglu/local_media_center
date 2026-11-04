@@ -417,6 +417,26 @@ void main() {
       expect(opened.single.$1, first);
       expect(opened.single.$2, 'com.mxtech.videoplayer.pro');
     });
+
+    test('VLC 那一档按它自己的包名交给它', () async {
+      final List<(String, String)> opened = <(String, String)>[];
+      final String first = videoFile('片名 [01].mp4');
+
+      final PlayResult result = await PlayerLauncher.play(
+        PlayRequest(
+          kind: PlayerKind.vlcAndroid,
+          episodes: <MediaEpisode>[episodeOf(first)],
+        ),
+        openInPackage: (String path, String package) async {
+          opened.add((path, package));
+          return null;
+        },
+      );
+
+      expect(result.ok, isTrue);
+      expect(opened.single.$1, first);
+      expect(opened.single.$2, 'org.videolan.vlc');
+    });
   });
 
   group('Android 包名播放器', () {
@@ -481,6 +501,32 @@ void main() {
 
       expect(result.ok, isFalse);
       expect(result.message, contains('MX 播放器专业版'));
+    });
+
+    test('VLC 走同一条路，只换包名与文案', () async {
+      final String first = videoFile('片名 [01].mp4');
+      final List<(String, String)> opened = <(String, String)>[];
+
+      final PlayResult result = await AndroidPlayerLauncher.launch(
+        vlcPlayer,
+        <String>[first],
+        open: (String path, String package) async {
+          opened.add((path, package));
+          return null;
+        },
+      );
+
+      expect(result.ok, isTrue);
+      expect(result.playedCount, 1);
+      expect(opened.single.$2, 'org.videolan.vlc');
+
+      final PlayResult rejected = await AndroidPlayerLauncher.launch(
+        vlcPlayer,
+        <String>[first],
+        open: (String path, String package) async => '没有安装这个应用',
+      );
+      expect(rejected.ok, isFalse);
+      expect(rejected.message, contains('VLC'));
     });
 
     test('空列表不碰目标应用，直接报没有可播的文件', () async {

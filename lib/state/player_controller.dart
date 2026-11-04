@@ -122,7 +122,8 @@ class PlayerController extends ChangeNotifier {
     PlayerKind.mpv => _mpvExecutable != null,
     PlayerKind.dandanplay => _dandanplayProbe?.ready ?? false,
     PlayerKind.dandanplayAndroid ||
-    PlayerKind.mxPlayerPro => androidPlayerInstalled(kind),
+    PlayerKind.mxPlayerPro ||
+    PlayerKind.vlcAndroid => androidPlayerInstalled(kind),
     PlayerKind.system => true,
   };
 
@@ -152,6 +153,7 @@ class PlayerController extends ChangeNotifier {
         return '没找到弹弹 play，请先安装它，或在设置里指定 dandanplay.exe 的路径';
       case PlayerKind.dandanplayAndroid:
       case PlayerKind.mxPlayerPro:
+      case PlayerKind.vlcAndroid:
         final AndroidPlayer player = androidPlayerFor(kind)!;
         return AndroidPlayerLauncher.statusTextOf(
           player,
@@ -242,9 +244,10 @@ class PlayerController extends ChangeNotifier {
         _dandanplayProbe = probe;
       case PlayerKind.dandanplayAndroid:
       case PlayerKind.mxPlayerPro:
+      case PlayerKind.vlcAndroid:
       case PlayerKind.system:
-        // 两个包名播放器只在 Android 上可选，上面那个分支已经探过了；Windows 上
-        // 读到这两档时配置早就被 `SettingsController._normalize` 夹成 mpv 了。
+        // 三个包名播放器只在 Android 上可选，上面那个分支已经探过了；Windows 上
+        // 读到这三档时配置早就被 `SettingsController._normalize` 夹成 mpv 了。
         break;
     }
     if (!_disposed) {
@@ -524,6 +527,7 @@ class PlayerController extends ChangeNotifier {
         }
       case PlayerKind.dandanplayAndroid:
       case PlayerKind.mxPlayerPro:
+      case PlayerKind.vlcAndroid:
         if (!androidPlayerInstalled(settings.playerKind)) {
           final AndroidPlayer player = androidPlayerFor(settings.playerKind)!;
           return '没找到${player.appName}，'
@@ -541,7 +545,9 @@ class PlayerController extends ChangeNotifier {
   String _executableFor(AppSettings settings) => switch (settings.playerKind) {
     PlayerKind.mpv => _mpvExecutable ?? '',
     PlayerKind.dandanplay => _dandanplayProbe?.executable ?? '',
-    PlayerKind.dandanplayAndroid || PlayerKind.mxPlayerPro => '',
+    PlayerKind.dandanplayAndroid ||
+    PlayerKind.mxPlayerPro ||
+    PlayerKind.vlcAndroid => '',
     PlayerKind.system => '',
   };
 

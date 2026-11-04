@@ -73,8 +73,8 @@ class PlayerLauncher {
   ///
   /// [open] 是把文件或专用链交给系统的动作，只在「弹弹 play 走专用链」与「交给系统
   /// 打开」两条路上用得到；[openInPackage] 是 Android 上指定包名打开的动作，只有
-  /// 「弹弹 play 概念版」与「MX 播放器专业版」用得到。两者留成参数都是为了单测能
-  /// 注入替身 (真实调用会弹出播放窗口)。
+  /// Android 上那三个包名播放器用得到。两者留成参数都是为了单测能注入替身 (真实
+  /// 调用会弹出播放窗口)。
   static Future<PlayResult> play(
     PlayRequest request, {
     ShellOpenHandler? open,
@@ -121,6 +121,12 @@ class PlayerLauncher {
       case PlayerKind.mxPlayerPro:
         return AndroidPlayerLauncher.launch(
           mxPlayerPlayer,
+          paths,
+          open: openInPackage,
+        );
+      case PlayerKind.vlcAndroid:
+        return AndroidPlayerLauncher.launch(
+          vlcPlayer,
           paths,
           open: openInPackage,
         );

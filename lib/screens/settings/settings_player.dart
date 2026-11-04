@@ -93,7 +93,8 @@ class _PlayerSectionState extends State<PlayerSection> {
             PlayerKind.mpv => _mpvSettings(context, state, settings),
             PlayerKind.dandanplay => _dandanplaySettings(context, state),
             PlayerKind.dandanplayAndroid ||
-            PlayerKind.mxPlayerPro => _androidPlayerSettings(
+            PlayerKind.mxPlayerPro ||
+            PlayerKind.vlcAndroid => _androidPlayerSettings(
               state,
               androidPlayerFor(settings.playerKind)!,
             ),
@@ -117,7 +118,9 @@ class _PlayerSectionState extends State<PlayerSection> {
         icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
         label: const Text('验证'),
       ),
-      PlayerKind.dandanplayAndroid || PlayerKind.mxPlayerPro => TextButton.icon(
+      PlayerKind.dandanplayAndroid ||
+      PlayerKind.mxPlayerPro ||
+      PlayerKind.vlcAndroid => TextButton.icon(
         onPressed: () =>
             _verifyAndroidPlayer(context, state, androidPlayerFor(kind)!),
         icon: const Icon(Icons.check_circle_outline_rounded, size: 15),
@@ -428,9 +431,9 @@ class _PlayerSectionState extends State<PlayerSection> {
   /// Android 上「按包名调起」的播放器那一档：设备上的应用，本程序指定不了路径，
   /// 只报装没装。
   ///
-  /// 概念版与 MX 专业版是同一种东西的两个落点：都靠包名 + `ACTION_VIEW` 把文件
-  /// 交过去，播放、解码与进度都由它们自己管。两档的布局完全一样，说明文字跟着
-  /// [player] 走 (见 `androidPlayers`)，别为第二个播放器再抄一遍这块。
+  /// 概念版 / MX 专业版 / VLC 是同一种东西的几个落点：都靠包名 + `ACTION_VIEW`
+  /// 把文件交过去，播放、解码与进度都由它们自己管。这几档的布局完全一样，说明
+  /// 文字跟着 [player] 走 (见 `androidPlayers`)，别为又一个播放器再抄一遍这块。
   Widget _androidPlayerSettings(AppState state, AndroidPlayer player) {
     final bool installed = state.player.androidPlayerInstalled(player.kind);
     return Column(

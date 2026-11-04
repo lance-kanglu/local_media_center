@@ -79,13 +79,31 @@ const AndroidPlayer mxPlayerPlayer = AndroidPlayer(
       '没有安装它时，请先装好，或把播放器改成「系统默认」。',
 );
 
+/// 「VLC」(VideoLAN 的 Android 版)。
+///
+/// 它的 `StartActivity` 在 manifest 里收 `content` / `file` scheme 加 `video/*`
+/// 的 `ACTION_VIEW`，并且按 `type` 直接开 `VideoPlayerActivity` (源码里
+/// `startPlaybackFromApp` 那条分支)；本程序只把 `content://` 与一次性读权限交
+/// 过去，解码、字幕、音轨与进度都由 VLC 自己管。
+const AndroidPlayer vlcPlayer = AndroidPlayer(
+  kind: PlayerKind.vlcAndroid,
+  packageName: 'org.videolan.vlc',
+  appName: 'VLC',
+  description:
+      '播放交给本机的 VLC (VideoLAN 的 Android 版)。'
+      '解码、字幕、音轨与播放进度都由 VLC 自己管，本程序只把文件交给它，一次只'
+      '打开起播的那一集 ——「播放全部」同样只起播第一集。没有安装它时，请先装好，'
+      '或把播放器改成「系统默认」。',
+);
+
 /// Android 上「按包名调起」的播放器，顺序即设置页下拉里的顺序。
 const List<AndroidPlayer> androidPlayers = <AndroidPlayer>[
   dandanplayAndroidPlayer,
   mxPlayerPlayer,
+  vlcPlayer,
 ];
 
-/// 按档位取对应的播放器配置；不是这两档时为 null。
+/// 按档位取对应的播放器配置；不是这几档时为 null。
 AndroidPlayer? androidPlayerFor(PlayerKind kind) {
   for (final AndroidPlayer player in androidPlayers) {
     if (player.kind == kind) {
@@ -97,7 +115,7 @@ AndroidPlayer? androidPlayerFor(PlayerKind kind) {
 
 /// 把文件交给设备上某个播放器：查包名 + 发 Intent。
 ///
-/// 两个播放器走的是同一条 `ACTION_VIEW` 路，差别只在包名与文案，所以实现只有
+/// 三个播放器走的是同一条 `ACTION_VIEW` 路，差别只在包名与文案，所以实现只有
 /// 一份，配置见 [androidPlayers]。发 Intent 那一侧见
 /// `ShellOpen.openInPackage` → `PlatformBridge.openFile` → Kotlin 壳。
 class AndroidPlayerLauncher {

@@ -78,10 +78,11 @@
             <action android:name="android.intent.action.VIEW"/>
             <data android:mimeType="video/*"/>
         </intent>
-        <!-- 两个「按包名调起」的播放器：Android 11 起的包可见性默认把别的应用藏起来，
-             `getPackageInfo` 查不到它就会把「装了」误报成「没装」。它们都不在
-             应用商店里，包名是唯一稳定的身份。 -->
+        <!-- 三个「按包名调起」的播放器：Android 11 起的包可见性默认把别的应用藏起来，
+             `getPackageInfo` 查不到它就会把「装了」误报成「没装」。包名是它们在本机
+             唯一稳定的身份。 -->
         <package android:name="com.xyoye.dandanplay"/>
         <package android:name="com.mxtech.videoplayer.pro"/>
+        <package android:name="org.videolan.vlc"/>
     </queries>
 </manifest>

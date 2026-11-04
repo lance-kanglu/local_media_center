@@ -358,6 +358,46 @@ void main() {
       await player.noteAppBackground();
       expect(config.settings.recent.single.episodePath, episodes.single.path);
     });
+
+    test('VLC 走同一条探测与调起路径，探测问的是 org.videolan.vlc', () async {
+      config = SettingsController(
+        store: InMemorySettingsStore(
+          const AppSettings(playerKind: PlayerKind.vlcAndroid),
+        ),
+      );
+      await config.load();
+      final List<String> probes = <String>[];
+      final PlayerController player = PlayerController(
+        config,
+        playHandler: (PlayRequest request) async {
+          played.add(request);
+          return PlayResult.success(null, 1);
+        },
+        detectHandler: (String preferred) async => null,
+        consoleCheckHandler: (String path) async => false,
+        androidPlayerProbeHandler: (String package) async {
+          probes.add(package);
+          return true;
+        },
+        watchLater: WatchLaterStore(
+          settingsStore: SettingsStore(overrideDirectory: sandbox),
+        ),
+      );
+      addTearDown(player.dispose);
+      await player.detect();
+
+      expect(probes, <String>[vlcPlayer.packageName]);
+      expect(player.ready, isTrue);
+      expect(player.statusText, contains('已找到VLC'));
+
+      final List<MediaEpisode> episodes = <MediaEpisode>[
+        episodeOf(videoFile('片名 [01].mp4')),
+      ];
+      final PlayResult result = await player.play(seriesOf(episodes), episodes);
+      expect(result.ok, isTrue);
+      expect(played.single.kind, PlayerKind.vlcAndroid);
+      expect(played.single.executable, isEmpty);
+    });
   });
 
   test('其它平台 (mpv / 弹弹 play) 起播后立即写记录', () async {

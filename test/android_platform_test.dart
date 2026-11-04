@@ -266,23 +266,28 @@ void main() {
   });
 
   group('平台档位', () {
-    test('Android 可选概念版 / MX 专业版与系统默认，旧配置里的 mpv / 弹弹 play 夹到 system', () {
-      expect(PlayerKind.available, <PlayerKind>[
-        PlayerKind.dandanplayAndroid,
-        PlayerKind.mxPlayerPro,
-        PlayerKind.system,
-      ]);
-      expect(
-        PlayerKind.fromName('dandanplayAndroid'),
-        PlayerKind.dandanplayAndroid,
-      );
-      expect(PlayerKind.fromName('mxPlayerPro'), PlayerKind.mxPlayerPro);
-      expect(PlayerKind.fromName('mpv'), PlayerKind.system);
-      expect(PlayerKind.fromName('dandanplay'), PlayerKind.system);
-      expect(PlayerKind.fromName(null), PlayerKind.system);
-      // 默认档位没有跟着改：升级前的 Android 配置读出来都是 system。
-      expect(PlayerKind.fallback, PlayerKind.system);
-    });
+    test(
+      'Android 可选概念版 / MX 专业版 / VLC 与系统默认，旧配置里的 mpv / 弹弹 play 夹到 system',
+      () {
+        expect(PlayerKind.available, <PlayerKind>[
+          PlayerKind.dandanplayAndroid,
+          PlayerKind.mxPlayerPro,
+          PlayerKind.vlcAndroid,
+          PlayerKind.system,
+        ]);
+        expect(
+          PlayerKind.fromName('dandanplayAndroid'),
+          PlayerKind.dandanplayAndroid,
+        );
+        expect(PlayerKind.fromName('mxPlayerPro'), PlayerKind.mxPlayerPro);
+        expect(PlayerKind.fromName('vlcAndroid'), PlayerKind.vlcAndroid);
+        expect(PlayerKind.fromName('mpv'), PlayerKind.system);
+        expect(PlayerKind.fromName('dandanplay'), PlayerKind.system);
+        expect(PlayerKind.fromName(null), PlayerKind.system);
+        // 默认档位没有跟着改：升级前的 Android 配置读出来都是 system。
+        expect(PlayerKind.fallback, PlayerKind.system);
+      },
+    );
 
     test('桌面端仍是 mpv / 弹弹 play / 系统默认三档，认不出 Android 档位', () {
       AppPlatform.debugSetAndroid(false);
@@ -294,6 +299,7 @@ void main() {
       expect(PlayerKind.fromName('mpv'), PlayerKind.mpv);
       expect(PlayerKind.fromName('dandanplayAndroid'), PlayerKind.mpv);
       expect(PlayerKind.fromName('mxPlayerPro'), PlayerKind.mpv);
+      expect(PlayerKind.fromName('vlcAndroid'), PlayerKind.mpv);
     });
   });
 
@@ -413,7 +419,41 @@ void main() {
       expect(find.text('续播位置由本程序的播放记录给出。'), findsOneWidget);
     });
 
-    testWidgets('换到 MX 专业版时下拉里三档都在', (tester) async {
+    testWidgets('可选「VLC」，说明与包名都跟着这一档走', (tester) async {
+      final AppState state = testAppState(
+        settings: const AppSettings(playerKind: PlayerKind.vlcAndroid),
+        installedAndroidPlayers: <PlayerKind>{PlayerKind.vlcAndroid},
+      );
+      await state.config.load();
+      await state.player.detect();
+      addTearDown(state.dispose);
+
+      await tester.pumpWidget(
+        AppScope(
+          state: state,
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            home: const Scaffold(body: PlayerSection()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('已找到VLC'), findsOneWidget);
+      expect(
+        find.textContaining('org.videolan.vlc'),
+        findsOneWidget,
+        reason: '包名写错时这一档会永远「没装」',
+      );
+      expect(find.textContaining('VideoLAN'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('dandanplay-path-input')),
+        findsNothing,
+      );
+      expect(find.text('续播位置由本程序的播放记录给出。'), findsOneWidget);
+    });
+
+    testWidgets('换到 MX 专业版时下拉里四档都在', (tester) async {
       final AppState state = testAppState(
         settings: const AppSettings(playerKind: PlayerKind.system),
         installedAndroidPlayers: <PlayerKind>{
@@ -440,6 +480,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('弹弹 play 概念版'), findsOneWidget);
       expect(find.text('MX 播放器专业版'), findsOneWidget);
+      expect(find.text('VLC'), findsOneWidget);
       expect(find.text('系统默认'), findsWidgets);
 
       await tester.tap(find.text('MX 播放器专业版'));
