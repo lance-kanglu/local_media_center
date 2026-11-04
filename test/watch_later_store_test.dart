@@ -5,6 +5,7 @@ import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/state/player_controller.dart';
 import 'package:local_media_center/state/settings_controller.dart';
+import 'package:local_media_center/utils/app_platform.dart';
 
 import 'test_helpers.dart';
 
@@ -37,6 +38,33 @@ void main() {
   File writeEntry(String name, String content) =>
       File('${watchLaterDir.path}${Platform.pathSeparator}$name')
         ..writeAsStringSync(content);
+
+  group('路径归一化', () {
+    tearDown(() => AppPlatform.debugSetAndroid(null));
+
+    test('分隔符统一成反斜杠', () {
+      AppPlatform.debugSetAndroid(false);
+      expect(normalizeWatchLaterPath('/a/b.mkv'), r'\a\b.mkv');
+    });
+
+    test('Windows 上大小写不敏感：同一个文件折成同一个键', () {
+      AppPlatform.debugSetAndroid(false);
+      expect(
+        normalizeWatchLaterPath(r'D:\动画\EP1.mkv'),
+        normalizeWatchLaterPath(r'd:\动画\ep1.mkv'),
+      );
+    });
+
+    test('Android 上保留大小写：只差大小写的两集不能撞键', () {
+      // 大小写敏感的卷上 EP1.mkv 与 ep1.mkv 是两个文件。折成小写会让它们进同一个
+      // 键，续播点指到错的那一集。
+      AppPlatform.debugSetAndroid(true);
+      expect(
+        normalizeWatchLaterPath('/sdcard/动画/EP1.mkv'),
+        isNot(normalizeWatchLaterPath('/sdcard/动画/ep1.mkv')),
+      );
+    });
+  });
 
   group('解析合法条目', () {
     test('mpv 0.41 实测格式：路径注释 + start', () {

@@ -25,7 +25,7 @@
 
 10. [x] **海报上的播放按钮只在悬停 / 聚焦时出现，Android 无入口** (`poster_card.dart:262`)：触摸端 hover 不成立、`focused` 只在键盘后出现，墙上无法直达播放；`FocusableCard` 本就支持 `onLongPress`，`PosterCard` 没透传。修：长按即播。(与已排除的「长按手势无提示」不是同一条 —— 那个是提示文案，这个是功能入口；判为同类就把整条移进「已排除」)
 11. [x] **favorites / watched 读取去重是 O(n²)** (`settings_store.dart:363`、`:381`)：`contains` / `any` 逐条线性查重，同文件 `recent` 用的是 `Set`；已看完按集累积无上限，数千条时冷启动可感知。修：换 Set。
-12. **watch_later 路径归一化一律 `toLowerCase`** (`watch_later_store.dart:11`)：大小写敏感卷 (Android) 上 `EP1.mkv` 与 `ep1.mkv` 撞 key，续播点指错集。修：Windows 之外保留大小写。
+12. [x] **watch_later 路径归一化一律 `toLowerCase`** (`watch_later_store.dart:11`)：大小写敏感卷 (Android) 上 `EP1.mkv` 与 `ep1.mkv` 撞 key，续播点指错集。修：Windows 之外保留大小写。
 13. **XML 数字实体解码截断非 BMP 码点** (`dav_xml.dart:361`、`:365`)：`String.fromCharCode` 只取 16 位，`&#x1F600;` 这类被截坏；应为 `String.fromCharCodes([code])`。
 14. **扫描热路径逐次编译 RegExp** (`episode_name_parser.dart:129`、`folder_name_parser.dart:178`)：与 `library_scanner.dart:721` 注释里「热路径正则提成顶层 final」的约定相悖，全量扫数千文件是上万次白付的编译。
 15. **超过 `maxDepth` 的子树静默丢弃** (`library_scanner.dart:822`)：既不进 `skippedVideoDirCount` 也不进 `unreadableDirs`，用户只看到墙少了作品且无提示。修：计入一类「过深未扫」诊断。

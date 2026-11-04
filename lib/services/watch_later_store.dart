@@ -2,14 +2,21 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../utils/app_platform.dart';
 import 'settings_store.dart';
 
-/// 把视频路径归一化成可以互相比较的键：分隔符统一成反斜杠、大小写不敏感。
+/// 把视频路径归一化成可以互相比较的键：分隔符统一成反斜杠，Windows 上再折成小写。
 ///
 /// mpv 写回来的路径就是应用交给它的那一条，正常情况下逐字相同；这里只是为了
 /// 容忍 `--ignore-path-in-watch-later-config` 之类的写法与大小写差异。
-String normalizeWatchLaterPath(String path) =>
-    path.trim().replaceAll('/', r'\').toLowerCase();
+///
+/// **只有 Windows 折大小写**：NTFS 不区分大小写，`EP1.mkv` 与 `ep1.mkv` 是同一个
+/// 文件，折了才能把 mpv 写回的路径与扫描结果对上。Android 的卷区分大小写，折小写
+/// 会让只差大小写的两集撞进同一个键 —— 续播点指到错的那一集。
+String normalizeWatchLaterPath(String path) {
+  final String unified = path.trim().replaceAll('/', r'\');
+  return AppPlatform.isWindows ? unified.toLowerCase() : unified;
+}
 
 /// mpv 记下的一个「看到哪」条目。
 @immutable
