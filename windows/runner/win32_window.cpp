@@ -266,7 +266,11 @@ Win32Window::MessageHandler(HWND hwnd,
       return 0;
   }
 
-  return DefWindowProc(window_handle_, message, wparam, lparam);
+  // Use the hwnd argument rather than the window_handle_ member: WM_DESTROY
+  // clears the member, and messages still arriving while the window is being
+  // torn down would otherwise call DefWindowProc with a null handle (the
+  // default handling they need is then lost).
+  return DefWindowProc(hwnd, message, wparam, lparam);
 }
 
 void Win32Window::Destroy() {

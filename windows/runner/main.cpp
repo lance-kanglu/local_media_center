@@ -26,7 +26,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // later, so say so instead of continuing silently.
   const HRESULT com_result =
       ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
-  if (FAILED(com_result)) {
+  // CoUninitialize pairs with a *successful* CoInitializeEx only: calling it
+  // after a failure (another apartment model already initialised this
+  // thread) would shut COM down for whoever initialised it.
+  const bool com_initialized = SUCCEEDED(com_result);
+  if (!com_initialized) {
     OutputDebugStringW(
         L"CoInitializeEx failed; the folder picker may not work.\n");
   }
@@ -48,6 +52,9 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // The title is written with \u escapes so that this file stays pure ASCII
   // and MSVC cannot mis-decode it (it means "\u672C\u5730\u5A92\u4F53\u4E2D\u5FC3").
   if (!window.Create(L"\u672C\u5730\u5A92\u4F53\u4E2D\u5FC3", origin, size)) {
+    if (com_initialized) {
+      ::CoUninitialize();
+    }
     return EXIT_FAILURE;
   }
   if (windowed) {
@@ -63,6 +70,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
-  ::CoUninitialize();
+  if (com_initialized) {
+    ::CoUninitialize();
+  }
   return EXIT_SUCCESS;
 }
