@@ -28,10 +28,10 @@
 
 这个应用没有公开发布，用户只有作者自己 —— 「默认值必须与 v1.19 逐字一致」已经没有对应收益，撤掉。撤的是这条约束，不是「改默认值要过一遍解析器套件」这条纪律。
 
-- [ ] 修 `defaultEpisodeNoisePattern`：短词 (`bd` / `sc` / `tc` / `gb` / `v2` / `v3`) 补词边界，`[Scans]` / `[Escape]` 不再被吞。**补边界的同时把 `bdrip` / `webrip` / `web-dl` 这些组合词显式列进去** —— 否则 `[BDRip]` 会从噪音变成标记，等于顺手引入一种新行为。
-- [ ] 同步更新 `naming_rules_test` / `episode_name_parser_test` / `folder_name_parser_test` 里钉住旧结果的用例，并新增三条对照：`[Scans]` / `[Escape]` 留成标记，`[SC]` 仍当噪音。
-- [ ] 改 AGENTS 里那条绝对化的约束：把「必须与 v1.19 及以前完全一致」改成「默认值随版本演进；改判据 = 改全库解析结果，必须同批更新解析器套件」。
-- [ ] 本机 `config.json` 里存着旧判据 (`toJson` 每次保存都会写全)，改完默认值后点一次设置页的「恢复默认」，否则这次修改对本机的墙不生效。
+- [x] 修 `defaultEpisodeNoisePattern`：短词 (`bd` / `sc` / `tc` / `gb` / `v2` / `v3`) 补词边界，`[Scans]` / `[Escape]` 不再被吞。**补边界的同时把 `bdrip` / `webrip` / `web-dl` 这些组合词显式列进去** —— 否则 `[BDRip]` 会从噪音变成标记，等于顺手引入一种新行为。
+- [x] 同步更新 `naming_rules_test` / `episode_name_parser_test` / `folder_name_parser_test` 里钉住旧结果的用例，并新增三条对照：`[Scans]` / `[Escape]` 留成标记，`[SC]` 仍当噪音。
+- [x] 改 AGENTS 里那条绝对化的约束：把「必须与 v1.19 及以前完全一致」改成「默认值随版本演进；改判据 = 改全库解析结果，必须同批更新解析器套件」。
+- [x] 本机 `config.json` 里存着旧判据 (`toJson` 每次保存都会写全)，改完默认值后点一次设置页的「恢复默认」，否则这次修改对本机的墙不生效。(已直接删掉本机 `config.json` 的 `namingRules` 键，等价于「恢复默认」)
 
 ### 日志落盘
 

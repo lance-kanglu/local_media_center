@@ -148,6 +148,23 @@ void main() {
       expect(meta.title, '作品');
     });
 
+    test('默认噪音判据的短词按整词匹配', () {
+      // 解析器拿这条正则做子串匹配 (`hasMatch`)：短词不补边界时 `[Scans]` 命中
+      // `sc`、`[Escape]` 也命中 `sc`，正常标记会被当噪音吞掉。
+      final RegExp noise = RegExp(
+        NamingRules.defaultEpisodeNoisePattern,
+        caseSensitive: false,
+      );
+      expect(noise.hasMatch('SC'), isTrue);
+      expect(noise.hasMatch('1080p'), isTrue);
+      // `\bbd\b` 不再命中组合词，所以这几个要显式列在判据里，否则会从噪音
+      // 变成标记 (等于顺手引入一种新行为)。
+      expect(noise.hasMatch('BDRip'), isTrue);
+      expect(noise.hasMatch('WebRip'), isTrue);
+      expect(noise.hasMatch('Scans'), isFalse);
+      expect(noise.hasMatch('Escape'), isFalse);
+    });
+
     test('方括号噪音判据说了算：命中排掉，不命中的留成标记', () {
       final EpisodeNameParser parser = EpisodeNameParser(
         rules: const NamingRules(episodeNoisePattern: r'(?:repack)'),

@@ -177,7 +177,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 
 ## 界面约定 (有测试守着)
 
-- **解析判据集中在 `NamingRules`，默认值不许改语义**：目录名 / 文件名认哪些形态 (前导日期、方括号集数、方括号噪音、无括号集数写法、标签规格 / 语言、单集名称拆分策略) 全是 `NamingRules` 里的一条数据，解析器只按表比对；用户可在「设置 → 命名规则」改，写坏了 (非法正则 / 捕获组不够) 要拦住或回落默认，不许拖崩扫描。`NamingRules.defaults` 必须与 v1.19 及以前的解析结果**完全一致** —— 改它等于静默改所有人的墙；认新形态优先加判据数据，别回解析器里开分支 (`test/naming_rules_test.dart` 与两个解析器套件共同钉着)；
+- **解析判据集中在 `NamingRules`，默认值随版本演进**：目录名 / 文件名认哪些形态 (前导日期、方括号集数、方括号噪音、无括号集数写法、标签规格 / 语言、单集名称拆分策略) 全是 `NamingRules` 里的一条数据，解析器只按表比对；用户可在「设置 → 命名规则」改，写坏了 (非法正则 / 捕获组不够) 要拦住或回落默认，不许拖崩扫描。**改默认判据 = 改全库的解析结果**，不只是一条正则：必须同批更新 `test/naming_rules_test.dart` 与两个解析器套件，并想清楚已存的配置 —— `toJson` 每次保存都会写全旧判据，本机改完要点一次「恢复默认」才会用上新默认值。认新形态优先加判据数据，别回解析器里开分支；
 - **字号只有五档**：30 作品标题 / 17 页面与应用标题 / 15 区块标题 / 13 正文与控件标签 / 11.5 说明与角标，档位表在各档用途写在 `AppTheme` 里。新增界面照表取档，别再引入 12 / 12.5 这类中间档 —— `test/app_theme_test.dart` 会扫 `lib/` 下每一处字号声明，出现表外的值就红；
 - **焦点只有一种表达**：谁拿到键盘焦点，谁就被一圈 2 像素琥珀金 `FocusRing` 圈住。它**只在键盘操作之后出现** (`FocusableCard` 判断 `FocusManager.highlightMode`，鼠标一按下就收走)，卡片自己的底色 / 描边 / 字重只跟着悬停走；**例外是详情页的「当前封面 ↔ 选集」选中态**：点封面条缩略图后，它覆盖的第一集也用同一圈琥珀金标出 (`EpisodeTile.selected`)，触摸端没有 traditional 高亮模式，不这么画就完全看不到反馈；键盘聚焦某一集时选中态同步过去，同一位置只画一圈。「标签知识」的标签胶囊刻意不进焦点系统 (只能用鼠标拖拽归类)，同一栏的输入框与按钮照常可聚焦；
 - **续播点由 mpv 的 watch_later 决定**：启动 mpv 时传 `--watch-later-directory=%APPDATA%\local_media_center\watch_later` 与 `--write-filename-in-watch-later-config=yes`，`WatchLaterStore` 从条目顶部的路径注释反查「上次看到哪一集」。应用自己的 `RecentPlay` 只记起播那一集 (「播放全部」时就是第一集)，只能当兜底 —— 别再拿它当续播依据；用弹弹 play 或系统默认播放时它**就是**唯一依据。watch_later 条目**读不出来**不算错误：解析结局分三类 (视频条目 / mpv 给目录写的 redirect entry / 读不出来)，读不出来的条目数进 `WatchLaterSnapshot.unreadableCount`，经 `PlayerController.watchLaterNotice` 在首页提示降级 —— 别把它改回静默跳过，也别改成抛异常 (`test/watch_later_store_test.dart` 守着)；

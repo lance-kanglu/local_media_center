@@ -73,17 +73,17 @@ class NamingRules {
 
   /// 文件名方括号里的噪音 (规格、版本号之类)，不算集数也不算标记、直接排掉。
   ///
-  /// **已知问题，只报备不动默认值**：里头的短词 (`bd` / `sc` / `tc` / `gb` /
-  /// `v2` / `v3` 之类) 没写边界，而解析器拿它做**子串匹配** (`hasMatch`)，于是
-  /// 一个正常标记只要含这几个字母就会被当噪音吞掉 —— 例如 `[Scans]` 命中 `sc`、
-  /// `[Escape]` 同样命中 `sc`。默认值的语义**不许动**：它必须与 v1.19 及以前的
-  /// 解析结果逐字一致，改了就是静默改所有人的墙 (对账见 `naming_rules_test`)。
-  /// 新增判据时短词一律补 `\b` (对照 [defaultTagSpecPattern] 的写法)，且改动要过
-  /// `naming_rules_test` 的逐字节对照。
+  /// 解析器拿它做**子串匹配** (`hasMatch`)，所以短词必须写词边界 (`\b`)：
+  /// 不写的话 `[Scans]` 会命中 `sc`、`[Escape]` 也会命中 `sc`，一个正常标记就
+  /// 被静默吞掉了。反过来，`\bbd\b` 不再命中 `BDRip` 这类组合词，所以它们要
+  /// 显式列进来 —— 否则 `[BDRip]` 会从噪音变成标记，等于顺手引入一种新行为。
+  ///
+  /// 新增判据时短词一律补 `\b` (对照 [defaultTagSpecPattern] 的写法)。
   static const String defaultEpisodeNoisePattern =
       r'(?:aac|flac|dts|ac3|eac3|opus|truehd|atmos|mp3|pcm|hevc|avc|av1|'
-      r'\d{3,4}p|\d{1,2}bit|ma\d{2}p|hi10p|x26[45]|h\.?26[45]|web-?dl|bd|'
-      r'[257]\.[01]|chs|cht|sc|tc|gb|big5|v2|v3|repack)';
+      r'\d{3,4}p|\d{1,2}bit|ma\d{2}p|hi10p|x26[45]|h\.?26[45]|web-?dl|'
+      r'bdrip|bdremux|bdmv|webrip|\bbd\b|'
+      r'[257]\.[01]|chs|cht|\bsc\b|\btc\b|\bgb\b|big5|\bv2\b|\bv3\b|repack)';
 
   static const String defaultTagSpecPattern =
       r'(?:\b(?:bdrip|webrip|web-dl|webdl|tvrip|dvdrip|hdtv|bluray|blu-ray|remux|bd|uhd|4k|8k)\b)'

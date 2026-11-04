@@ -183,6 +183,19 @@ void main() {
       expect(episode.number, isNull);
       expect(episode.marks, isEmpty);
     });
+
+    test('噪音判据的短词有词边界：Scans / Escape 留成标记，SC 仍是噪音', () {
+      // 以前 `[Scans]`、`[Escape]` 都会被 `sc` 这条子串命中而静默消失。
+      final MediaEpisode scans = parser.parse(r'E:\里番\某番 [Scans][01].mkv')!;
+      expect(scans.marks, <String>['Scans']);
+      expect(scans.number, '01');
+      final MediaEpisode escape = parser.parse(r'E:\里番\某番 [Escape][02].mkv')!;
+      expect(escape.marks, <String>['Escape']);
+
+      // 整段就是短词的照旧排掉；含 `bd` 的组合词也不会因为补了边界就变成标记。
+      expect(parser.parse(r'E:\里番\某番 [SC][03].mkv')!.marks, isEmpty);
+      expect(parser.parse(r'E:\里番\某番 [BDRip][04].mkv')!.marks, isEmpty);
+    });
   });
 
   group('排序', () {
