@@ -17,11 +17,13 @@ import 'package:local_media_center/screens/settings/settings_player.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';
+import 'package:local_media_center/services/explorer.dart';
 import 'package:local_media_center/services/mpv_launcher.dart';
 import 'package:local_media_center/services/settings_store.dart';
 import 'package:local_media_center/state/app_scope.dart';
 import 'package:local_media_center/state/app_state.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+import 'package:local_media_center/utils/app_log.dart';
 
 import 'test_helpers.dart';
 
@@ -255,6 +257,26 @@ void main() {
     // app_theme_test 守着)。
     expect(text, contains('HarmonyOS Sans'));
     expect(text, contains('LICENSE-HarmonyOS-Sans.txt'));
+
+    // 日志目录的入口在同一个对话框里：点它复用「打开目录」那条 explorer.exe 路径，
+    // 打开的是 AppLog 派生的目录 (release 版没有控制台，这份文件就是现场)。
+    final Finder logsButton = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('打开日志目录'),
+    );
+    expect(logsButton, findsOneWidget);
+    final List<String> launched = <String>[];
+    final Future<ProcessResult> Function(String, List<String>) original =
+        debugExplorerRunner;
+    debugExplorerRunner = (String executable, List<String> arguments) async {
+      launched.add('$executable|${arguments.join('|')}');
+      return ProcessResult(0, 0, '', '');
+    };
+    addTearDown(() => debugExplorerRunner = original);
+    await tester.tap(logsButton);
+    await tester.pumpAndSettle();
+    expect(launched.single, startsWith('explorer.exe|'));
+    expect(launched.single, contains(AppLog.resolveDirectory().path));
 
     await tester.tap(find.widgetWithText(TextButton, '关闭'));
     await tester.pumpAndSettle();

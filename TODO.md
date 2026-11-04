@@ -39,7 +39,7 @@ release 版是 GUI 子系统、没有控制台，`lib/` 里 14 处 `debugPrint` 
 
 - [x] 新增 `lib/utils/app_log.dart`：UTF-8 行日志，写 `AppPaths.dataDirectory/logs/app.log`；单条截断 4 KB，超过 256 KB 滚一份 `app.1.log` (只留一份)。
 - [x] 把现有 `debugPrint` 换成它，保留 `debugPrint` 转发 (测试里仍然看得到)；启动写一行版本 / 平台 / 数据目录。
-- [ ] 「关于」对话框加「打开日志目录」，复用现有的打开目录实现。
+- [x] 「关于」对话框加「打开日志目录」，复用现有的打开目录实现。
 - [ ] 凭据红线：日志里不许出现 `sync.json` 的内容与 `Authorization` 头 —— 用一个假账号密码跑一轮同步，断言整份日志不含它。
 - [ ] 用例：滚动、截断、写失败不抛 (吞掉并记一次)、路径只走 `AppPaths`。
 

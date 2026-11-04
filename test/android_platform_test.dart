@@ -6,7 +6,7 @@ import 'package:local_media_center/models/player_kind.dart';
 import 'dart:async';
 import 'dart:io';
 
-import 'package:local_media_center/screens/detail/detail_hero.dart';
+import 'package:local_media_center/services/explorer.dart';
 import 'package:local_media_center/screens/settings/settings_player.dart';
 import 'package:local_media_center/services/android_player_launcher.dart';
 import 'package:local_media_center/services/dandanplay_launcher.dart';

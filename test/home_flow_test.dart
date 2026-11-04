@@ -7,7 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/home_stat.dart';
 import 'package:local_media_center/models/media_library.dart';
 import 'package:local_media_center/screens/detail/detail_hero.dart'
-    show DetailHero, debugExplorerRunner, explorerOpenArguments, openInExplorer;
+    show DetailHero;
+import 'package:local_media_center/services/explorer.dart';
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home/home_bars.dart';
 import 'package:local_media_center/screens/home_screen.dart';

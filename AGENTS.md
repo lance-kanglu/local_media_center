@@ -62,6 +62,8 @@ lib/
                              #   ACTION_VIEW 指定包名只带起播那一集；三档共用一份实现
     system_player_launcher.dart # 「系统默认」：把文件交给系统 (只带起播那一集)
     shell_open.dart          # 交给系统打开的 Dart 侧，壳实现在 runner/shell_open.cpp
+    explorer.dart            # 资源管理器打开目录 (媒体入口与日志目录共用)；
+                             #   explorer.exe 参数与测试注入点都在这
     folder_picker.dart       # 选择器的 Dart 侧：MethodChannel 封装
     platform_bridge.dart     # Android 平台通道：filesDir / 全盘访问 / SAF / ACTION_VIEW
     storage_access.dart      # 「所有文件访问」状态 (Android 11+)；其它平台恒为已授权
@@ -85,7 +87,10 @@ lib/
                              #   别再往门面上加转发
   theme/app_theme.dart       # 颜色、字体链 (简→繁→日→韩)、解码宽度等设计常量
   utils/app_platform.dart    # 平台判定 (测试可 debugSetAndroid 覆盖)
-  utils/app_paths.dart       # 应用数据目录：Android 取 Context.filesDir
+  utils/app_log.dart         # 落盘日志：<数据目录>/logs/app.log，单条 4 KB、
+                             #   过 256 KB 滚一份；默认不开，main 启动时打开
+  utils/app_paths.dart       # 应用数据目录的唯一来源：Android 取 Context.filesDir，
+                             #   桌面取 %APPDATA%；配置 / 缓存 / 同步 / 日志都从这里派生
   utils/pinyin_collator.dart # Android 拼音排序；表在 pinyin_table.dart (脚本生成，别手改)
   screens/
     home_screen.dart + home/        # 海报墙：工具条 / 筛选栏 / 网格 / 继续观看 / 引导页
