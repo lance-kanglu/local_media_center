@@ -8,7 +8,7 @@
 
 **高**
 
-1. **WebDAV 重定向原样转发 Basic 认证头** (`lib/services/webdav_client.dart:139`、`:346`)：手动跟 3 跳重定向，每跳都无条件带 `Authorization`，主机变了也不剥；`_acceptCertificate` 的同主机检查只在「证书非法」时才被调用，持合法证书的第三方主机跳转完全放行 —— 一条 302 就能带走密码，`usesCleartextTraffic="true"` 下 http 端点更是明文过网。修：目标主机或协议变化时不发 `Authorization`，http 基址在设置页给明文警告。
+1. [x] **WebDAV 重定向原样转发 Basic 认证头** (`lib/services/webdav_client.dart:139`、`:346`)：手动跟 3 跳重定向，每跳都无条件带 `Authorization`，主机变了也不剥；`_acceptCertificate` 的同主机检查只在「证书非法」时才被调用，持合法证书的第三方主机跳转完全放行 —— 一条 302 就能带走密码，`usesCleartextTraffic="true"` 下 http 端点更是明文过网。修：目标主机或协议变化时不发 `Authorization`，http 基址在设置页给明文警告。
 
 **中**
 

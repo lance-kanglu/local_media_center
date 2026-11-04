@@ -272,6 +272,38 @@ void main() {
     );
   });
 
+  testWidgets('http 地址给出明文警告，https 与省略协议时不出现', (WidgetTester tester) async {
+    await _pump(tester);
+
+    final Finder warning = find.byKey(
+      const ValueKey<String>('sync-cleartext-warning'),
+    );
+    expect(warning, findsNothing);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sync-url')),
+      'http://192.168.1.5:5005/dav/',
+    );
+    await tester.pump();
+    expect(warning, findsOneWidget);
+    expect(find.textContaining('不加密'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sync-url')),
+      'https://dav.jianguoyun.com/dav/',
+    );
+    await tester.pump();
+    expect(warning, findsNothing);
+
+    // 地址栏不写协议时按 https 处理 (见 SyncConfig.normalizeBaseUrl)，不吓唬人。
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('sync-url')),
+      '192.168.1.5:5005/dav/',
+    );
+    await tester.pump();
+    expect(warning, findsNothing);
+  });
+
   testWidgets('点「应用」把地址与子目录规范化后落盘', (WidgetTester tester) async {
     final InMemorySyncStore store = InMemorySyncStore();
     await _pump(tester, syncStore: store);

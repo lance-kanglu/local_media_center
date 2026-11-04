@@ -20,6 +20,10 @@ class FakeWebDavServer {
   /// 收到过的请求，形如 `PUT LMC/config.json`。
   final List<String> requests = <String>[];
 
+  /// 每个请求带的 `Authorization` 头 (没带时是 null)，与 [requests] 一一对应。
+  /// 「跨源跳转会不会把认证头送出去」这类用例靠它断言。
+  final List<String?> authorizations = <String?>[];
+
   bool requireAuth = true;
   String username = 'user';
   String password = 'pass';
@@ -69,6 +73,7 @@ class FakeWebDavServer {
   Future<void> _dispatch(HttpRequest request) async {
     final String path = _relative(request.uri.path);
     requests.add('${request.method} $path');
+    authorizations.add(request.headers.value('authorization'));
 
     if (requireAuth &&
         request.headers.value('authorization') != _expectedAuth) {

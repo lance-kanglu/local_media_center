@@ -129,6 +129,11 @@ class WebDavClient implements DavTransport {
   ///
   /// `HttpClient` 自带的自动跟随对非 GET 请求会丢请求体甚至改方法，这里一律
   /// 关掉自己跟 —— 用户少打一个结尾斜杠就会吃一次 301，那是常态。
+  ///
+  /// 认证头只发给**源** (协议 + 主机 + 端口) 与基址相同的那一跳：一条 302 不该
+  /// 把账号密码交给第三方主机，协议从 https 降到 http 更不该。真正发生跨源跳转
+  /// 时后续请求不带认证，若因此被拒 (401 / 403)，错误信息会说明是跳转造成的，
+  /// 让用户把服务器地址直接填成跳转后的地址 —— 而不是笼统地报「密码不对」。
   Future<DavResponse> send(
     String method,
     String path, {
@@ -136,16 +141,36 @@ class WebDavClient implements DavTransport {
     Map<String, String>? headers,
   }) async {
     Uri uri = resolve(path);
+    bool credentialsDropped = false;
     for (int hop = 0; hop <= 3; hop++) {
+      final bool withCredentials = _sameOrigin(uri);
+      if (!withCredentials && _authorization != null) {
+        credentialsDropped = true;
+      }
       final DavResponse response;
       try {
-        response = await _once(method, uri, body: body, headers: headers);
+        response = await _once(
+          method,
+          uri,
+          body: body,
+          headers: headers,
+          withCredentials: withCredentials,
+        );
       } on DavException catch (error) {
         // 异常诞生在 _once 里时还不知道是哪一跳，统一在这里补上地址。
         throw DavException(
           error.message,
           status: error.status,
           uri: error.uri ?? uri,
+        );
+      }
+      if (credentialsDropped &&
+          (response.status == 401 || response.status == 403)) {
+        throw DavException(
+          '服务器把请求跳转到了 $uri，为避免把账号密码发给另一个地址，'
+          '这次没有带认证；请把服务器地址直接填成跳转后的地址',
+          status: response.status,
+          uri: uri,
         );
       }
       final String? location = response.headers['location'];
@@ -157,6 +182,15 @@ class WebDavClient implements DavTransport {
     }
     throw DavException('服务器重定向次数过多', uri: uri);
   }
+
+  /// 这个地址与基址是不是同一个源 (协议、主机、端口都相同)。
+  ///
+  /// 端口也算进「源」：同一台主机的另一个端口是另一个服务，账号密码不该顺手
+  /// 送过去。`:80` / `:443` 与省略端口等价 ([Uri.port] 会补上默认值)。
+  bool _sameOrigin(Uri uri) =>
+      uri.scheme.toLowerCase() == baseUri.scheme.toLowerCase() &&
+      uri.host.toLowerCase() == baseUri.host.toLowerCase() &&
+      uri.port == baseUri.port;
 
   @override
   Future<DavResponse?> get(String path) async {
@@ -327,6 +361,7 @@ class WebDavClient implements DavTransport {
     Uri uri, {
     String? body,
     Map<String, String>? headers,
+    bool withCredentials = true,
   }) async {
     final HttpClientRequest request;
     try {
@@ -343,7 +378,8 @@ class WebDavClient implements DavTransport {
 
     request.followRedirects = false;
     request.headers.set(HttpHeaders.userAgentHeader, 'local_media_center');
-    final String? authorization = _authorization;
+    // 跨源跳转后 [withCredentials] 是 false：认证头只发给基址那个源。
+    final String? authorization = withCredentials ? _authorization : null;
     if (authorization != null) {
       request.headers.set(HttpHeaders.authorizationHeader, authorization);
     }

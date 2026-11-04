@@ -140,6 +140,47 @@ void main() {
       server.requests,
       containsAll(<String>['PUT LMC/original.json', 'PUT LMC/moved.json']),
     );
+    // 同源跳转照常带认证头：只是路径变了，服务器还是那一个。
+    expect(server.authorizations, everyElement(isNotNull));
+  });
+
+  test('跨源跳转不再带认证头，请求照常完成', () async {
+    // 另一个端口的服务器 = 另一个源：它是另一个服务，不该收到账号密码。
+    final FakeWebDavServer other = await FakeWebDavServer.start();
+    other.requireAuth = false;
+    other.collections.add('LMC');
+    other.files['LMC/x.json'] = 'from-other';
+    addTearDown(other.close);
+
+    server.nextStatus = 302;
+    server.nextLocation = other.baseUri.resolve('LMC/x.json').toString();
+
+    final DavResponse? got = await client.get('LMC/x.json');
+    expect(got?.body, 'from-other');
+    expect(other.authorizations.single, isNull, reason: '跨源那一跳不许带认证头');
+    expect(server.authorizations.single, isNotNull, reason: '第一跳仍是同源，照常带');
+  });
+
+  test('跨源跳转后被拒时，错误说明这是跳转造成的', () async {
+    final FakeWebDavServer other = await FakeWebDavServer.start();
+    addTearDown(other.close);
+
+    server.nextStatus = 301;
+    server.nextLocation = other.baseUri.toString();
+
+    await expectLater(
+      client.exists('LMC'),
+      throwsA(
+        isA<DavException>()
+            .having(
+              (DavException error) => error.message,
+              'message',
+              contains('跳转'),
+            )
+            .having((DavException error) => error.status, 'status', 401),
+      ),
+    );
+    expect(other.authorizations.single, isNull);
   });
 
   test('服务器不给 ETag 时也能正常读写', () async {

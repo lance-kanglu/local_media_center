@@ -184,6 +184,10 @@ class _SyncSectionState extends State<SyncSection> {
               ),
             ),
           ),
+          if (_isCleartext()) ...<Widget>[
+            const SizedBox(height: 6),
+            _cleartextWarning(),
+          ],
           const SizedBox(height: 12),
           _statusLine(state),
           if (_probe != null) ...<Widget>[
@@ -392,6 +396,40 @@ class _SyncSectionState extends State<SyncSection> {
     }
     final String folder = SyncConfig.normalizeFolder(_folder.text);
     return '将写入：$base$folder/config.json';
+  }
+
+  /// 地址是不是明文 http。
+  ///
+  /// 认证走的是 Basic (账号密码只做 base64)，明文下同一网络里的人能直接读走；
+  /// 地址栏没写协议时按 https 处理，所以只有显式写了 `http://` 才会亮这条警告。
+  bool _isCleartext() =>
+      Uri.tryParse(SyncConfig.normalizeBaseUrl(_url.text))?.scheme
+          .toLowerCase() ==
+      'http';
+
+  Widget _cleartextWarning() {
+    return Padding(
+      key: const ValueKey<String>('sync-cleartext-warning'),
+      padding: const EdgeInsets.only(left: 76),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          const Icon(Icons.lock_open_rounded, size: 15, color: AppTheme.accent),
+          const SizedBox(width: 9),
+          const Expanded(
+            child: Text(
+              '这是 http 明文连接：账号与应用密码经网络时不加密，'
+              '同一网络里的人能读走。能开 https 就把地址改成 https://。',
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.5,
+                color: AppTheme.accent,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _apply(AppState state) async {
