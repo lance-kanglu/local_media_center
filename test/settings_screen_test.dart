@@ -12,6 +12,7 @@ import 'package:local_media_center/models/player_kind.dart';
 import 'package:local_media_center/models/tag_knowledge.dart';
 import 'package:local_media_center/screens/settings/settings_libraries.dart';
 import 'package:local_media_center/screens/settings/settings_naming.dart';
+import 'package:local_media_center/screens/settings/settings_panel.dart';
 import 'package:local_media_center/screens/settings/settings_player.dart';
 import 'package:local_media_center/screens/settings/settings_tag_knowledge.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
@@ -111,7 +112,14 @@ void main() {
     expect(find.text('媒体库'), findsOneWidget);
     expect(find.text('首页统计'), findsOneWidget);
     expect(find.text('播放器'), findsOneWidget);
-    expect(find.text('标签知识'), findsOneWidget);
+    // 同步面板的分类开关也叫「标签知识」，按那块面板 (图标 + 标题) 定位。
+    expect(
+      find.descendant(
+        of: find.widgetWithIcon(SettingsPanel, Icons.label_outline_rounded),
+        matching: find.text('标签知识'),
+      ),
+      findsOneWidget,
+    );
     expect(find.text('命名规则'), findsOneWidget);
     expect(find.text('扫描规则'), findsOneWidget);
     expect(find.text('番剧库'), findsOneWidget);

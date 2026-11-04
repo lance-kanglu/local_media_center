@@ -11,6 +11,7 @@ import 'package:local_media_center/screens/detail/detail_hero.dart'
 import 'package:local_media_center/screens/detail_screen.dart';
 import 'package:local_media_center/screens/home/home_bars.dart';
 import 'package:local_media_center/screens/home_screen.dart';
+import 'package:local_media_center/screens/settings/settings_panel.dart';
 import 'package:local_media_center/services/player_launcher.dart';
 import 'package:local_media_center/services/watch_later_store.dart';
 import 'package:local_media_center/services/settings_store.dart';
@@ -663,7 +664,14 @@ void main() {
 
     await tester.tap(find.byTooltip('设置'));
     await tester.pumpAndSettle();
-    expect(find.text('标签知识'), findsOneWidget);
+    // 同步面板的分类开关也叫「标签知识」，按那块面板 (图标 + 标题) 定位。
+    expect(
+      find.descendant(
+        of: find.widgetWithIcon(SettingsPanel, Icons.label_outline_rounded),
+        matching: find.text('标签知识'),
+      ),
+      findsOneWidget,
+    );
 
     final Finder chip = find.descendant(
       of: find.byKey(const ValueKey<String>('tag-pool-unknown')),
