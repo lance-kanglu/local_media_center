@@ -339,18 +339,22 @@ class AppSettings {
       namingRules = NamingRules.fromJson(Map<String, dynamic>.from(rawRules));
     }
 
+    // 去重一律用 Set：已看完是按集累积的，没有上限，几千条时逐条线性查重
+    // (contains / any) 就是百万级比较，冷启动能感觉到。顺序仍按文件里的顺序。
     final List<String> favorites = <String>[];
+    final Set<String> seenFavorites = <String>{};
     final Object? rawFavorites = json['favorites'];
     if (rawFavorites is List) {
       for (final Object? item in rawFavorites) {
         // 空串与重复都清掉：系列 id 空串没有意义，重复会让计数与去重逻辑变味。
-        if (item is String && item.isNotEmpty && !favorites.contains(item)) {
+        if (item is String && item.isNotEmpty && seenFavorites.add(item)) {
           favorites.add(item);
         }
       }
     }
 
     final List<WatchedMark> watched = <WatchedMark>[];
+    final Set<String> seenHashes = <String>{};
     final Object? rawWatched = json['watched'];
     if (rawWatched is List) {
       for (final Object? item in rawWatched) {
@@ -361,8 +365,7 @@ class AppSettings {
           Map<String, dynamic>.from(item),
         );
         // 指纹是身份，空指纹与重复指纹都清掉 (重复会让取消标记时留下同名残影)。
-        if (mark != null &&
-            !watched.any((WatchedMark other) => other.hash == mark.hash)) {
+        if (mark != null && seenHashes.add(mark.hash)) {
           watched.add(mark);
         }
       }
