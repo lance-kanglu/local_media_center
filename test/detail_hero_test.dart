@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_entry.dart';
 import 'package:local_media_center/models/media_episode.dart';
@@ -20,6 +21,7 @@ void main() {
   MediaEntry entryWith({
     List<String> subtitleDirs = const <String>[],
     List<MediaTag> tags = const <MediaTag>[],
+    String? episodeTitle,
   }) => MediaEntry(
     dirPath: 'D:/lib/作品',
     meta: MediaMeta(folderName: '作品', title: '作品', tags: tags),
@@ -28,6 +30,7 @@ void main() {
         path: 'D:/lib/作品/作品 [01].mkv',
         fileName: '作品 [01].mkv',
         displayName: '作品 [01]',
+        episodeTitle: episodeTitle,
         number: '01',
         numberValue: 1,
       ),
@@ -157,6 +160,48 @@ void main() {
     expect(find.text('打开目录'), findsOneWidget);
     expect(find.text('复制路径'), findsOneWidget);
     expect(find.text('收藏'), findsOneWidget);
+  });
+
+  testWidgets('续播按钮的文案最长只到常态的两倍宽，放不下的字收省略号', (WidgetTester tester) async {
+    // 单集名称由文件名推断，没有集数时它可能是整整一条标题：按钮曾被撑到整栏宽，
+    // 把同排另外四个按钮全挤到下一行。这里按「续播 第 N 集」这档常态文案的 2 倍
+    // 封顶，超出的字在行尾收省略号 (见 `_ResumeLabel`)。
+    const String longTitle = '色气满满的森日向子老师用哈啊哈啊的淫语从耳边把大脑都侵犯了，学生们在高潮中出里接受她的色气指导';
+
+    Future<double> pumpAndMeasure(String? episodeTitle) async {
+      final MediaEntry entry = entryWith(episodeTitle: episodeTitle);
+      await pumpHero(
+        tester,
+        entry: entry,
+        size: const Size(1400, 620),
+        theme: AppTheme.dark(),
+        resume: ResumePoint(episode: entry.episodes.single, versionIndex: 0),
+      );
+      return tester.getSize(find.byType(FilledButton)).width;
+    }
+
+    final double normalWidth = await pumpAndMeasure(null);
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text('续播 第 01 集'))
+          .didExceedMaxLines,
+      isFalse,
+      reason: '常态文案要完整显示',
+    );
+
+    final double longWidth = await pumpAndMeasure(longTitle);
+    expect(
+      longWidth,
+      lessThanOrEqualTo(normalWidth * 2),
+      reason: '再长的集名也只允许长到常态的 2 倍 (常态 $normalWidth, 实测 $longWidth)',
+    );
+    expect(
+      tester
+          .renderObject<RenderParagraph>(find.text('续播 $longTitle'))
+          .didExceedMaxLines,
+      isTrue,
+      reason: '放不下的字要被省略号收尾，而不是把按钮撑宽',
+    );
   });
 
   testWidgets('详情页操作按钮按桌面的 32 高画，不再被 Android 触控目标撑高', (

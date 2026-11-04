@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../../models/media_cover.dart';
 import '../../models/media_entry.dart';
+import '../../models/media_episode.dart';
 import '../../models/media_meta.dart';
 import '../../models/resume_point.dart';
 import '../../theme/app_theme.dart';
@@ -22,6 +23,9 @@ import '../../widgets/tag_chip.dart';
 /// 像素，「播放全部」比旁边两个高出 2 像素。图标统一到 18 之后三者都不高于行高，
 /// 高度只由同一份内边距与行高决定，永远相等。
 const double _kHeroActionIconSize = 18;
+
+/// 续播按钮的文字最宽只到常态文案的 2 倍，见 [_ResumeLabel]。
+const double _kResumeLabelMaxFactor = 2;
 
 /// 详情页主视觉：左侧海报，右侧标题、标签与操作。
 class DetailHero extends StatelessWidget {
@@ -161,7 +165,7 @@ class DetailHero extends StatelessWidget {
                           Icons.play_arrow_rounded,
                           size: _kHeroActionIconSize,
                         ),
-                        label: Text('续播 ${resume!.episode.label}'),
+                        label: _ResumeLabel(episode: resume!.episode),
                       ),
                       OutlinedButton.icon(
                         onPressed: entry.episodes.isEmpty ? null : onPlayAll,
@@ -252,6 +256,47 @@ class DetailHero extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 续播按钮的文字：最宽是常态文案的 [_kResumeLabelMaxFactor] 倍，放不下就省略号。
+///
+/// 标签是「续播 + 单集名称」，而单集名称由文件名推断：没有集数时它可能是整整一条
+/// 标题，按钮会被撑到整栏宽，把同排另外四个按钮挤到下一行 (v1.57 用户截图里就是
+/// 这样)。这里按常态文案「续播 第 N 集」的 2 倍封顶，超出的字在行尾收省略号。
+///
+/// 宽度用按钮自己的文字样式现量 (按钮的 `Material` 会把 `textStyle` 落成
+/// `DefaultTextStyle`)，所以换字体、改字号、用户放大文字都跟着走，不写死像素。
+class _ResumeLabel extends StatelessWidget {
+  const _ResumeLabel({required this.episode});
+
+  final MediaEpisode episode;
+
+  /// 常态文案：有集数时就是「续播 第 N 集」；没有集数的作品 (单体视频、剧场版)
+  /// 没有这一档，按「第 01 集」算 —— 它只用来量宽度，不会显示出来。
+  String get _baseText => '续播 第 ${episode.number ?? '01'} 集';
+
+  @override
+  Widget build(BuildContext context) {
+    final TextPainter painter = TextPainter(
+      text: TextSpan(
+        text: _baseText,
+        style: DefaultTextStyle.of(context).style,
+      ),
+      maxLines: 1,
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final double maxWidth = painter.width * _kResumeLabelMaxFactor;
+    painter.dispose();
+    return ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: Text(
+        '续播 ${episode.label}',
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
     );
   }
 }
