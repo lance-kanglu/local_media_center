@@ -34,12 +34,16 @@ class DavResponse {
 
 /// 拿不到应答，或应答表明这次操作没法继续。
 class DavException implements Exception {
-  const DavException(this.message, {this.status});
+  const DavException(this.message, {this.status, this.uri});
 
   /// 面向用户的说明，可以直接显示在设置页的状态行上。
   final String message;
 
   final int? status;
+
+  /// 出错的那条请求地址；`WebDavClient` 抛出时补上，错误行拿它说明「哪个地址、
+  /// 哪条路径」出了问题 —— 只报一句「同步失败」，用户与作者都没法定位。
+  final Uri? uri;
 
   @override
   String toString() => message;
@@ -133,12 +137,17 @@ class WebDavClient implements DavTransport {
   }) async {
     Uri uri = resolve(path);
     for (int hop = 0; hop <= 3; hop++) {
-      final DavResponse response = await _once(
-        method,
-        uri,
-        body: body,
-        headers: headers,
-      );
+      final DavResponse response;
+      try {
+        response = await _once(method, uri, body: body, headers: headers);
+      } on DavException catch (error) {
+        // 异常诞生在 _once 里时还不知道是哪一跳，统一在这里补上地址。
+        throw DavException(
+          error.message,
+          status: error.status,
+          uri: error.uri ?? uri,
+        );
+      }
       final String? location = response.headers['location'];
       if (_isRedirect(response.status) && location != null) {
         uri = uri.resolve(location);
@@ -146,7 +155,7 @@ class WebDavClient implements DavTransport {
       }
       return response;
     }
-    throw const DavException('服务器重定向次数过多');
+    throw DavException('服务器重定向次数过多', uri: uri);
   }
 
   @override
@@ -159,7 +168,11 @@ class WebDavClient implements DavTransport {
       return null;
     }
     if (!response.ok) {
-      throw DavException(describeDavStatus(response.status, action: '下载'));
+      throw DavException(
+        describeDavStatus(response.status, action: '下载'),
+        status: response.status,
+        uri: resolve(path),
+      );
     }
     return response;
   }
@@ -198,7 +211,11 @@ class WebDavClient implements DavTransport {
     if (response.ok || response.status == 404) {
       return;
     }
-    throw DavException(describeDavStatus(response.status, action: '删除云端文件'));
+    throw DavException(
+      describeDavStatus(response.status, action: '删除云端文件'),
+      status: response.status,
+      uri: resolve(path),
+    );
   }
 
   /// 列目录；目录不存在时返回空表 (首次同步还没建目录是正常状态)。
@@ -217,9 +234,19 @@ class WebDavClient implements DavTransport {
       return const <DavEntry>[];
     }
     if (!response.ok) {
-      throw DavException(describeDavStatus(response.status, action: '列出云端目录'));
+      throw DavException(
+        describeDavStatus(response.status, action: '列出云端目录'),
+        status: response.status,
+        uri: resolve(path),
+      );
     }
-    final List<DavEntry> entries = parseMultiStatus(response.body);
+    final List<DavEntry> entries;
+    try {
+      entries = parseMultiStatus(response.body);
+    } on DavFormatException catch (error) {
+      // 解析异常诞生在纯函数里，没有地址；在这里补上这次 PROPFIND 的地址。
+      throw DavFormatException(error.message, uri: error.uri ?? resolve(path));
+    }
     return <DavEntry>[
       for (final DavEntry entry in entries)
         if (!_sameResource(entry.path, path)) entry,
@@ -241,7 +268,11 @@ class WebDavClient implements DavTransport {
       return false;
     }
     if (!response.ok) {
-      throw DavException(describeDavStatus(response.status, action: '访问'));
+      throw DavException(
+        describeDavStatus(response.status, action: '访问'),
+        status: response.status,
+        uri: resolve(path),
+      );
     }
     return true;
   }
@@ -264,7 +295,11 @@ class WebDavClient implements DavTransport {
           response.status == 405) {
         continue;
       }
-      throw DavException(describeDavStatus(response.status, action: '创建云端目录'));
+      throw DavException(
+        describeDavStatus(response.status, action: '创建云端目录'),
+        status: response.status,
+        uri: resolve(current.toString()),
+      );
     }
   }
 

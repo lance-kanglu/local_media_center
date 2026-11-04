@@ -287,7 +287,7 @@ class SyncController extends ChangeNotifier {
           : null;
       return SyncProbeResult(
         false,
-        describeSyncError(error),
+        describeSyncError(error, baseUrl: candidate.baseUrl),
         certificateSha256: certificate,
       );
     } finally {
@@ -409,7 +409,7 @@ class SyncController extends ChangeNotifier {
     } on Object catch (error) {
       _lastOutcome = SyncOutcome(
         status: SyncStatus.failed,
-        error: describeSyncError(error),
+        error: describeSyncError(error, baseUrl: _config.baseUrl),
       );
       _blockedUntil = _now().add(_retryDelay);
       _scheduleRetry();

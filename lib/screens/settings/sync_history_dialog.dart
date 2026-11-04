@@ -68,7 +68,7 @@ class _SyncHistoryDialogState extends State<_SyncHistoryDialog> {
         return;
       }
       setState(() {
-        _error = describeSyncError(error);
+        _error = describeSyncError(error, baseUrl: widget.sync.config.baseUrl);
         _loading = false;
       });
     }
@@ -120,7 +120,12 @@ class _SyncHistoryDialogState extends State<_SyncHistoryDialog> {
       if (!mounted) {
         return;
       }
-      setState(() => _error = describeSyncError(error));
+      setState(
+        () => _error = describeSyncError(
+          error,
+          baseUrl: widget.sync.config.baseUrl,
+        ),
+      );
     } finally {
       if (mounted) {
         setState(() => _restoring = false);

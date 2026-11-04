@@ -37,9 +37,12 @@ class DavEntry {
 
 /// 应答不是 WebDAV 的多状态 XML 时抛出。
 class DavFormatException implements Exception {
-  const DavFormatException(this.message);
+  const DavFormatException(this.message, {this.uri});
 
   final String message;
+
+  /// 出问题的那个地址，由 `WebDavClient` 在抛出时补上 —— 错误行据此给用户指路。
+  final Uri? uri;
 
   @override
   String toString() => message;

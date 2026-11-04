@@ -503,4 +503,30 @@ void main() {
       contains('LMC/versions/20261103T040506Z-000001-dev001.json'),
     );
   });
+
+  group('错误说明要能定位', () {
+    test('异常带地址与状态时，两者都写进错误行', () {
+      expect(
+        describeSyncError(
+          DavException(
+            '账号或应用密码不对',
+            status: 401,
+            uri: Uri.parse('https://dav.example.com/dav/LMC/config.json'),
+          ),
+          baseUrl: 'https://dav.example.com/dav/',
+        ),
+        '账号或应用密码不对 · HTTP 401 · /dav/LMC/config.json',
+      );
+    });
+
+    test('异常没带地址时退回服务器地址，不只剩一句泛化的失败', () {
+      expect(
+        describeSyncError(
+          const DavException('连不上服务器 (Connection refused)'),
+          baseUrl: 'https://dav.example.com/dav/',
+        ),
+        '连不上服务器 (Connection refused) · https://dav.example.com/dav/',
+      );
+    });
+  });
 }

@@ -354,7 +354,7 @@ void main() {
     expect(state.sync.lastOutcome?.failed, isFalse);
   });
 
-  testWidgets('连不上服务器时状态行说明原因', (WidgetTester tester) async {
+  testWidgets('连不上服务器时状态行说明原因与服务器地址', (WidgetTester tester) async {
     final _FakeDav dav = _FakeDav()
       ..failure = const DavException('连不上服务器 (测试注入)');
     final AppState state = await _pump(
@@ -363,7 +363,12 @@ void main() {
       clientFactory: (SyncConfig _) => dav,
     );
 
-    expect(find.textContaining('连不上服务器 (测试注入)'), findsOneWidget);
+    // 只有一句「同步失败」没法定位：异常自己没带地址时，错误行退回配置里的服务器
+    // 地址。
+    expect(
+      find.textContaining('连不上服务器 (测试注入) · https://example.com/dav/'),
+      findsOneWidget,
+    );
 
     // 失败会排一个 30 秒的重试定时器；关掉同步应当把它收掉，否则测试结束时
     // FakeAsync 会报 "A Timer is still pending"。

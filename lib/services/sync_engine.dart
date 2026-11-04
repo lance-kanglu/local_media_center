@@ -116,13 +116,13 @@ class SyncEngine {
       } on Object catch (error) {
         return SyncOutcome(
           status: SyncStatus.failed,
-          error: describeSyncError(error),
+          error: describeSyncError(error, baseUrl: config.baseUrl),
         );
       }
     } on Object catch (error) {
       return SyncOutcome(
         status: SyncStatus.failed,
-        error: describeSyncError(error),
+        error: describeSyncError(error, baseUrl: config.baseUrl),
       );
     }
   }
@@ -271,7 +271,10 @@ class SyncEngine {
       throw const _Conflict();
     }
     if (!response.ok) {
-      throw DavException(describeDavStatus(response.status, action: '上传'));
+      throw DavException(
+        describeDavStatus(response.status, action: '上传'),
+        status: response.status,
+      );
     }
 
     await _prune();
@@ -357,7 +360,32 @@ class SyncEngine {
 }
 
 /// 把同步过程中遇到的异常翻译成一句能给用户看的话。
-String describeSyncError(Object error) {
+///
+/// [baseUrl] 是这次同步的服务器地址。异常自己带地址 / HTTP 状态时用它们，否则退回
+/// 地址 —— 面板上只留一句「同步失败」，用户分不清是自己填错了地址、路径不对，还是
+/// 服务器那边出了事，作者也拿不到任何现场。
+String describeSyncError(Object error, {String? baseUrl}) {
+  final String message = _syncErrorMessage(error);
+  final int? status = error is DavException ? error.status : null;
+  final Uri? uri = error is DavException
+      ? error.uri
+      : (error is DavFormatException ? error.uri : null);
+
+  final String address = baseUrl?.trim() ?? '';
+  final List<String> locators = <String>[
+    if (status != null) 'HTTP $status',
+    if (uri != null)
+      uri.path.isEmpty ? uri.toString() : uri.path
+    else if (address.isNotEmpty)
+      address,
+  ];
+  if (locators.isEmpty) {
+    return message;
+  }
+  return '$message · ${locators.join(' · ')}';
+}
+
+String _syncErrorMessage(Object error) {
   if (error is DavException) {
     return error.message;
   }

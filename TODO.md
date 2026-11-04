@@ -22,7 +22,7 @@
 
 - [x] `parseMultiStatus` 结束时校验「见过 `</multistatus>`」与「每条 `response` 都有非空 href」，不满足时抛 `DavFormatException`，文案带「已解析 N 条 + 报文前 200 字符」。
 - [x] 补对照用例：报文截断、只有半个 `response`、HTML 错误页 —— 前两者必须抛，不许静默返回半份。
-- [ ] 同步面板的错误行按「可定位」补全：服务器地址 / 路径 / HTTP 状态里至少给出一项，不要把 `DavException` 压成一句泛化的 `describeSyncError`。
+- [x] 同步面板的错误行按「可定位」补全：服务器地址 / 路径 / HTTP 状态里至少给出一项，不要把 `DavException` 压成一句泛化的 `describeSyncError`。
 
 ### 解析判据不再与 v1.19 绑死
 

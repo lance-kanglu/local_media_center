@@ -58,11 +58,18 @@ void main() {
     await expectLater(
       wrong.get('LMC/config.json'),
       throwsA(
-        isA<DavException>().having(
-          (DavException error) => error.message,
-          'message',
-          contains('账号或应用密码不对'),
-        ),
+        isA<DavException>()
+            .having(
+              (DavException error) => error.message,
+              'message',
+              contains('账号或应用密码不对'),
+            )
+            // 错误行要能指到具体地址：异常把这次请求的 URL 一并带出来。
+            .having(
+              (DavException error) => error.uri?.path ?? '',
+              'uri.path',
+              endsWith('/LMC/config.json'),
+            ),
       ),
     );
     wrong.close();
