@@ -55,6 +55,11 @@ class DavFormatException implements Exception {
 /// 没有 `<...multistatus>` 的应答 (典型是一张 HTML 错误页) 直接抛
 /// [DavFormatException]：把它当成「空目录」会让首次同步拿 `If-None-Match: *`
 /// 去撞一个其实存在的文件，然后卡在 412 里。
+///
+/// 解析成功到底同样要能分辨「目录里只有这么多」与「只解析到这么多」：报文在
+/// `</multistatus>` 之前截断、有一个 `response` 没闭合、或者某条 `response` 没有
+/// `href` (漏掉它等于静默丢一个文件)，一律抛 [DavFormatException]，而不是把已经
+/// 攒下的半份列表交出去。
 List<DavEntry> parseMultiStatus(String xml) {
   if (!xml.contains('multistatus')) {
     throw const DavFormatException('服务器返回的不是 WebDAV 的多状态应答');
@@ -63,6 +68,9 @@ List<DavEntry> parseMultiStatus(String xml) {
   final List<DavEntry> entries = <DavEntry>[];
   _EntryBuilder? current;
   final List<_Element> stack = <_Element>[];
+
+  /// 见过 `</multistatus>` 或自闭合的 `<multistatus/>`：报文是完整的。
+  bool closed = false;
 
   int index = 0;
   while (index < xml.length) {
@@ -120,6 +128,9 @@ List<DavEntry> parseMultiStatus(String xml) {
         continue;
       }
       _applyElement(element, current);
+      if (name == 'multistatus') {
+        closed = true;
+      }
       if (name == 'response') {
         if (current != null) {
           entries.add(current.build());
@@ -144,6 +155,11 @@ List<DavEntry> parseMultiStatus(String xml) {
     if (selfClosing) {
       final _Element element = _Element(name);
       _applyElement(element, current);
+      if (name == 'multistatus') {
+        // `<d:multistatus/>` 是合法的空应答，与 `<d:multistatus></d:multistatus>`
+        // 一样算完整。
+        closed = true;
+      }
       if (name == 'response' && current != null) {
         entries.add(current.build());
         current = null;
@@ -153,7 +169,32 @@ List<DavEntry> parseMultiStatus(String xml) {
     }
   }
 
+  if (!closed) {
+    throw _incomplete('应答在 </multistatus> 之前就结束了', entries.length, xml);
+  }
+  if (current != null) {
+    throw _incomplete('最后一条 response 没有闭合', entries.length, xml);
+  }
+  final int missingHref = entries
+      .where((DavEntry entry) => entry.href.trim().isEmpty)
+      .length;
+  if (missingHref > 0) {
+    throw _incomplete('有 $missingHref 条 response 没有 href', entries.length, xml);
+  }
+
   return List<DavEntry>.unmodifiable(entries);
+}
+
+/// 半份应答的异常：带「已解析几条」与报文开头，出错时不用再向用户要现场。
+DavFormatException _incomplete(String reason, int parsed, String xml) {
+  // 报文按空白压成一行再截 200 个「字符」(按码点取，不会把代理对劈成半个)。
+  final String flat = xml.replaceAll(RegExp(r'\s+'), ' ').trim();
+  final String head = flat.length <= 200
+      ? flat
+      : '${String.fromCharCodes(flat.runes.take(200))}...';
+  return DavFormatException(
+    'PROPFIND 应答不完整：$reason (已解析 $parsed 条；报文前 200 字符：$head)',
+  );
 }
 
 void _applyElement(_Element element, _EntryBuilder? current) {

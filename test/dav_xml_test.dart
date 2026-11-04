@@ -112,5 +112,65 @@ void main() {
       expect(entry.name, 'LMC');
       expect(entry.isCollection, isTrue);
     });
+
+    // 半份应答必须当失败：静默返回「解析到的那几条」会让同步以为云端只剩这些，
+    // 然后拿它做三路合并 —— 用户看到的是云端文件凭空消失。
+    test('报文在 </multistatus> 之前截断时抛异常，带已解析条数与报文开头', () {
+      const String xml =
+          '<d:multistatus xmlns:d="DAV:">'
+          '<d:response><d:href>/LMC/a.json</d:href></d:response>'
+          '<d:response><d:href>/LMC/b.json</d:href></d:respo';
+
+      expect(
+        () => parseMultiStatus(xml),
+        throwsA(
+          isA<DavFormatException>().having(
+            (DavFormatException error) => error.message,
+            'message',
+            allOf(
+              contains('已解析 1 条'),
+              contains('报文前 200 字符'),
+              contains('/LMC/a.json'),
+            ),
+          ),
+        ),
+      );
+    });
+
+    test('只有半个 response (multistatus 已闭合) 时抛异常', () {
+      const String xml =
+          '<d:multistatus xmlns:d="DAV:">'
+          '<d:response><d:href>/LMC/a.json</d:href>'
+          '</d:multistatus>';
+
+      expect(
+        () => parseMultiStatus(xml),
+        throwsA(
+          isA<DavFormatException>().having(
+            (DavFormatException error) => error.message,
+            'message',
+            contains('没有闭合'),
+          ),
+        ),
+      );
+    });
+
+    test('response 缺 href 时抛异常，不静默丢一条', () {
+      const String xml =
+          '<d:multistatus xmlns:d="DAV:">'
+          '<d:response><d:propstat><d:prop/></d:propstat></d:response>'
+          '</d:multistatus>';
+
+      expect(
+        () => parseMultiStatus(xml),
+        throwsA(
+          isA<DavFormatException>().having(
+            (DavFormatException error) => error.message,
+            'message',
+            allOf(contains('1 条 response 没有 href'), contains('已解析 1 条')),
+          ),
+        ),
+      );
+    });
   });
 }
