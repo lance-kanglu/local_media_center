@@ -242,6 +242,34 @@ void main() {
     expect(scanLog, <String>['matchThenFirst', 'matchOnly']);
   });
 
+  testWidgets('外部 (同步) 换掉判据时，表单跟着换，点应用不会写回旧文本', (WidgetTester tester) async {
+    // 后台同步把命名规则整份写进来时，表单以前只在首帧填一次：用户点「应用」
+    // 就把屏幕上那份旧判据写回去，顶掉另一台设备刚同步来的规则，还触发重扫 + 上传。
+    final AppState state = await makeState();
+    await pumpPanel(tester, state);
+    expect(
+      textOf(tester, 'naming-episode-number'),
+      NamingRules.defaultEpisodeNumberPattern,
+    );
+
+    const NamingRules synced = NamingRules(
+      premierePattern: r'^\[(\d{4})\.(\d{1,2})\]',
+      episodeNumberPattern: r'^EP(\d+)$',
+      episodeFallbackPatterns: <String>[r'第\s*(\d+)\s*[话集]'],
+      episodeNoisePattern: NamingRules.defaultEpisodeNoisePattern,
+      tagSpecPattern: NamingRules.defaultTagSpecPattern,
+      tagLanguagePattern: NamingRules.defaultTagLanguagePattern,
+      titleSplit: TitleSplitPolicy.matchOnly,
+    );
+    await state.config.update(
+      (AppSettings current) => current.copyWith(namingRules: synced),
+    );
+    await tester.pumpAndSettle();
+
+    expect(textOf(tester, 'naming-episode-number'), r'^EP(\d+)$');
+    expect(state.config.settings.namingRules, synced);
+  });
+
   testWidgets('判据写坏时拦住，既不落盘也不重扫', (WidgetTester tester) async {
     final List<String> scanLog = <String>[];
     final InMemorySettingsStore store = InMemorySettingsStore(

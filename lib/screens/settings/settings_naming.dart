@@ -29,9 +29,17 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
   final TextEditingController _tagSpec = TextEditingController();
   final TextEditingController _tagLanguage = TextEditingController();
 
-  bool _initialized = false;
   TitleSplitPolicy _titleSplit = TitleSplitPolicy.matchThenFirst;
   String? _error;
+
+  /// 上次把哪一份判据填进了输入框。
+  ///
+  /// 用来识别「外部把判据换掉了」：`namingRules` 属于同步类别，另一台设备的改动
+  /// 会经后台同步整份写进来。表单若只在首帧填一次，用户随后点「应用」就把旧文本
+  /// 写回去，顶掉刚同步来的规则，还顺手触发一次重扫 + 上传 —— 双源互相覆盖。
+  /// 现在每次 build 比对一次，外部变了就重新填 (用户没提交的草稿让位给云端，
+  /// 否则下一次应用仍是错的)。
+  NamingRules? _filled;
 
   @override
   void dispose() {
@@ -52,6 +60,23 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
     _tagSpec.text = rules.tagSpecPattern;
     _tagLanguage.text = rules.tagLanguagePattern;
     _titleSplit = rules.titleSplit;
+  }
+
+  /// 外部把判据换了：等这一帧结束再写进输入框。
+  ///
+  /// 不能就在 build 里改 —— 这时的 controller 已经有监听者 (EditableText)，
+  /// 改 `.text` 会让它在 build 阶段 markNeedsBuild，直接触发断言。推到帧后做，
+  /// 顺带用 [_filled] 挡住同一帧里的多次调度。
+  void _refillAfterFrame(NamingRules rules) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || rules == _filled) {
+        return;
+      }
+      setState(() {
+        _fill(rules);
+        _filled = rules;
+      });
+    });
   }
 
   NamingRules _draft() {
@@ -114,9 +139,14 @@ class _NamingRulesSectionState extends State<NamingRulesSection> {
   @override
   Widget build(BuildContext context) {
     final AppState state = AppScope.of(context);
-    if (!_initialized) {
-      _fill(state.config.settings.namingRules);
-      _initialized = true;
+    final NamingRules external = state.config.settings.namingRules;
+    if (_filled == null) {
+      // 首帧直接把判据灌进输入框：此刻 controller 上还没有监听者
+      // (TextField 是这次 build 之后才建的)，改 .text 不会触发 markNeedsBuild。
+      _fill(external);
+      _filled = external;
+    } else if (external != _filled) {
+      _refillAfterFrame(external);
     }
 
     return SettingsPanel(
