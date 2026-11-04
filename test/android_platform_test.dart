@@ -93,6 +93,22 @@ void main() {
       expect(result.code, 'unmappable_path');
     });
 
+    test('壳开选择器时抛的异常收成 picker_failed，不是无解的 busy', () async {
+      // 原生侧以前只 catch ActivityNotFoundException：SecurityException 之流逃出去后
+      // reply 不发出 (Dart 侧挂到超时)，而 pending 不清会让之后每次选择都回 busy。
+      // 现在壳把它收成 picker_failed 并照常回复。
+      handler = (MethodCall call) async {
+        throw PlatformException(
+          code: 'picker_failed',
+          message: 'SecurityException',
+        );
+      };
+      final PickerResult result = await FolderPicker.pickFolder();
+      expect(result.ok, isFalse);
+      expect(result.code, 'picker_failed');
+      expect(result.error, '打不开系统选择器，请重试');
+    });
+
     test('选文件返回缓存里的路径', () async {
       handler = (MethodCall call) async {
         expect(call.method, 'pickFile');
@@ -139,6 +155,16 @@ void main() {
       expect(seen?.method, 'openFile');
       expect(seen?.arguments['mime'], 'video/mp4');
       expect(seen?.arguments['package'], 'com.xyoye.dandanplay');
+    });
+
+    test('startActivity 抛别的异常时收成 open_failed', () async {
+      handler = (MethodCall call) async {
+        throw PlatformException(
+          code: 'open_failed',
+          message: 'SecurityException',
+        );
+      };
+      expect(await ShellOpen.open('/sdcard/动画/[01].mkv'), '无法调起播放器，请重试');
     });
 
     test('目标应用没装时给一句人话', () async {

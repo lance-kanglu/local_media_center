@@ -40,6 +40,9 @@ class ShellOpen {
     'package_missing': '没有安装这个应用',
     'file_not_found': '视频文件不存在',
     'unmappable_path': '无法把这个文件交给系统',
+    // startActivity 抛了 ActivityNotFoundException 之外的异常 (SecurityException 等)：
+    // 壳同样收成这一码，保证调用方的 Future 一定有结果。
+    'open_failed': '无法调起播放器，请重试',
     'bad_args': '没有可打开的目标',
   };
 

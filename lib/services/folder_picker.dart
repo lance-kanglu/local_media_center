@@ -61,6 +61,9 @@ class FolderPicker {
     'unmappable_path': '这个位置换算不出文件路径，请换一个目录或手动输入路径',
     'permission_denied': '读不了这个目录，请先开启「所有文件访问」',
     'picker_unavailable': '系统里没有文件选择器',
+    // 开选择器时抛了 ActivityNotFoundException 之外的异常 (SecurityException 等)：
+    // 壳会把它收成这一码并照常回复，Dart 侧才不会挂到超时。
+    'picker_failed': '打不开系统选择器，请重试',
     'read_failed': '读取选中的文件失败',
     'busy': '选择器已经打开',
     'picker_lost': '选择器没有返回结果，请重试',

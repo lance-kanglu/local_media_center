@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Environment
+import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
@@ -112,29 +113,43 @@ class MainActivity : FlutterActivity() {
         return roots.toList()
     }
 
+    /// 开一次选择器。
+    ///
+    /// 异常必须在这里回掉：Dart 侧那个 Future 只在收到回复或 90 秒超时后才结束
+    /// (`FolderPicker.timeout`)，只 catch `ActivityNotFoundException` 的话，
+    /// `SecurityException` 之类的逃逸会让它挂到超时；而 `pending*` 不清掉，
+    /// 之后每次点选择器都回 `busy` —— 选择器从此永久卡死。
+    ///
+    /// 另外给待回复的 Result 记一个起始时刻：系统始终没回 `onActivityResult` 时
+    /// (低内存回收、某些 ROM 吞掉 SAF 回调)，那条 Result 会一直挂在伴生对象里，
+    /// 之后的请求全被判成 `busy`。超过 [PICK_STALE_MILLIS] 的一律当作已经丢了
+    /// (Dart 侧 90 秒就放弃了)，回复掉再接受新的。
     private fun pickFolder(result: MethodChannel.Result) {
-        if (pendingFolderResult != null) {
+        if (takeStale(pendingFolder) == false) {
             result.error("busy", "选择器已经打开", null)
             return
         }
-        pendingFolderResult = result
+        pendingFolder = PendingPick(result, SystemClock.elapsedRealtime())
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         try {
             startActivityForResult(intent, REQUEST_FOLDER)
         } catch (error: ActivityNotFoundException) {
-            pendingFolderResult = null
+            pendingFolder = null
             result.error("picker_unavailable", "系统里没有文件夹选择器", null)
+        } catch (error: Exception) {
+            pendingFolder = null
+            result.error("picker_failed", "打不开文件夹选择器：${describe(error)}", null)
         }
     }
 
     private fun pickFile(result: MethodChannel.Result) {
-        if (pendingFileResult != null) {
+        if (takeStale(pendingFile) == false) {
             result.error("busy", "选择器已经打开", null)
             return
         }
-        pendingFileResult = result
+        pendingFile = PendingPick(result, SystemClock.elapsedRealtime())
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
@@ -142,10 +157,27 @@ class MainActivity : FlutterActivity() {
         try {
             startActivityForResult(intent, REQUEST_FILE)
         } catch (error: ActivityNotFoundException) {
-            pendingFileResult = null
+            pendingFile = null
             result.error("picker_unavailable", "系统里没有文件选择器", null)
+        } catch (error: Exception) {
+            pendingFile = null
+            result.error("picker_failed", "打不开文件选择器：${describe(error)}", null)
         }
     }
+
+    /// 手上那条待回复的请求还能不能继续等。
+    ///
+    /// 返回 null 表示没有在等的，true 表示等得太久 (已回复成 `picker_lost`，
+    /// 可以接新的)，false 表示真的还在等 —— 这时新请求按 `busy` 拒绝。
+    private fun takeStale(pending: PendingPick?): Boolean? {
+        if (pending == null) return null
+        if (!pending.isStale(SystemClock.elapsedRealtime())) return false
+        replyError(pending.result, "picker_lost", "上一次选择没有返回结果")
+        return true
+    }
+
+    private fun describe(error: Exception): String =
+        error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
 
     /// 销毁时把还挂着的选择器回复掉 (Activity 正在退出，用户看不到结果了)。
     ///
@@ -153,21 +185,39 @@ class MainActivity : FlutterActivity() {
     /// Dart 侧还有超时兜底 (见 `FolderPicker.timeout`)。
     override fun onDestroy() {
         if (isFinishing) {
-            replyPending(pendingFolderResult, "picker_lost")
-            replyPending(pendingFileResult, "picker_lost")
-            pendingFolderResult = null
-            pendingFileResult = null
+            replyError(pendingFolder?.result, "picker_lost", "选择器没有返回结果")
+            replyError(pendingFile?.result, "picker_lost", "选择器没有返回结果")
+            pendingFolder = null
+            pendingFile = null
         }
         super.onDestroy()
     }
 
-    /// 向一个可能已经失效的 Result 回错误；引擎没了就只记一笔。
-    private fun replyPending(result: MethodChannel.Result?, code: String) {
+    /// 回复一个可能已经失效的 Result。
+    ///
+    /// Activity 被系统回收重建之后 `onActivityResult` 落到新实例上，手上那个 Result
+    /// 属于**旧引擎**：直接 `success` / `error` 会抛 `IllegalStateException`。
+    /// 所有「可能已经过期」的回复 (onActivityResult 与 onDestroy) 都走这两个小工具，
+    /// 抛了就吞掉 —— Dart 侧收不到也无所谓，它有超时兜底。
+    private fun replySuccess(result: MethodChannel.Result?, value: Any?) {
         if (result == null) return
         try {
-            result.error(code, "选择器没有返回结果", null)
+            result.success(value)
         } catch (_: Exception) {
-            // 引擎已销毁：Dart 侧收不到也无所谓，它有超时兜底。
+            // 引擎已销毁。
+        }
+    }
+
+    private fun replyError(
+        result: MethodChannel.Result?,
+        code: String,
+        message: String,
+    ) {
+        if (result == null) return
+        try {
+            result.error(code, message, null)
+        } catch (_: Exception) {
+            // 引擎已销毁。
         }
     }
 
@@ -222,6 +272,9 @@ class MainActivity : FlutterActivity() {
             } else {
                 result.error("no_handler", "系统里没有能播放它的应用", null)
             }
+        } catch (error: Exception) {
+            // SecurityException 等：必须回一次，否则调用方的 Future 要挂到超时。
+            result.error("open_failed", "无法调起播放器：${describe(error)}", null)
         }
     }
 
@@ -244,37 +297,39 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         when (requestCode) {
             REQUEST_FOLDER -> {
-                val result = pendingFolderResult ?: return
-                pendingFolderResult = null
+                val pending = pendingFolder ?: return
+                pendingFolder = null
+                val result = pending.result
                 val uri = data?.data
                 if (resultCode != Activity.RESULT_OK || uri == null) {
-                    result.success(null)
+                    replySuccess(result, null)
                     return
                 }
                 val path = treeUriToPath(uri)
                 if (path == null) {
-                    result.error("unmappable_path", "无法把这个位置换算成文件路径", null)
+                    replyError(result, "unmappable_path", "无法把这个位置换算成文件路径")
                     return
                 }
                 if (!File(path).canRead()) {
-                    result.error("permission_denied", "这个位置读不了，请先开启「所有文件访问」", null)
+                    replyError(result, "permission_denied", "这个位置读不了，请先开启「所有文件访问」")
                     return
                 }
-                result.success(path)
+                replySuccess(result, path)
             }
             REQUEST_FILE -> {
-                val result = pendingFileResult ?: return
-                pendingFileResult = null
+                val pending = pendingFile ?: return
+                pendingFile = null
+                val result = pending.result
                 val uri = data?.data
                 if (resultCode != Activity.RESULT_OK || uri == null) {
-                    result.success(null)
+                    replySuccess(result, null)
                     return
                 }
                 val copy = copyToCache(uri)
                 if (copy == null) {
-                    result.error("read_failed", "读取选中的文件失败", null)
+                    replyError(result, "read_failed", "读取选中的文件失败")
                 } else {
-                    result.success(copy)
+                    replySuccess(result, copy)
                 }
             }
         }
@@ -444,13 +499,29 @@ class MainActivity : FlutterActivity() {
         /// 导入副本的保留期 (7 天)。
         const val IMPORT_MAX_AGE_MILLIS = 7L * 24 * 60 * 60 * 1000
 
-        /// 待回复的选择器 Result。
+        /// 选择请求的最长等待时间 (2 分钟)。
+        const val PICK_STALE_MILLIS = 2L * 60 * 1000
+
+        /// 待回复的选择器请求。
         ///
         /// **放在伴生对象里而不是实例字段**：Activity 被系统回收重建 (低内存、
         /// 或某些 ROM 上打开 SAF 时) 之后实例字段就没了，`onActivityResult` 回到
         /// 新实例上却找不到 Result，Dart 侧那个 Future 便永远不完成 ——
         /// 「添加媒体库」永久卡住。挂在类上就能跨这一次重建活下来。
-        var pendingFolderResult: MethodChannel.Result? = null
-        var pendingFileResult: MethodChannel.Result? = null
+        ///
+        /// 它会连 Dart 引擎一起留住，所以配一个过期判据 ([PICK_STALE_MILLIS])：
+        /// 系统始终不回 `onActivityResult` 时不能让它一直挡着后面的请求。
+        var pendingFolder: PendingPick? = null
+        var pendingFile: PendingPick? = null
+    }
+
+    /// 一条还等着 `onActivityResult` 的选择请求。
+    private class PendingPick(
+        val result: MethodChannel.Result,
+        val startedAt: Long,
+    ) {
+        /// 超过 [PICK_STALE_MILLIS] 就认定系统不会回了：Dart 侧等 90 秒就放弃
+        /// (`FolderPicker.timeout`)，两分钟之后还能来的新请求，说明旧的早就没戏。
+        fun isStale(now: Long): Boolean = now - startedAt > PICK_STALE_MILLIS
     }
 }
