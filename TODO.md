@@ -2,46 +2,7 @@
 
 ## 进行中
 
-### README 的版本号纳入对账
-
-`AppInfo` 那份手写镜像有 `app_info_test` 拿 `pubspec.yaml` 逐字段对账，README 首行的「当前版本」却没有：v1.57 的 tag 上它还写着 v1.56，而同一个文件的更新说明里已经有 v1.57 的条目。双标，而且漂的正好是用户唯一会看的那一处。
-
-- [x] `test/app_info_test.dart` 加一条：读 `README.md` 首行的 `当前版本：**vX.Y.Z**`，按现有规则 (末位 `.0` 省略) 与 `AppInfo.version` 对账。
-- [x] 同批把 README 里 Android 播放器仍写「两档」的段落改成四档 (概念版 / MX 播放器专业版 / VLC / 系统默认)：首段、依赖说明表、Android 行为表、「设置」那一条与 FAQ 里的「点播放弹出『打开方式』」。
-
-### 删掉 dart_test.yaml
-
-它写着 `concurrency: 1` 并注明「串行跑测试套件」，而 `flutter test` 根本不读它 (见 AGENTS「测试稳定性」)，真正生效的是 `utils/test.py` 显式传的 `--concurrency=1`。两份文档对同一件事给出相反结论，其中一个还是执行配置 —— 这种文件比没有更坏。
-
-- [x] 删除 `dart_test.yaml`。项目只有 `flutter test` 一个入口，没有 `dart test` 的调用点。
-- [x] 若确有保留理由，注释改成「历史遗留，`flutter test` 不读这里的 `concurrency`」，别让它继续冒充生效配置。(已删除，无需保留注释)
-
-### 协议边界的失败要算失败
-
-`parseMultiStatus` 遇到截断或错配的闭合标签是 `break` 之后把已经攒下的列表返回，调用方分不清「目录里只有这么多」与「只解析到这么多」。状态码有 `describeDavStatus` 翻译，但原始应答一个字都不留，出错时用户与作者都只剩一句「同步失败」。
-
-- [x] `parseMultiStatus` 结束时校验「见过 `</multistatus>`」与「每条 `response` 都有非空 href」，不满足时抛 `DavFormatException`，文案带「已解析 N 条 + 报文前 200 字符」。
-- [x] 补对照用例：报文截断、只有半个 `response`、HTML 错误页 —— 前两者必须抛，不许静默返回半份。
-- [x] 同步面板的错误行按「可定位」补全：服务器地址 / 路径 / HTTP 状态里至少给出一项，不要把 `DavException` 压成一句泛化的 `describeSyncError`。
-
-### 解析判据不再与 v1.19 绑死
-
-这个应用没有公开发布，用户只有作者自己 —— 「默认值必须与 v1.19 逐字一致」已经没有对应收益，撤掉。撤的是这条约束，不是「改默认值要过一遍解析器套件」这条纪律。
-
-- [x] 修 `defaultEpisodeNoisePattern`：短词 (`bd` / `sc` / `tc` / `gb` / `v2` / `v3`) 补词边界，`[Scans]` / `[Escape]` 不再被吞。**补边界的同时把 `bdrip` / `webrip` / `web-dl` 这些组合词显式列进去** —— 否则 `[BDRip]` 会从噪音变成标记，等于顺手引入一种新行为。
-- [x] 同步更新 `naming_rules_test` / `episode_name_parser_test` / `folder_name_parser_test` 里钉住旧结果的用例，并新增三条对照：`[Scans]` / `[Escape]` 留成标记，`[SC]` 仍当噪音。
-- [x] 改 AGENTS 里那条绝对化的约束：把「必须与 v1.19 及以前完全一致」改成「默认值随版本演进；改判据 = 改全库解析结果，必须同批更新解析器套件」。
-- [x] 本机 `config.json` 里存着旧判据 (`toJson` 每次保存都会写全)，改完默认值后点一次设置页的「恢复默认」，否则这次修改对本机的墙不生效。(已直接删掉本机 `config.json` 的 `namingRules` 键，等价于「恢复默认」)
-
-### 日志落盘
-
-release 版是 GUI 子系统、没有控制台，`lib/` 里 14 处 `debugPrint` 全打在虚空里。于是「扫描不到 / 同步不上」只能靠用户截图与口述，作者拿不到任何现场。
-
-- [x] 新增 `lib/utils/app_log.dart`：UTF-8 行日志，写 `AppPaths.dataDirectory/logs/app.log`；单条截断 4 KB，超过 256 KB 滚一份 `app.1.log` (只留一份)。
-- [x] 把现有 `debugPrint` 换成它，保留 `debugPrint` 转发 (测试里仍然看得到)；启动写一行版本 / 平台 / 数据目录。
-- [x] 「关于」对话框加「打开日志目录」，复用现有的打开目录实现。
-- [x] 凭据红线：日志里不许出现 `sync.json` 的内容与 `Authorization` 头 —— 用一个假账号密码跑一轮同步，断言整份日志不含它。
-- [x] 用例：滚动、截断、写失败不抛 (吞掉并记一次)、路径只走 `AppPaths`。
+(暂无)
 
 ## 已排除 (不要再提)
 
