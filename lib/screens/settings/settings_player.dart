@@ -418,8 +418,12 @@ class _PlayerSectionState extends State<PlayerSection> {
     }
     final String? executable = probe.executable;
     if (executable != null) {
+      // 自动识别时把「路径取自注册表」写出来：`HKCR\ddplay` 合并了用户可写的
+      // `HKCU\Software\Classes`，同用户下的其它进程能把它改指到任意 exe。这里不
+      // 拦 (拦了也没用，本应用与它是同一个用户)，但至少让用户看到**将要执行哪个
+      // 程序**，不对劲就用手动指定换掉它。
       return probe.preferredPath.isEmpty
-          ? '已识别 (自动)：$executable'
+          ? '已识别 (来自 ddplay: 注册项)：$executable'
           : '已识别 (手动指定)：$executable';
     }
     if (probe.protocolCommand != null) {

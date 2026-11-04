@@ -460,7 +460,7 @@ void main() {
     // 状态行按「自动识别」的措辞点出这个程序 (输入框的提示语里也有同一条路径，
     // 所以按整句定位)。
     expect(
-      find.text(r'已识别 (自动)：C:\dandanplay-x64\dandanplay.exe'),
+      find.text(r'已识别 (来自 ddplay: 注册项)：C:\dandanplay-x64\dandanplay.exe'),
       findsOneWidget,
     );
     // 换播放器要重新探测 (mpv 的探测结果不再挂着)。

@@ -158,8 +158,13 @@ class DandanplayLauncher {
   /// 从专用链的注册命令里取出可执行文件路径。
   ///
   /// 实测本机注册值是 `"C:\Users\...\Programs\弹弹play\dandanplay.exe" "%1"`：
-  /// 第一段带引号的程序路径，后面跟参数。没加引号的那种 (路径里也没有空格) 按第一
-  /// 个 `.exe` 截断；两种都解析不出时给 null，调用方退回专用链。
+  /// 第一段带引号的程序路径，后面跟参数。
+  ///
+  /// 没加引号时取**第一个「后面紧跟分隔」的 `.exe`**，而不是第一个 `.exe` 就截：
+  /// 目录名本身可能带 `.exe` (如 `C:\dir.exe\Programs\dandanplay.exe`)，直接按第一个
+  /// 截会把路径截到目录名上 —— 解析结果过不了 `exists`，于是静默退回专用链，用户
+  /// 看到的又是「播放全部只播一集」。程序路径总在参数之前，所以从左往右找第一个
+  /// 真正的结尾即可 (参数里恰好出现 `.exe` 也不会被当成程序)。
   @visibleForTesting
   static String? parseExecutable(String command) {
     final String trimmed = command.trim();
@@ -170,8 +175,22 @@ class DandanplayLauncher {
       final int end = trimmed.indexOf('"', 1);
       return end <= 1 ? null : trimmed.substring(1, end);
     }
-    final int exe = trimmed.toLowerCase().indexOf('.exe');
-    return exe < 0 ? null : trimmed.substring(0, exe + 4);
+    final String lower = trimmed.toLowerCase();
+    int index = lower.indexOf('.exe');
+    while (index >= 0) {
+      final int after = index + 4;
+      // `.exe` 后面是行尾、空白或参数引号：这才是可执行文件的结尾。
+      final bool boundary =
+          after >= lower.length ||
+          lower[after] == ' ' ||
+          lower[after] == '\t' ||
+          lower[after] == '"';
+      if (boundary) {
+        return trimmed.substring(0, after);
+      }
+      index = lower.indexOf('.exe', after);
+    }
+    return null;
   }
 
   /// 查 `ddplay:` 专用链在系统里注册到了哪个程序

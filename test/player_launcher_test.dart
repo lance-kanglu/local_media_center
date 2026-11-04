@@ -140,7 +140,7 @@ void main() {
         ),
         r'C:\Users\User\AppData\Local\Programs\弹弹play\dandanplay.exe',
       );
-      // 没加引号的那种 (路径里也没有空格) 按第一个 .exe 截断。
+      // 没加引号的那种 (路径里也没有空格)：按「后面紧跟分隔的最后一个 .exe」截断。
       expect(
         DandanplayLauncher.parseExecutable(r'C:\tools\dandanplay.exe %1'),
         r'C:\tools\dandanplay.exe',
@@ -150,6 +150,21 @@ void main() {
         DandanplayLauncher.parseExecutable(r'C:\tools\DandanPlay.EXE %1'),
         r'C:\tools\DandanPlay.EXE',
       );
+      // 目录名里带 .exe：按第一个截会截到目录上，解析结果过不了 exists 检查，
+      // 于是静默退回专用链 —— 表现是「播放全部只播一集」。
+      expect(
+        DandanplayLauncher.parseExecutable(
+          r'C:\dir.exe\Programs\dandanplay.exe "%1"',
+        ),
+        r'C:\dir.exe\Programs\dandanplay.exe',
+      );
+      // 参数里恰好出现 .exe 时，别把它当成程序。
+      expect(
+        DandanplayLauncher.parseExecutable(r'dandanplay.exe C:\clips\a.exe'),
+        'dandanplay.exe',
+      );
+      // .exe 后面紧跟反斜杠说明它只是路径里的一段，整条没有程序路径。
+      expect(DandanplayLauncher.parseExecutable(r'C:\a.exe\b'), isNull);
     });
 
     test('手动指定的优先，且必须真的存在；没指定才用注册项里的', () {
