@@ -140,56 +140,6 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  group('WatchLaterStore', () {
-    test('读出 mpv 写下的条目：路径与播放位置', () {
-      writeEntry(
-        episodePath(avcDir, '古立特 [02].mp4'),
-        start: 123.456,
-        modifiedAt: DateTime(2026, 1, 2, 3, 4, 5),
-      );
-
-      final Map<String, WatchLaterEntry> entries = watchLater().readSync();
-      expect(entries.length, 1);
-      final WatchLaterEntry entry = entries.values.single;
-      expect(entry.path, episodePath(avcDir, '古立特 [02].mp4'));
-      expect(entry.position, const Duration(milliseconds: 123456));
-      expect(entry.updatedAt, DateTime(2026, 1, 2, 3, 4, 5));
-    });
-
-    test('目录的「redirect entry」与没有路径注释的条目都跳过', () {
-      final File redirect = File(
-        '${watchLaterDir.path}${Platform.pathSeparator}AAAA',
-      )..writeAsStringSync('# redirect entry\n# E:\\待定\n');
-      expect(redirect.existsSync(), isTrue);
-      File('${watchLaterDir.path}${Platform.pathSeparator}BBBB')
-          .writeAsStringSync('start=10.0\n');
-
-      expect(watchLater().readSync(), isEmpty);
-    });
-
-    test('路径归一化：分隔符与大小写不同也算同一集', () {
-      writeEntry(episodePath(avcDir, '古立特 [02].mp4'));
-      final Map<String, WatchLaterEntry> entries = watchLater().readSync();
-      final String probe = episodePath(
-        avcDir,
-        '古立特 [02].mp4',
-      ).replaceAll(r'\', '/').toUpperCase();
-      expect(entries[normalizeWatchLaterPath(probe)], isNotNull);
-    });
-
-    test('目录指纹随条目变化，用来决定要不要重读', () {
-      expect(watchLater().signatureSync(), '0:0');
-      writeEntry(episodePath(avcDir, '古立特 [01].mp4'));
-      final String first = watchLater().signatureSync();
-      expect(first, isNot('0:0'));
-      writeEntry(
-        episodePath(avcDir, '古立特 [02].mp4'),
-        modifiedAt: DateTime(2030),
-      );
-      expect(watchLater().signatureSync(), isNot(first));
-    });
-  });
-
   group('续播点', () {
     test('连播看到第几集由 watch_later 决定，而不是播放记录里的起点', () async {
       // 播放记录停在第一集 (「播放全部」写下的是起点)，mpv 的记录说看到第二集。

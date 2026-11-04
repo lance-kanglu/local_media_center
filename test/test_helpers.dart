@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -170,6 +171,27 @@ class InMemoryScanCacheStore implements ScanCacheStore {
     cached = report;
     cachedContext = context;
   }
+}
+
+/// 项目根目录 (含 `pubspec.yaml` 的那一层)。
+///
+/// 源码扫描型用例 (`app_theme_test` 扫 `lib/`、`app_info_test` 读 `pubspec.yaml`)
+/// 以前直接写相对路径，靠的只是「`flutter test` 的 CWD 恰好是包根」—— 换个入口
+/// (从子目录跑、被别的工具调用) 就会静默扫到空目录而假绿。这里从 CWD 往上找，
+/// 找不到时退回 CWD (至少判据与原行为一致)。
+Directory projectRoot() {
+  Directory dir = Directory.current;
+  for (int i = 0; i < 8; i++) {
+    if (File('${dir.path}${Platform.pathSeparator}pubspec.yaml').existsSync()) {
+      return dir;
+    }
+    final Directory parent = dir.parent;
+    if (parent.path == dir.path) {
+      break;
+    }
+    dir = parent;
+  }
+  return Directory.current;
 }
 
 /// 把测试视口设置成指定的逻辑尺寸。

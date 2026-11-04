@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_meta.dart';
 import 'package:local_media_center/theme/app_theme.dart';
+
+import 'test_helpers.dart';
+
 import 'package:local_media_center/widgets/tag_chip.dart';
 
 /// 取一段文字最终交给引擎的样式。
@@ -154,7 +157,10 @@ void main() {
     final RegExp pattern = RegExp(r'fontSize:\s*([^,\n\\)]+)');
     final List<String> offenders = <String>[];
 
-    final Directory lib = Directory('lib');
+    // 不写死相对路径：CWD 不一定是包根 (见 test_helpers.projectRoot)。
+    final Directory lib = Directory(
+      '${projectRoot().path}${Platform.pathSeparator}lib',
+    );
     for (final FileSystemEntity entity in lib.listSync(recursive: true)) {
       if (entity is! File || !entity.path.endsWith('.dart')) {
         continue;

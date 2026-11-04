@@ -104,6 +104,16 @@ void main() {
     });
   });
 
+  test('目录指纹随条目变化，用来决定要不要重读', () {
+    // 从 resume_test 搬过来的：它属于 store 自己，不属于「续播点从哪来」。
+    expect(store().signatureSync(), '0:0');
+    writeEntry('指纹一', r'# D:\a\b.mkv');
+    final String first = store().signatureSync();
+    expect(first, isNot('0:0'));
+    writeEntry('指纹二', r'# D:\a\c.mkv');
+    expect(store().signatureSync(), isNot(first), reason: '条目数变了指纹就得变');
+  });
+
   group('读不出来的条目要被数出来', () {
     test('头部不是 # 注释 (没开 write-filename 或格式变了)', () {
       writeEntry('A', 'start=12.5\n');
