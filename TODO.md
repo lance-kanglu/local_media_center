@@ -37,6 +37,10 @@
 21. **可维护性杂项**：三处超长 build (`detail_screen.dart:144` ~190 行、`settings_player.dart:134` ~180 行、`settings_tag_knowledge.dart:78` ~160 行)；颜色硬编码绕开 `AppTheme` (`poster_card.dart:147`、`tag_chip.dart:12`、`home_bars.dart:82`)；`_PlayButton` 无 Tooltip / Semantics (`poster_card.dart:283`)；标签小叉的 Tooltip 没关触摸端长按、与外层拖拽抢手势 (`settings_tag_knowledge.dart:648`)。
 22. **其余顺手项**：`WebDavClient.password` 是公开字段且 `SyncConfig.toJson` 全量输出密码 (调试打印会带出，宜遮蔽 `toString` / 收窄字段)；`episode_name_parser.dart:184` 兜底集数用 `hit.group(0)` 凑数会输出「第 第01话 集」畸形标签；`detail_hero.dart:279` 每次 build 新建 `TextPainter` 量宽；标签池六栏 `SingleChildScrollView + Wrap` 全量构建 (`settings_tag_knowledge.dart:433`)；长 await 之后 `showSnackBar` 缺 `mounted` 守卫 (`detail_screen.dart:504` 等)；`resume_test` / 三个设置套件对「36 高」的断言几乎同构，可收敛进 `test_helpers`。
 
+**待调查**
+
+23. **`keyboard_navigation_test` 固定悬挂** (2026-11-04 新发现，先记下来回头细查)：单跑 `test/keyboard_navigation_test.dart` 固定挂在「标签知识里的标签不进焦点系统」那条之后，其后用例全部 `did not complete`，日志无任何报错；在 `807f0c3` (本批改动之前) 的干净工作树上同样复现，所以**不是**运行器抖动 —— 按 AGENTS 的判据 (挂点固定、无 `Expected:` / `Actual:`)，这是「widget 测试里有不被等待的真实异步文件 I/O」的典型形态。要查的是那条用例点开设置页之后起了哪条真实 I/O (设置页的同步面板最可疑：`SyncController` 的启动一轮与定时器)。同批全量跑里 `settings_screen_test` 也大面积 `did not complete`，两者可能同源。
+
 ## 已排除 (不要再提)
 
 - **上 CI / 自动化测试门禁** (2026-11-04)：没有预算上 CI；`flutter_tester` 的崩溃是上游 bug，现有「包装脚本 + 逐套件 + 特征判别」已是当前条件下的上限。
