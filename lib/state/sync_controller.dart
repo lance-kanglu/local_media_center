@@ -402,7 +402,9 @@ class SyncController extends ChangeNotifier {
         _scheduleRetry();
       } else {
         _blockedUntil = null;
-        if (outcome.status != SyncStatus.disabled) {
+        // 已销毁就不再回调：`onApplied` 会去触发一轮重扫，落在销毁窗口里时
+        // 那次重扫只能对着已销毁的控制器通知 (见 LibraryController.rescan)。
+        if (outcome.status != SyncStatus.disabled && !_disposed) {
           onApplied?.call(outcome);
         }
       }

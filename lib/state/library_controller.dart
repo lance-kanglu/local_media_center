@@ -195,7 +195,12 @@ class LibraryController extends ChangeNotifier {
     final List<LibraryConfig> libraries = _settings.settings.libraries;
     if (libraries.every((LibraryConfig library) => !library.enabled)) {
       _report = null;
-      notifyListeners();
+      // 入口处的两条通知也要看 _disposed：同步合并之后的
+      // `unawaited(library.rescan())` 会落在应用销毁的窗口里，对已销毁的
+      // ChangeNotifier 通知会触发 debug 断言。
+      if (!_disposed) {
+        notifyListeners();
+      }
       return;
     }
 
@@ -206,7 +211,9 @@ class LibraryController extends ChangeNotifier {
     _scanning = true;
     _scanError = null;
     _scanStatus = '准备扫描. . .';
-    notifyListeners();
+    if (!_disposed) {
+      notifyListeners();
+    }
 
     final List<LibraryConfig> enabled = <LibraryConfig>[
       for (final LibraryConfig library in libraries)

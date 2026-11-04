@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/sync_snapshot.dart';
 import 'package:local_media_center/screens/settings_screen.dart';
 import 'package:local_media_center/services/dav_xml.dart';
 import 'package:local_media_center/services/settings_store.dart';
+import 'package:local_media_center/services/sync_engine.dart';
 import 'package:local_media_center/services/sync_store.dart';
 import 'package:local_media_center/services/webdav_client.dart';
 import 'package:local_media_center/state/app_scope.dart';
@@ -23,8 +26,12 @@ class _FakeDav implements DavTransport {
   /// 设了就让每次请求都抛这个异常。
   Object? failure;
 
+  /// 设了就让每个请求先等它 —— 用来把「同步跑完」卡在某个时刻之后。
+  Completer<void>? gate;
+
   @override
   Future<DavResponse?> get(String path) async {
+    await gate?.future;
     calls.add('GET $path');
     final Object? error = failure;
     if (error != null) {
@@ -126,6 +133,31 @@ Future<AppState> _pump(
 }
 
 void main() {
+  test('同步跑完时控制器已销毁：不再回调 onApplied', () async {
+    // onApplied 会去触发一轮重扫，落在应用销毁的窗口里时那次重扫只能对着已销毁
+    // 的控制器通知。这里把请求卡住，在同步中途销毁。
+    final _FakeDav dav = _FakeDav();
+    final Completer<void> gate = Completer<void>();
+    dav.gate = gate;
+    final AppState state = testAppState(
+      settings: const AppSettings(favorites: <String>['2018|片名']),
+      syncStore: InMemorySyncStore(config: _completeConfig),
+      syncClientFactory: (SyncConfig _) => dav,
+    );
+    int applied = 0;
+    state.sync.onApplied = (SyncOutcome _) => applied++;
+    await state.config.load();
+    await state.sync.load();
+
+    final Future<void> cycle = state.sync.syncNow();
+    state.sync.dispose();
+    gate.complete();
+
+    await expectLater(cycle, completes);
+    expect(applied, 0, reason: '已销毁的控制器不该再去触发重扫');
+    expect(dav.calls, isNotEmpty, reason: '这一轮确实跑到过引擎');
+  });
+
   testWidgets('面板渲染：字段、开关与「尚未配置」状态', (WidgetTester tester) async {
     await _pump(tester);
 

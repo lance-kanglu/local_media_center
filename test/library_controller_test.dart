@@ -352,6 +352,52 @@ void main() {
     expect(scans, 1, reason: '已经销毁就不该再补扫一轮');
   });
 
+  test('销毁后再调用 rescan：入口处就不通知，也不开扫', () async {
+    // 同步合并后那行 `unawaited(library.rescan())` 会落在应用销毁的窗口里。
+    // 入口处的 notifyListeners 以前没有 _disposed 守卫，debug 下直接触发断言。
+    int scans = 0;
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/media')],
+        hasCompletedFirstRun: true,
+      ),
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async {
+            scans++;
+            return emptyReport();
+          },
+    );
+    await state.config.load();
+    state.library.dispose();
+
+    await expectLater(state.library.rescan(), completes);
+    // 重扫照常跑：调用方可能是同步回调，扫描本身不依赖控制器是否还活着；
+    // 要挡住的只是通知 (以及它后面那轮补扫)。
+    expect(scans, 1);
+    expect(state.library.scanError, isNull);
+  });
+
+  test('销毁后 rescan 走到「全部停用」分支也不通知', () async {
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[
+          LibraryConfig(path: 'D:/media', enabled: false),
+        ],
+        hasCompletedFirstRun: true,
+      ),
+    );
+    await state.config.load();
+    state.library.dispose();
+
+    await expectLater(state.library.rescan(), completes);
+  });
+
   group('删库前的「先撤选中」守卫', () {
     /// 两个库、都在扫描结果里 (空的也行)，扫描走同步替身。
     Future<AppState> twoLibraries() async {
