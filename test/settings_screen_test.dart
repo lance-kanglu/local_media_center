@@ -337,7 +337,7 @@ void main() {
       'tag-other-input',
     ]) {
       expect(
-        _paintedFieldHeight(tester, key),
+        paintedFieldHeight(tester, find.byKey(ValueKey<String>(key))),
         AppTheme.controlHeight,
         reason: '$key 画出来的高度应当与控制高度一致',
       );
@@ -353,7 +353,7 @@ void main() {
       // 命名规则面板右下角的「应用」：与上面几处同名按钮必须一样高。
       _namingApplyButton(),
     ]) {
-      expect(_paintedButtonHeight(tester, button), AppTheme.controlHeight);
+      expect(paintedButtonHeight(tester, button), AppTheme.controlHeight);
     }
 
     // 导演 / 主演 / 制作公司 / 压制 / 字幕组 / 其他五栏各有一个「添加」按钮，
@@ -362,7 +362,7 @@ void main() {
     expect(addButtons, findsNWidgets(5), reason: '五个归类栏各一个添加按钮');
     for (int i = 0; i < 5; i++) {
       expect(
-        _paintedButtonHeight(tester, addButtons.at(i)),
+        paintedButtonHeight(tester, addButtons.at(i)),
         AppTheme.controlHeight,
       );
     }
@@ -445,9 +445,9 @@ void main() {
     // 内边距撑开：测试字体下「自动」与「浏览」同为两个字、同为描边按钮，宽度相同；
     // 「应用」是填充按钮 (主题里左右内边距各多 2 像素)，于是比它们宽 —— 旧实现把
     // 「浏览」与「应用」一起钉在 88，那时这个断言是红的。
-    final double autoWidth = _paintedButtonWidth(tester, auto);
-    final double browseWidth = _paintedButtonWidth(tester, browse);
-    final double applyWidth = _paintedButtonWidth(tester, apply);
+    final double autoWidth = paintedButtonWidth(tester, auto);
+    final double browseWidth = paintedButtonWidth(tester, browse);
+    final double applyWidth = paintedButtonWidth(tester, apply);
     expect(autoWidth, browseWidth, reason: '同样两个字、同为描边按钮，宽度由内容决定');
     expect(
       browseWidth,
@@ -682,16 +682,13 @@ void main() {
 
     final Finder dropdown = find.byType(DropdownButton<PlayerKind>);
     expect(dropdown, findsOneWidget, reason: '设置页的播放器下拉只有这一个');
-    // 与同栏输入框一样，画底色与边框的是 InputDecorator 内部那个 CustomPaint。
-    double paintedHeight(Finder target) => tester
-        .getSize(
-          find.descendant(of: target, matching: find.byType(CustomPaint)),
-        )
-        .height;
-    expect(paintedHeight(dropdown), AppTheme.controlHeight);
+    expect(paintedFieldHeight(tester, dropdown), AppTheme.controlHeight);
     expect(
-      paintedHeight(dropdown),
-      _paintedFieldHeight(tester, 'mpv-path-input'),
+      paintedFieldHeight(tester, dropdown),
+      paintedFieldHeight(
+        tester,
+        find.byKey(const ValueKey<String>('mpv-path-input')),
+      ),
       reason: '下拉与下面那一行的输入框画出来一样高',
     );
   });
@@ -1290,19 +1287,6 @@ Color _chipColor(WidgetTester tester, String pool, String tag) {
   return text.style!.color!;
 }
 
-/// 取输入框真正**画出来**的高度。
-///
-/// `InputDecorator` 的盒子就是内容高度，看不出问题；画底色与边框的是它内部那个
-/// `CustomPaint`，`containerHeight` 只按内容算 —— 要量的是它 (见 `AppTheme.controlHeight`)。
-double _paintedFieldHeight(WidgetTester tester, String key) {
-  final Finder paint = find.descendant(
-    of: find.byKey(ValueKey<String>(key)),
-    matching: find.byType(CustomPaint),
-  );
-  expect(paint, findsOneWidget, reason: '常态下输入框里只应有一个画底色与边框的 CustomPaint');
-  return tester.getSize(paint).height;
-}
-
 /// 播放器面板里的 mpv「应用」按钮。
 ///
 /// 整个设置页有多个「应用」：播放器面板的 mpv 行 (FilledButton) 与字幕文件夹行
@@ -1339,27 +1323,6 @@ Finder _namingApplyButton() => find.descendant(
   of: find.byType(NamingRulesSection),
   matching: find.widgetWithText(FilledButton, '应用'),
 );
-
-/// 取按钮里真正**画底色与边框**的那层 `Material`。
-///
-/// `FilledButton` / `OutlinedButton` 最外层是 `_InputPadding` 撑出来的点击热区
-/// (桌面端至少 40 高)，量最外层永远看不出与输入框的差 —— 要量里面那一层。
-Finder _buttonMaterial(Finder button) {
-  final Finder material = find.descendant(
-    of: button,
-    matching: find.byType(Material),
-  );
-  expect(material, findsOneWidget, reason: '一个按钮里只应有一层画底色与边框的 Material');
-  return material;
-}
-
-/// 取按钮真正**画出来**的高度 (与输入框对照用)。
-double _paintedButtonHeight(WidgetTester tester, Finder button) =>
-    tester.getSize(_buttonMaterial(button)).height;
-
-/// 取按钮真正**画出来**的宽度 (并列的两个按钮等宽用)。
-double _paintedButtonWidth(WidgetTester tester, Finder button) =>
-    tester.getSize(_buttonMaterial(button)).width;
 
 /// 取媒体库行前面那个文件夹图标的颜色。
 Color _folderIconColor(WidgetTester tester) {

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:local_media_center/models/media_episode.dart';
+import 'package:local_media_center/models/naming_rules.dart';
 import 'package:local_media_center/services/episode_name_parser.dart';
 
 /// 文件名同样取自真实媒体库。
@@ -231,6 +232,19 @@ void main() {
         '11.5',
         '12',
       ]);
+    });
+  });
+
+  group('兜底判据写坏时', () {
+    test('没有捕获组的兜底写法不会凑出一个畸形集数', () {
+      // 以前兜底没捕获组时拿 group(0) 凑数：`第01话` 整段被当成集数，标签变成
+      // 「第 第01话 集」。判据表的校验会拦住这种写法，手改配置绕过校验时靠这里兜。
+      final EpisodeNameParser broken = EpisodeNameParser(
+        rules: const NamingRules(episodeFallbackPatterns: <String>[r'第\d+话']),
+      );
+      final MediaEpisode episode = broken.parse(r'D:\lib\某番 第03话.mkv')!;
+      expect(episode.number, isNull);
+      expect(episode.label, isNot(contains('第 第')));
     });
   });
 

@@ -152,6 +152,16 @@ class SyncConfig {
     );
   }
 
+  /// 调试打印时把密码遮掉。
+  ///
+  /// `toJson()` 必须写全 (那是持久化)，但 `toString()` 会出现在异常、日志与
+  /// 调试输出里 —— 那里不该带凭据。
+  @override
+  String toString() =>
+      'SyncConfig(device: $deviceId, enabled: $enabled, baseUrl: $baseUrl, '
+      'username: $username, password: ${password.isEmpty ? 'empty' : '***'}, '
+      'folder: $folder, categories: ${categories.length})';
+
   /// 规范服务器地址：去空白、没写协议就当 https、补上结尾的 `/`。
   static String normalizeBaseUrl(String value) {
     final String trimmed = value.trim();

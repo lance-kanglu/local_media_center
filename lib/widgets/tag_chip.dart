@@ -9,7 +9,7 @@ Color tagColorOf(TagKind kind) {
     case TagKind.director:
       return AppTheme.accent;
     case TagKind.actor:
-      return const Color(0xFFE08BB0);
+      return AppTheme.tagActor;
     case TagKind.studio:
       return AppTheme.accentCool;
     case TagKind.group:
@@ -17,9 +17,9 @@ Color tagColorOf(TagKind kind) {
     case TagKind.other:
       return AppTheme.textSecondary;
     case TagKind.spec:
-      return const Color(0xFFB9C2CF);
+      return AppTheme.tagSpec;
     case TagKind.language:
-      return const Color(0xFFB08BE8);
+      return AppTheme.tagLanguage;
     case TagKind.unknown:
       return AppTheme.textSecondary;
   }

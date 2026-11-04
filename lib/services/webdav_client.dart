@@ -80,7 +80,7 @@ class WebDavClient implements DavTransport {
   WebDavClient({
     required Uri baseUri,
     this.username = '',
-    this.password = '',
+    String password = '',
     this.pinnedCertificateSha256 = '',
     this.connectTimeout = const Duration(seconds: 5),
     this.totalTimeout = const Duration(seconds: 15),
@@ -97,7 +97,8 @@ class WebDavClient implements DavTransport {
   final Uri baseUri;
 
   final String username;
-  final String password;
+
+  // 应用密码**不留字段**：认证头在构造时就算好了，留着它只会随调试打印漏出去。
 
   /// 上次信任的证书指纹 (SHA-256，小写十六进制)。空串表示还没信任过。
   final String pinnedCertificateSha256;

@@ -117,6 +117,19 @@ class AppTheme {
 
   static const Color textSecondary = Color(0xFF9BA6B4);
 
+  /// 海报标题在「没悬停 / 没聚焦」时的颜色：比 [textPrimary] 暗一档，
+  /// 于是悬停时提亮的那一下看得出来，又不至于像停用色那样发灰。
+  static const Color posterTitleMuted = Color(0xFFDDE3EB);
+
+  /// 标签胶囊里 `TagKind.actor` / `TagKind.language` / `TagKind.spec` 三支色。
+  ///
+  /// 它们只在标签胶囊上出现，但必须与 `accent` / `accentCool` / `okColor` 一起
+  /// 留在调色板里 —— 以前散在 `tag_chip.dart` 里手写十六进制，改主题时漏改一处
+  /// 就是一排撞色的胶囊。
+  static const Color tagActor = Color(0xFFE08BB0);
+  static const Color tagLanguage = Color(0xFFB08BE8);
+  static const Color tagSpec = Color(0xFFB9C2CF);
+
   static const Color divider = Color(0xFF232A36);
 
   /// 一行里带边框 / 带底色控件的统一高度 (输入框、按钮、排序下拉都用它)。

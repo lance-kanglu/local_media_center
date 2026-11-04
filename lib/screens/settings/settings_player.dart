@@ -165,70 +165,7 @@ class _PlayerSectionState extends State<PlayerSection> {
           ),
         ],
         const SizedBox(height: 14),
-        Row(
-          children: <Widget>[
-            Expanded(
-              child: ControlTextField(
-                fieldKey: const ValueKey<String>('mpv-path-input'),
-                controller: _mpvController,
-                decoration: const InputDecoration(
-                  hintText: r'例如 C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
-                ),
-                onSubmitted: state.player.setMpvPath,
-              ),
-            ),
-            const SizedBox(width: 10),
-            // 三个按钮都套进与输入框等高的槽里：Material 按钮在桌面端密度下只画到
-            // 32，比输入框矮 4 像素，见 AppTheme.controlHeight。宽度不钉 —— 三个
-            // 按钮各按自己的文案撑开，`ControlSlot` 只统一高度 (v1.25 起撤掉了
-            // 原先给「浏览」与「应用」钉的同一个宽度)。
-            //
-            // 顺序是「自动 → 浏览 → 应用」：前两个都是描边按钮 (同一档样式)，
-            // 只有「应用」是填充的主按钮，靠右收尾。
-            ControlSlot(
-              child: OutlinedButton(
-                onPressed: () async {
-                  _mpvController.clear();
-                  await state.player.setMpvPath('');
-                },
-                child: const Text(
-                  '自动',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            ControlSlot(
-              child: OutlinedButton(
-                onPressed: () async {
-                  final String? picked = await pickMpvExecutable(context);
-                  if (picked == null || !context.mounted) {
-                    return;
-                  }
-                  _mpvController.text = picked;
-                  await state.player.setMpvPath(picked);
-                },
-                child: const Text(
-                  '浏览',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            ControlSlot(
-              child: FilledButton(
-                onPressed: () => state.player.setMpvPath(_mpvController.text),
-                child: const Text(
-                  '应用',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-          ],
-        ),
+        _mpvPathRow(context, state),
         const SizedBox(height: 18),
         const Divider(height: 1),
         const SizedBox(height: 8),
@@ -251,65 +188,141 @@ class _PlayerSectionState extends State<PlayerSection> {
           onChanged: state.player.setAutoLoadSubtitles,
         ),
         const SizedBox(height: 8),
-        Row(
-          children: <Widget>[
-            // 标题 + 说明写在左侧一列，与上面两行开关同一个排法。
-            SizedBox(
-              width: 220,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    '字幕文件夹名',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: settings.autoLoadSubtitles
-                          ? AppTheme.textPrimary
-                          : AppTheme.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '相对视频目录，默认 '
-                    '${AppSettings.defaultSubtitleFolderName}。',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      height: 1.5,
-                      color: AppTheme.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            // 输入框吃掉剩下的宽度 (右边留给「应用」)，于是这一行的「应用」右缘与
-            // 上面那一行最后的「应用」右缘齐平。
-            Expanded(
-              child: ControlTextField(
-                fieldKey: const ValueKey<String>('subtitle-folder-input'),
-                controller: _subtitleFolderController,
-                enabled: settings.autoLoadSubtitles,
-                decoration: InputDecoration(
-                  hintText: AppSettings.defaultSubtitleFolderName,
-                  isDense: true,
-                ),
-                onSubmitted: (String value) => _applySubtitleFolder(state),
-              ),
-            ),
-            const SizedBox(width: 10),
-            ControlSlot(
-              child: OutlinedButton(
-                onPressed: settings.autoLoadSubtitles
-                    ? () => _applySubtitleFolder(state)
-                    : null,
-                child: const Text('应用'),
-              ),
-            ),
-          ],
-        ),
+        _subtitleRow(state, settings),
         const SizedBox(height: 14),
         const _ResumeNotice(mpv: true),
+      ],
+    );
+  }
+
+  /// mpv 的路径行：输入框 + 「自动 / 浏览 / 应用」三个按钮。
+  ///
+  /// 从 [_mpvSettings] 里拆出来的：那一档把「路径、全屏、字幕」三段写在一个
+  /// build 里，改字幕就得在路径行的按钮堆里找位置。
+  Widget _mpvPathRow(BuildContext context, AppState state) {
+    return Row(
+      children: <Widget>[
+        Expanded(
+          child: ControlTextField(
+            fieldKey: const ValueKey<String>('mpv-path-input'),
+            controller: _mpvController,
+            decoration: const InputDecoration(
+              hintText: r'例如 C:\ProgramData\chocolatey\lib\mpvio.install\tools\mpv.exe',
+            ),
+            onSubmitted: state.player.setMpvPath,
+          ),
+        ),
+        const SizedBox(width: 10),
+        // 三个按钮都套进与输入框等高的槽里：Material 按钮在桌面端密度下只画到
+        // 32，比输入框矮 4 像素，见 AppTheme.controlHeight。宽度不钉 —— 三个
+        // 按钮各按自己的文案撑开，`ControlSlot` 只统一高度 (v1.25 起撤掉了
+        // 原先给「浏览」与「应用」钉的同一个宽度)。
+        //
+        // 顺序是「自动 → 浏览 → 应用」：前两个都是描边按钮 (同一档样式)，
+        // 只有「应用」是填充的主按钮，靠右收尾。
+        ControlSlot(
+          child: OutlinedButton(
+            onPressed: () async {
+              _mpvController.clear();
+              await state.player.setMpvPath('');
+            },
+            child: const Text(
+              '自动',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        ControlSlot(
+          child: OutlinedButton(
+            onPressed: () async {
+              final String? picked = await pickMpvExecutable(context);
+              if (picked == null || !context.mounted) {
+                return;
+              }
+              _mpvController.text = picked;
+              await state.player.setMpvPath(picked);
+            },
+            child: const Text(
+              '浏览',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        ControlSlot(
+          child: FilledButton(
+            onPressed: () => state.player.setMpvPath(_mpvController.text),
+            child: const Text(
+              '应用',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// 字幕文件夹名那一行：名称 + 说明 + 输入框 + 「应用」。
+  Widget _subtitleRow(AppState state, AppSettings settings) {
+    return Row(
+      children: <Widget>[
+        // 标题 + 说明写在左侧一列，与上面两行开关同一个排法。
+        SizedBox(
+          width: 220,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Text(
+                '字幕文件夹名',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: settings.autoLoadSubtitles
+                      ? AppTheme.textPrimary
+                      : AppTheme.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '相对视频目录，默认 '
+                '${AppSettings.defaultSubtitleFolderName}。',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  height: 1.5,
+                  color: AppTheme.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+        // 输入框吃掉剩下的宽度 (右边留给「应用」)，于是这一行的「应用」右缘与
+        // 上面那一行最后的「应用」右缘齐平。
+        Expanded(
+          child: ControlTextField(
+            fieldKey: const ValueKey<String>('subtitle-folder-input'),
+            controller: _subtitleFolderController,
+            enabled: settings.autoLoadSubtitles,
+            decoration: InputDecoration(
+              hintText: AppSettings.defaultSubtitleFolderName,
+              isDense: true,
+            ),
+            onSubmitted: (String value) => _applySubtitleFolder(state),
+          ),
+        ),
+        const SizedBox(width: 10),
+        ControlSlot(
+          child: OutlinedButton(
+            onPressed: settings.autoLoadSubtitles
+                ? () => _applySubtitleFolder(state)
+                : null,
+            child: const Text('应用'),
+          ),
+        ),
       ],
     );
   }

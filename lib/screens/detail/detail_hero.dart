@@ -200,6 +200,9 @@ class DetailHero extends StatelessWidget {
                         await Clipboard.setData(
                           ClipboardData(text: entry.dirPath),
                         );
+                        if (!context.mounted) {
+                          return;
+                        }
                         messenger.showSnackBar(
                           const SnackBar(content: Text('已复制目录路径')),
                         );
@@ -266,32 +269,62 @@ class DetailHero extends StatelessWidget {
 ///
 /// 宽度用按钮自己的文字样式现量 (按钮的 `Material` 会把 `textStyle` 落成
 /// `DefaultTextStyle`)，所以换字体、改字号、用户放大文字都跟着走，不写死像素。
-class _ResumeLabel extends StatelessWidget {
+class _ResumeLabel extends StatefulWidget {
   const _ResumeLabel({required this.episode});
 
   final MediaEpisode episode;
 
   /// 常态文案：有集数时就是「续播 第 N 集」；没有集数的作品 (单体视频、剧场版)
   /// 没有这一档，按「第 01 集」算 —— 它只用来量宽度，不会显示出来。
-  String get _baseText => '续播 第 ${episode.number ?? '01'} 集';
+  String get baseText => '续播 第 ${episode.number ?? '01'} 集';
 
   @override
-  Widget build(BuildContext context) {
+  State<_ResumeLabel> createState() => _ResumeLabelState();
+}
+
+class _ResumeLabelState extends State<_ResumeLabel> {
+  /// 量出来的上限宽度。
+  ///
+  /// 量一次要建一个 `TextPainter` 并 layout 一整行字，而详情页每次悬停换封面都会
+  /// 重建这一行 —— 以前每次 build 都重新量。样式与文字缩放都从 inherited widget
+  /// 来，所以在 [didChangeDependencies] 里量一次就够；换集时 [didUpdateWidget]
+  /// 再量。
+  double? _maxWidth;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _measure();
+  }
+
+  @override
+  void didUpdateWidget(_ResumeLabel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.baseText != widget.baseText) {
+      _measure();
+    }
+  }
+
+  void _measure() {
     final TextPainter painter = TextPainter(
       text: TextSpan(
-        text: _baseText,
+        text: widget.baseText,
         style: DefaultTextStyle.of(context).style,
       ),
       maxLines: 1,
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
     )..layout();
-    final double maxWidth = painter.width * _kResumeLabelMaxFactor;
+    _maxWidth = painter.width * _kResumeLabelMaxFactor;
     painter.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
+      constraints: BoxConstraints(maxWidth: _maxWidth ?? double.infinity),
       child: Text(
-        '续播 ${episode.label}',
+        '续播 ${widget.episode.label}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),

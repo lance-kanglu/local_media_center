@@ -187,7 +187,13 @@ class EpisodeNameParser {
         if (hit == null) {
           continue;
         }
-        final String captured = NamingRules.groupOf(hit, 1) ?? hit.group(0)!;
+        // 只认捕获组 1：`group(0)` 是整段匹配 (`第01话`)，拿它当集会写出
+        // 「第 第01话 集」这种畸形标签。判据表的校验保证每条兜底写法都有捕获组，
+        // 这里再挡一次是防手改配置绕过校验。
+        final String? captured = NamingRules.groupOf(hit, 1);
+        if (captured == null || captured.isEmpty) {
+          continue;
+        }
         number = captured.padLeft(2, '0');
         numberValue = _numericValue(captured);
         break;

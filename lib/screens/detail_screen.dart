@@ -239,29 +239,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   ),
                 if (entry.covers.length > 1)
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(28, 26, 28, 0),
-                      child: CoverStrip(
-                        entry: entry,
-                        activeIndex: currentCover,
-                        // 点缩略图：先把预览换成这张 (点按不产生键盘焦点上报，要立刻换)，
-                        // 再把「当前封面 ↔ 选集」的选中态落到它覆盖的第一集；随后滚过去
-                        // 并请求焦点，键盘接着从那儿走。
-                        onTap: (int coverIndex) {
-                          final int? first = entry.firstEpisodeOfCover(
-                            coverIndex,
-                          );
-                          if (first != null && first < episodes.length) {
-                            _selectEpisode(coverIndex, episodes[first].path);
-                          } else {
-                            _pointAt(coverIndex);
-                          }
-                          _scrollToEpisode(episodes, first);
-                        },
-                      ),
-                    ),
-                  ),
+                  _coverStripSliver(entry, currentCover, episodes),
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(28, 30, 28, 12),
@@ -276,58 +254,89 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   )
                 else
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(28, 0, 28, 40),
-                    sliver: SliverGrid(
-                      key: _gridKey,
-                      gridDelegate:
-                          const SliverGridDelegateWithMaxCrossAxisExtent(
-                            maxCrossAxisExtent: 268,
-                            mainAxisExtent: 58,
-                            crossAxisSpacing: 12,
-                            mainAxisSpacing: 10,
-                          ),
-                      delegate: SliverChildBuilderDelegate(
-                        (BuildContext context, int i) => EpisodeTile(
-                          // 按集身份而不是下标：换版本后第 i 格是另一集，按下标
-                          // 接盘会把悬停态、播放图标动画与焦点一起交给它。
-                          key: ValueKey<String>(episodes[i].path),
-                          episode: episodes[i],
-                          watched: state.watched.isWatched(episodes[i]),
-                          selected: _selectedEpisodePath == episodes[i].path,
-                          onToggleWatched: () => _toggleWatched(
-                            context,
-                            state,
-                            series,
-                            episodes[i],
-                          ),
-                          focusNode: _focusNodeFor(episodes[i]),
-                          onFocusChanged: (bool focused) {
-                            // 没有封面的入口给 null：保持现状就好，不换预览。
-                            final int? coverIndex = entry.coverIndexForEpisode(
-                              i,
-                            );
-                            if (focused && coverIndex != null) {
-                              // 键盘聚焦哪一集，选中态也跟着走，两圈环落在同一处。
-                              _selectEpisode(coverIndex, episodes[i].path);
-                            }
-                          },
-                          onTap: () => _play(
-                            context,
-                            state,
-                            series,
-                            <MediaEpisode>[episodes[i]],
-                            episodes[i].label,
-                          ),
-                        ),
-                        childCount: episodes.length,
-                      ),
-                    ),
-                  ),
+                  _episodeGridSliver(context, state, series, entry, episodes),
               ],
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// 封面条那一屏：点缩略图就把预览与「当前封面 ↔ 选集」的选中态一起挪过去。
+  ///
+  /// 拆出来是为了让 [build] 只留「哪几块、什么顺序」，各块内部细节留在自己那一块里。
+  Widget _coverStripSliver(
+    MediaEntry entry,
+    int currentCover,
+    List<MediaEpisode> episodes,
+  ) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(28, 26, 28, 0),
+        child: CoverStrip(
+          entry: entry,
+          activeIndex: currentCover,
+          // 点缩略图：先把预览换成这张 (点按不产生键盘焦点上报，要立刻换)，
+          // 再把「当前封面 ↔ 选集」的选中态落到它覆盖的第一集；随后滚过去
+          // 并请求焦点，键盘接着从那儿走。
+          onTap: (int coverIndex) {
+            final int? first = entry.firstEpisodeOfCover(coverIndex);
+            if (first != null && first < episodes.length) {
+              _selectEpisode(coverIndex, episodes[first].path);
+            } else {
+              _pointAt(coverIndex);
+            }
+            _scrollToEpisode(episodes, first);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// 选集网格：每格按「集身份」建 key，悬停态、播放图标动画与焦点都跟着那一集走。
+  Widget _episodeGridSliver(
+    BuildContext context,
+    AppState state,
+    MediaSeries series,
+    MediaEntry entry,
+    List<MediaEpisode> episodes,
+  ) {
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(28, 0, 28, 40),
+      sliver: SliverGrid(
+        key: _gridKey,
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 268,
+          mainAxisExtent: 58,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 10,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (BuildContext context, int i) => EpisodeTile(
+            // 按集身份而不是下标：换版本后第 i 格是另一集，按下标
+            // 接盘会把悬停态、播放图标动画与焦点一起交给它。
+            key: ValueKey<String>(episodes[i].path),
+            episode: episodes[i],
+            watched: state.watched.isWatched(episodes[i]),
+            selected: _selectedEpisodePath == episodes[i].path,
+            onToggleWatched: () =>
+                _toggleWatched(context, state, series, episodes[i]),
+            focusNode: _focusNodeFor(episodes[i]),
+            onFocusChanged: (bool focused) {
+              // 没有封面的入口给 null：保持现状就好，不换预览。
+              final int? coverIndex = entry.coverIndexForEpisode(i);
+              if (focused && coverIndex != null) {
+                // 键盘聚焦哪一集，选中态也跟着走，两圈环落在同一处。
+                _selectEpisode(coverIndex, episodes[i].path);
+              }
+            },
+            onTap: () => _play(context, state, series, <MediaEpisode>[
+              episodes[i],
+            ], episodes[i].label),
+          ),
+          childCount: episodes.length,
+        ),
       ),
     );
   }
@@ -501,6 +510,11 @@ class _DetailScreenState extends State<DetailScreen> {
       episodes,
       episodeLabel: label,
     );
+    // 拉起播放器是长 await：等回来时用户可能已经退出详情页了。这时再弹提示，
+    // 就是给一个已经不在眼前的页面报信 —— 直接丢掉。
+    if (!mounted) {
+      return;
+    }
     if (!result.ok && result.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(result.message!)));
     }
@@ -515,6 +529,9 @@ class _DetailScreenState extends State<DetailScreen> {
   ) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
     final PlayResult result = await state.player.playFrom(series, resume);
+    if (!mounted) {
+      return;
+    }
     if (!result.ok && result.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(result.message!)));
     }
@@ -535,6 +552,9 @@ class _DetailScreenState extends State<DetailScreen> {
       episode,
       label: '${series.title} · ${episode.label}',
     );
+    if (!mounted) {
+      return;
+    }
     if (result == WatchedToggleResult.unreadable) {
       messenger.showSnackBar(
         const SnackBar(content: Text('读不出这个视频文件，无法标记已看完')),

@@ -139,24 +139,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  /// 取搜索输入框真正画出来的高度。
+  /// 顶部工具条上那个搜索框真正画出来的高度。
   ///
-  /// `InputDecorator` 自己的盒子会被外层 `SizedBox` 撑到 36，但画底色与边框的
-  /// 是它内部一个 `CustomPaint`，高度只按「内容高度」算 —— 量 `InputDecorator`
-  /// 的尺寸看不出问题，必须量这个 `CustomPaint`。顶部工具条上现在有两个
-  /// `InputDecorator` (搜索框与排序下拉)，按 `TextField` 收窄到搜索框那一个。
-  double paintedFieldHeight(WidgetTester tester) {
-    final Finder decorator = find.descendant(
+  /// 工具条上有两个 `InputDecorator` (搜索框与排序下拉)，按 `TextField` 收窄。
+  double searchFieldHeight(WidgetTester tester) => paintedFieldHeight(
+    tester,
+    find.descendant(
       of: find.byType(TextField),
       matching: find.byType(InputDecorator),
-    );
-    final Finder paint = find.descendant(
-      of: decorator,
-      matching: find.byType(CustomPaint),
-    );
-    expect(paint, findsOneWidget, reason: '常态下输入框里只应有一个画底色与边框的 CustomPaint');
-    return tester.getSize(paint).height;
-  }
+    ),
+  );
 
   testWidgets('顶部工具条的搜索框与排序下拉等高，框内内容垂直居中', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
@@ -172,7 +164,7 @@ void main() {
     final Finder dropdown = find.byType(DropdownButton<SortMode>);
     final double sortHeight = tester.getSize(dropdown).height;
     expect(sortHeight, AppTheme.controlHeight);
-    expect(paintedFieldHeight(tester), sortHeight);
+    expect(searchFieldHeight(tester), sortHeight);
 
     // 提示文字与放大镜图标要和整个输入框同心中，不能贴在 36 里的上 28。
     final double fieldCenter = tester.getCenter(find.byType(TextField)).dy;
@@ -331,20 +323,6 @@ void main() {
       findsOneWidget,
     );
   });
-
-  /// 取按钮真正**画出来**的高度。
-  ///
-  /// 与输入框那条教训同理：`FilledButton` / `OutlinedButton` 最外层是 `_InputPadding`
-  /// 撑出来的点击热区 (桌面端至少 40 高)，三个按钮都会被它夹成同一个数，量最外层看不出
-  /// 高矮不齐 —— 必须量里面那层真正画底色与边框的 `Material`。
-  double paintedButtonHeight(WidgetTester tester, Finder button) {
-    final Finder material = find.descendant(
-      of: button,
-      matching: find.byType(Material),
-    );
-    expect(material, findsOneWidget, reason: '一个按钮里只应有一层画底色与边框的 Material');
-    return tester.getSize(material).height;
-  }
 
   testWidgets('详情页操作按钮等高，不随各自的图标尺寸变化', (WidgetTester tester) async {
     final AppState state = await bootState(tester);

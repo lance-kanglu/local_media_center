@@ -78,9 +78,10 @@ class StoragePermissionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(kPagePadding, 8, kPagePadding, 8),
-      decoration: const BoxDecoration(
-        color: Color(0x14E5A00D),
-        border: Border(bottom: BorderSide(color: AppTheme.divider)),
+      // 琥珀金的一层淡底：8% 透明度是 `0x14` alpha 的口径，别手写十六进制。
+      decoration: BoxDecoration(
+        color: AppTheme.accent.withValues(alpha: 0.08),
+        border: const Border(bottom: BorderSide(color: AppTheme.divider)),
       ),
       child: Row(
         children: <Widget>[

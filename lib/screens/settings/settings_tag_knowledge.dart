@@ -31,17 +31,23 @@ TooltipTriggerMode tagTooltipTriggerMode() {
 
 /// 标签归类栏。
 enum _TagBucket {
-  unknown('未知'),
-  director('导演'),
-  actor('主演'),
-  studio('制作公司'),
-  group('压制 / 字幕组'),
-  other('其他');
+  unknown('未知', '', '媒体库里还没有需要归类的标签'),
+  director('导演', 'director', '还没有导演，从「未知」栏拖过来'),
+  actor('主演', 'actor', '还没有主演，从「未知」栏拖过来'),
+  studio('制作公司', 'studio', '还没有制作公司，从左边拖过来'),
+  group('压制 / 字幕组', 'group', '还没有压制 / 字幕组，从左边拖过来'),
+  other('其他', 'other', '还没有其他标签，从「未知」栏拖过来');
 
-  const _TagBucket(this.label);
+  const _TagBucket(this.label, this.wire, this.emptyHint);
 
   /// 中文栏名，标题与提示文案共用。
   final String label;
+
+  /// 控件 key 里用的英文名 (`tag-<wire>-input` / `tag-<wire>-add`)；「未知」栏没有输入行。
+  final String wire;
+
+  /// 这一栏没有标签时显示的那句话。
+  final String emptyHint;
 }
 
 /// 标签知识的编辑区：把扫描到的标签拖进五个归类栏。
@@ -123,116 +129,81 @@ class _TagKnowledgeSectionState extends State<TagKnowledgeSection> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: _TagPool(
-                  bucket: _TagBucket.unknown,
-                  entries: state.library.unknownTags,
-                  emptyHint: '媒体库里还没有需要归类的标签',
-                  enabled: enabled,
-                  onAccept: (String tag) =>
-                      _move(state, tag, _TagBucket.unknown),
-                ),
-              ),
+              _pool(state, knowledge, _TagBucket.unknown, seen, enabled),
               const SizedBox(width: 14),
-              Expanded(
-                child: _TagPool(
-                  bucket: _TagBucket.studio,
-                  entries: knowledge.studios,
-                  emptyHint: '还没有制作公司，从左边拖过来',
-                  seenTags: seen,
-                  enabled: enabled,
-                  onAccept: (String tag) =>
-                      _move(state, tag, _TagBucket.studio),
-                  onRemove: (String tag) =>
-                      _move(state, tag, _TagBucket.unknown),
-                  controller: _studioController,
-                  inputKey: const ValueKey<String>('tag-studio-input'),
-                  addButtonKey: const ValueKey<String>('tag-studio-add'),
-                  onAdded: (String value) =>
-                      _add(state, value, _TagBucket.studio),
-                ),
-              ),
+              _pool(state, knowledge, _TagBucket.studio, seen, enabled),
               const SizedBox(width: 14),
-              Expanded(
-                child: _TagPool(
-                  bucket: _TagBucket.group,
-                  entries: knowledge.groups,
-                  emptyHint: '还没有压制 / 字幕组，从左边拖过来',
-                  seenTags: seen,
-                  enabled: enabled,
-                  onAccept: (String tag) => _move(state, tag, _TagBucket.group),
-                  onRemove: (String tag) =>
-                      _move(state, tag, _TagBucket.unknown),
-                  controller: _groupController,
-                  inputKey: const ValueKey<String>('tag-group-input'),
-                  addButtonKey: const ValueKey<String>('tag-group-add'),
-                  onAdded: (String value) =>
-                      _add(state, value, _TagBucket.group),
-                ),
-              ),
+              _pool(state, knowledge, _TagBucket.group, seen, enabled),
             ],
           ),
           const SizedBox(height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Expanded(
-                child: _TagPool(
-                  bucket: _TagBucket.director,
-                  entries: knowledge.directors,
-                  emptyHint: '还没有导演，从「未知」栏拖过来',
-                  seenTags: seen,
-                  enabled: enabled,
-                  onAccept: (String tag) =>
-                      _move(state, tag, _TagBucket.director),
-                  onRemove: (String tag) =>
-                      _move(state, tag, _TagBucket.unknown),
-                  controller: _directorController,
-                  inputKey: const ValueKey<String>('tag-director-input'),
-                  addButtonKey: const ValueKey<String>('tag-director-add'),
-                  onAdded: (String value) =>
-                      _add(state, value, _TagBucket.director),
-                ),
-              ),
+              _pool(state, knowledge, _TagBucket.director, seen, enabled),
               const SizedBox(width: 14),
-              Expanded(
-                child: _TagPool(
-                  bucket: _TagBucket.actor,
-                  entries: knowledge.actors,
-                  emptyHint: '还没有主演，从「未知」栏拖过来',
-                  seenTags: seen,
-                  enabled: enabled,
-                  onAccept: (String tag) => _move(state, tag, _TagBucket.actor),
-                  onRemove: (String tag) =>
-                      _move(state, tag, _TagBucket.unknown),
-                  controller: _actorController,
-                  inputKey: const ValueKey<String>('tag-actor-input'),
-                  addButtonKey: const ValueKey<String>('tag-actor-add'),
-                  onAdded: (String value) =>
-                      _add(state, value, _TagBucket.actor),
-                ),
-              ),
+              _pool(state, knowledge, _TagBucket.actor, seen, enabled),
               const SizedBox(width: 14),
-              Expanded(
-                child: _TagPool(
-                  bucket: _TagBucket.other,
-                  entries: knowledge.others,
-                  emptyHint: '还没有其他标签，从「未知」栏拖过来',
-                  seenTags: seen,
-                  enabled: enabled,
-                  onAccept: (String tag) => _move(state, tag, _TagBucket.other),
-                  onRemove: (String tag) =>
-                      _move(state, tag, _TagBucket.unknown),
-                  controller: _otherController,
-                  inputKey: const ValueKey<String>('tag-other-input'),
-                  addButtonKey: const ValueKey<String>('tag-other-add'),
-                  onAdded: (String value) =>
-                      _add(state, value, _TagBucket.other),
-                ),
-              ),
+              _pool(state, knowledge, _TagBucket.other, seen, enabled),
             ],
           ),
         ],
+      ),
+    );
+  }
+
+  /// 一栏的完整配置：六栏只有「哪一类、空态文案」不同，其余全是同一套接线。
+  ///
+  /// 以前六份 `_TagPool(...)` 各写一遍 (每份十来个参数，共约 120 行)，加一栏或改
+  /// 一个回调就得六处同时改、漏一处就是某一栏拖不动。这里按 [bucket] 查表接线，
+  /// 控件本身仍是 [_TagPool]。
+  Widget _pool(
+    AppState state,
+    TagKnowledge knowledge,
+    _TagBucket bucket,
+    Set<String>? seen,
+    bool enabled,
+  ) {
+    final bool unclassified = bucket == _TagBucket.unknown;
+    final List<String> entries = switch (bucket) {
+      _TagBucket.unknown => state.library.unknownTags,
+      _TagBucket.director => knowledge.directors,
+      _TagBucket.actor => knowledge.actors,
+      _TagBucket.studio => knowledge.studios,
+      _TagBucket.group => knowledge.groups,
+      _TagBucket.other => knowledge.others,
+    };
+    final TextEditingController? controller = switch (bucket) {
+      _TagBucket.unknown => null,
+      _TagBucket.director => _directorController,
+      _TagBucket.actor => _actorController,
+      _TagBucket.studio => _studioController,
+      _TagBucket.group => _groupController,
+      _TagBucket.other => _otherController,
+    };
+    return Expanded(
+      child: _TagPool(
+        bucket: bucket,
+        entries: entries,
+        emptyHint: bucket.emptyHint,
+        // 「未知」栏不看扫描结果：它装的就是扫描出来但还没归类的标签。
+        seenTags: unclassified ? null : seen,
+        enabled: enabled,
+        onAccept: (String tag) => _move(state, tag, bucket),
+        // 「未知」栏没有小叉；其余栏的「移除」就是挪回未知。
+        onRemove: unclassified
+            ? null
+            : (String tag) => _move(state, tag, _TagBucket.unknown),
+        controller: controller,
+        inputKey: unclassified
+            ? null
+            : ValueKey<String>('tag-${bucket.wire}-input'),
+        addButtonKey: unclassified
+            ? null
+            : ValueKey<String>('tag-${bucket.wire}-add'),
+        onAdded: unclassified
+            ? null
+            : (String value) => _add(state, value, bucket),
       ),
     );
   }
@@ -647,6 +618,9 @@ class _TagPill extends StatelessWidget {
             const SizedBox(width: 4),
             Tooltip(
               message: '从名单里移除 $text',
+              // 触摸端 Tooltip 会吃长按，与外面那层拖拽抢手势：
+              // 想拖标签却只弹出提示，小叉这一小块尤其明显。
+              triggerMode: tagTooltipTriggerMode(),
               child: GestureDetector(
                 // opaque：小叉自己吃掉点击，别让它继续冒泡成「点击标签去搜索」。
                 behavior: HitTestBehavior.opaque,

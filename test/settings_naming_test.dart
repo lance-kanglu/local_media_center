@@ -109,14 +109,6 @@ void main() {
     TextStyle renderedStyle(Finder text) =>
         tester.renderObject<RenderParagraph>(text).text.style!;
 
-    // 取控件真正**画出来**的高度：`InputDecorator` 内部画底色与边框的那个 CustomPaint
-    // (量 `InputDecorator` 自己的盒子看不出问题，见 settings_screen_test)。
-    double paintedHeight(Finder target) => tester
-        .getSize(
-          find.descendant(of: target, matching: find.byType(CustomPaint)),
-        )
-        .height;
-
     // 下拉本体是 `DropdownButtonFormField` 里那个 `DropdownButton`：按它定位，
     // 「换了控件」与「只是样子不对」两种回归都能落在同一组断言上。
     final Finder dropdown = find.byType(DropdownButton<TitleSplitPolicy>);
@@ -183,10 +175,10 @@ void main() {
       findsOneWidget,
       reason: '下拉自带的浅灰下划线要关掉，外观交给输入框那套',
     );
-    expect(paintedHeight(dropdown), AppTheme.controlHeight);
+    expect(paintedFieldHeight(tester, dropdown), AppTheme.controlHeight);
     expect(
-      paintedHeight(dropdown),
-      paintedHeight(field),
+      paintedFieldHeight(tester, dropdown),
+      paintedFieldHeight(tester, field),
       reason: '与同一行的输入框画出来一样高',
     );
 

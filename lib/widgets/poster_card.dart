@@ -148,7 +148,7 @@ class PosterCard extends StatelessWidget {
                           fontWeight: FontWeight.w600,
                           color: highlighted
                               ? AppTheme.textPrimary
-                              : const Color(0xFFDDE3EB),
+                              : AppTheme.posterTitleMuted,
                         ),
                       ),
                     ),
@@ -302,28 +302,38 @@ class _PlayButtonState extends State<_PlayButton> {
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          width: 54,
-          height: 54,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _hovered
-                ? AppTheme.accent
-                : AppTheme.accent.withValues(alpha: 0.92),
-            boxShadow: <BoxShadow>[
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.5),
-                blurRadius: 16,
+      // 悬停时给一句提示；`Semantics` 把「图标 + 手势」说成一个按钮，
+      // 读屏软件与键盘用户都能听出这里能播。触摸端这个按钮根本不出现
+      // (它在悬停 / 键盘聚焦时才画)，所以 Tooltip 不会与海报的长按即播抢手势。
+      child: Tooltip(
+        message: '播放',
+        child: Semantics(
+          button: true,
+          label: '播放',
+          child: GestureDetector(
+            onTap: widget.onTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: 54,
+              height: 54,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: _hovered
+                    ? AppTheme.accent
+                    : AppTheme.accent.withValues(alpha: 0.92),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    blurRadius: 16,
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: const Icon(
-            Icons.play_arrow_rounded,
-            size: 34,
-            color: Color(0xFF1A1206),
+              child: const Icon(
+                Icons.play_arrow_rounded,
+                size: 34,
+                color: Color(0xFF1A1206),
+              ),
+            ),
           ),
         ),
       ),

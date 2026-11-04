@@ -208,7 +208,7 @@ void main() {
         findsOneWidget,
         reason: '$key 少了 InputDecorator',
       );
-      expect(tester.getSize(field).height, AppTheme.controlHeight);
+      expect(paintedFieldHeight(tester, field), AppTheme.controlHeight);
     }
 
     expect(find.text('例如 https://dav.jianguoyun.com/dav/'), findsOneWidget);

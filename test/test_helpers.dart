@@ -194,6 +194,41 @@ Directory projectRoot() {
   return Directory.current;
 }
 
+/// 取输入框 / 下拉真正**画出来**的高度。
+///
+/// `InputDecorator` 自己的盒子只能看出「被外层撑成了多少」(36 也是外层撑的)，
+/// 画底色与边框的是它内部那个 `CustomPaint`，高度按内容算。四个套件以前各抄一份，
+/// 口径稍有出入就是「同一个控件在 A 套件量 36、在 B 套件量 28」。
+double paintedFieldHeight(WidgetTester tester, Finder field) {
+  final Finder paint = find.descendant(
+    of: field,
+    matching: find.byType(CustomPaint),
+  );
+  expect(paint, findsOneWidget, reason: '常态下输入框里只应有一个画底色与边框的 CustomPaint');
+  return tester.getSize(paint).height;
+}
+
+/// 按钮里真正画底色与边框的那层 `Material`。
+///
+/// `FilledButton` / `OutlinedButton` 最外层是 `_InputPadding` 撑出来的点击热区
+/// (桌面端至少 40 高)，量最外层永远看不出与输入框的差 —— 要量里面那一层。
+Finder buttonMaterial(Finder button) {
+  final Finder material = find.descendant(
+    of: button,
+    matching: find.byType(Material),
+  );
+  expect(material, findsOneWidget, reason: '一个按钮里只应有一层画底色与边框的 Material');
+  return material;
+}
+
+/// 按钮真正**画出来**的高度 (与输入框对照用)。
+double paintedButtonHeight(WidgetTester tester, Finder button) =>
+    tester.getSize(buttonMaterial(button)).height;
+
+/// 按钮真正**画出来**的宽度 (并列的两个按钮等宽用)。
+double paintedButtonWidth(WidgetTester tester, Finder button) =>
+    tester.getSize(buttonMaterial(button)).width;
+
 /// 把测试视口设置成指定的逻辑尺寸。
 ///
 /// 只放大 `physicalSize`、保持默认的 `devicePixelRatio`：改动 DPR 会让渲染树

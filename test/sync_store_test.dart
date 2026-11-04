@@ -177,6 +177,27 @@ void main() {
     });
   });
 
+  test('toString 不把密码打出来，但 toJson 仍要写全', () {
+    // 调试打印、异常信息里出现的是 toString；持久化靠 toJson。前者遮住，
+    // 后者一个字都不能少，否则重启后密码就没了。
+    const SyncConfig config = SyncConfig(
+      baseUrl: 'https://dav.example.com/dav/',
+      username: 'me',
+      password: 's3cret',
+      folder: 'LMC',
+    );
+    expect(config.toString(), isNot(contains('s3cret')));
+    expect(config.toString(), contains('***'));
+    expect(config.toString(), contains('https://dav.example.com/dav/'));
+    expect(config.toJson()['password'], 's3cret');
+
+    expect(
+      const SyncConfig(username: 'me').toString(),
+      contains('password: empty'),
+      reason: '没设密码时也要在打印里看得见「这一项是空的」',
+    );
+  });
+
   group('规范化', () {
     test('地址：补协议、补结尾斜杠', () {
       expect(

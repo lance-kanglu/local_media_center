@@ -135,6 +135,9 @@ Future<void> _playPreferred(
   final ResumePoint? resume = state.player.resumePointFor(series);
   if (resume != null) {
     final PlayResult resumed = await state.player.playFrom(series, resume);
+    if (!context.mounted) {
+      return;
+    }
     if (!resumed.ok && resumed.message != null) {
       messenger.showSnackBar(SnackBar(content: Text(resumed.message!)));
     }
@@ -153,6 +156,9 @@ Future<void> _playPreferred(
   final PlayResult result = await state.player.play(series, <MediaEpisode>[
     first,
   ], episodeLabel: first.label);
+  if (!context.mounted) {
+    return;
+  }
   if (!result.ok && result.message != null) {
     messenger.showSnackBar(SnackBar(content: Text(result.message!)));
   }
