@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -93,6 +94,21 @@ void main() {
       final SyncConfig loaded = await store.loadConfig();
       expect(loaded.enabled, isFalse);
       expect(loaded.baseUrl, isEmpty);
+    });
+
+    test('主文件与备份都坏掉时，从临时文件读回最后一次保存', () async {
+      // 写盘走到一半被打断的形态：主文件与备份都坏了，新内容还在 .tmp 里。
+      await store.resolveConfigFile().writeAsString('坏');
+      await File('${store.resolveConfigFile().path}.bak').writeAsString('也坏');
+      await File('${store.resolveConfigFile().path}.tmp').writeAsString(
+        jsonEncode(
+          const SyncConfig(username: 'rescued', password: 'pw').toJson(),
+        ),
+      );
+
+      final SyncConfig loaded = await store.loadConfig();
+      expect(loaded.username, 'rescued');
+      expect(loaded.password, 'pw');
     });
 
     test('分类全关与「没选过」是两回事', () async {

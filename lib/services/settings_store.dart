@@ -454,6 +454,7 @@ class SettingsLoadResult {
   const SettingsLoadResult({
     required this.settings,
     this.recoveredFromBackup = false,
+    this.recoveredFromTemp = false,
     this.fellBackToDefaults = false,
     this.tagKnowledgeReset = false,
     this.detail,
@@ -463,6 +464,9 @@ class SettingsLoadResult {
 
   /// 主文件损坏，但已成功从 `config.json.bak` 恢复。
   final bool recoveredFromBackup;
+
+  /// 主文件与备份都读不出，改从 `config.json.tmp` 恢复 (写盘走到一半的内容)。
+  final bool recoveredFromTemp;
 
   /// 主文件与备份都不可读，已按默认配置启动。
   final bool fellBackToDefaults;
@@ -474,12 +478,19 @@ class SettingsLoadResult {
   final String? detail;
 
   bool get hasNotice =>
-      recoveredFromBackup || fellBackToDefaults || tagKnowledgeReset;
+      recoveredFromBackup ||
+      recoveredFromTemp ||
+      fellBackToDefaults ||
+      tagKnowledgeReset;
 
   String get notice {
     if (recoveredFromBackup) {
       return '配置文件损坏，已从备份 (config.json.bak) 恢复。'
           '${detail == null ? '' : '原因：$detail'}';
+    }
+    if (recoveredFromTemp) {
+      return '配置文件与备份都损坏，已从上次没写完的临时文件 '
+          '(config.json.tmp) 恢复。${detail == null ? '' : '原因：$detail'}';
     }
     if (fellBackToDefaults) {
       return '配置文件无法读取，已按默认配置启动。'
@@ -497,10 +508,10 @@ class SettingsLoadResult {
 
 /// 配置读写。零第三方依赖，直接落在 `%APPDATA%` 下。
 ///
-/// 写入是三步的原子流程：先写 `config.json.tmp`，再把旧主文件挪成
-/// `config.json.bak`，最后把临时文件改名成主文件。任何一步中断，
-/// 主文件要么是旧内容、要么缺失但备份完整，读取时按
-/// 主文件 → 备份的顺序恢复，不会出现「半个 JSON」。
+/// 写入是三步的原子流程：先写 `config.json.tmp`，再把旧主文件**改名**成
+/// `config.json.bak`，最后把临时文件改名成主文件。任何一步中断，主文件要么是
+/// 旧内容、要么缺失但备份完整，读取时按「主文件 → 备份 → 临时文件」的顺序恢复：
+/// 不会出现「半个 JSON」，也不会出现「最后一次保存的内容无人认领」。
 class SettingsStore {
   const SettingsStore({this.overrideDirectory});
 
@@ -519,8 +530,15 @@ class SettingsStore {
   /// 上一版配置的备份，写盘成功后自动更新。
   File resolveBackupFile() => File('${resolveFile().path}.bak');
 
-  /// 读配置：主文件 → 备份。两者都读不出时按默认值启动并说明原因，
+  /// 写盘途中的临时文件；只在前两步都读不出时被 [load] 当成最后一手。
+  File resolveTempFile() => File('${resolveFile().path}.tmp');
+
+  /// 读配置：主文件 → 备份 → 临时文件。都读不出时按默认值启动并说明原因，
   /// 不再「静默清零」——损坏是重要信息，用户应当知情。
+  ///
+  /// 临时文件排在最后：它只在「写盘走到一半」时才有内容，正常情况下它要么不
+  /// 存在、要么与主文件同内容。主文件与备份都读不出时才轮到它 —— 那时它往往
+  /// 就是用户最后一次保存的内容。
   Future<SettingsLoadResult> load() async {
     final _ConfigRead main = await _read(resolveFile());
     if (main.settings != null) {
@@ -540,6 +558,16 @@ class SettingsStore {
       );
     }
 
+    final _ConfigRead temp = await _read(resolveTempFile());
+    if (temp.settings != null) {
+      return SettingsLoadResult(
+        settings: temp.settings!,
+        recoveredFromTemp: true,
+        tagKnowledgeReset: temp.legacyTagKnowledge,
+        detail: main.error,
+      );
+    }
+
     if (main.damaged) {
       return SettingsLoadResult(
         settings: const AppSettings(),
@@ -553,41 +581,48 @@ class SettingsStore {
 
   Future<void> save(AppSettings settings) async {
     final Directory dir = resolveDirectory();
-    await dir.create(recursive: true);
     final File file = resolveFile();
     final File backup = resolveBackupFile();
-    final File temp = File('${file.path}.tmp');
+    final File temp = resolveTempFile();
 
     const JsonEncoder encoder = JsonEncoder.withIndent('  ');
-    await temp.writeAsString(encoder.convert(settings.toJson()), flush: true);
+    try {
+      // 目录创建也在 try 里：建不出来与写不出来一样只记日志，调用方的保存链路
+      // 不该因为一个 I/O 异常被打断 (与 [FileScanCacheStore.save] 同口径)。
+      await dir.create(recursive: true);
+      await temp.writeAsString(encoder.convert(settings.toJson()), flush: true);
+    } on Object catch (error) {
+      AppLog.log('保存配置失败：$error');
+      return;
+    }
 
+    // 顺序是「主文件先改名进备份位，临时文件再顶上去」，不能反过来。
+    //
+    // 此前是「先删旧备份 → 主文件改名成备份 → 临时文件改名成主文件」：删掉旧备份
+    // 之后任何一步失败 (备份名被占、主文件被别的进程锁住)，备份已经没了，而
+    // 临时文件那次改名在「目标还在」时最容易失败，兜底的「删主文件再改名」
+    // 再失手就是主文件与备份尽失、最后一次保存只剩一个 .tmp 无人认领。
+    // 现在主文件一旦挪走，临时文件改名时目标不存在，那一步不再需要删主文件兜底；
+    // 挪不动就地中止，主文件与旧备份都原样留着。
     if (await file.exists()) {
       try {
-        if (await backup.exists()) {
-          await backup.delete();
-        }
         await file.rename(backup.path);
-      } on FileSystemException {
-        // 备份失败不阻塞保存，主文件保持原样。
+      } on Object catch (error) {
+        AppLog.log('保存配置失败 (旧配置挪不进备份位)：$error');
+        return;
       }
     }
 
     try {
       await temp.rename(file.path);
-    } on FileSystemException {
-      // 个别文件系统不支持改名覆盖目标，退回先删后改；此时主文件短暂缺失，
-      // 但备份 (或临时文件) 仍在，读取端兜得住。
-      //
-      // 兜底这一步自己也可能失败 (删除或二次改名再抛)：整段包进 try，与
-      // [FileScanCacheStore.save] 一样 save 不往调用方抛 —— 失败时内容还在
-      // 临时文件里，说一声就行。
+    } on Object catch (error) {
+      AppLog.log('保存配置失败：$error');
+      // 主文件已经挪成备份了，把它挪回来：否则每次启动都会报「从备份恢复」，
+      // 直到下一次保存成功。挪不回来也无妨，读取端有备份兜着。
       try {
-        if (await file.exists()) {
-          await file.delete();
-        }
-        await temp.rename(file.path);
-      } on Object catch (error) {
-        AppLog.log('保存配置失败：$error');
+        await backup.rename(file.path);
+      } on Object {
+        // 备份仍在原处，读取端照样能从它恢复。
       }
     }
   }

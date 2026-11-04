@@ -493,13 +493,50 @@ void main() {
     expect(backupJson['mpvPath'], r'C:\a\mpv.exe');
   });
 
-  test('兜底的先删后改再失败也不抛给调用方，临时文件留着', () async {
-    // 把 config.json 建成目录：改名到它必失败，兜底的先删后改也过不去
-    // (File.exists 对目录是 false，改名过去照样被目录挡住)。
+  test('临时文件改名失败时不抛给调用方，临时文件留着', () async {
+    // 把 config.json 建成目录：临时文件改名到它必失败 (File.exists 对目录是
+    // false，改名过去照样被目录挡住)。save 只记日志，内容还留在临时文件里。
     Directory(store.resolveFile().path).createSync();
     await store.save(const AppSettings());
-    // 临时文件还在，内容没丢；读取端有主文件 → 备份的恢复顺序兜着。
-    expect(File('${store.resolveFile().path}.tmp').existsSync(), isTrue);
+    expect(store.resolveTempFile().existsSync(), isTrue);
+    expect(store.resolveDirectory().listSync().length, 2);
+  });
+
+  test('旧配置挪不进备份位时中止保存，主文件与旧备份都原样留着', () async {
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\old\mpv.exe'));
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\keep\mpv.exe'));
+    // 把备份位占成一个目录：主文件改名过去必失败。
+    store.resolveBackupFile().deleteSync();
+    Directory(store.resolveBackupFile().path).createSync();
+
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\new\mpv.exe'));
+
+    // 顺序换成「主文件先改名进备份位」之后，这一步失败就是就地中止：
+    // 主文件没被删也不再走「先删主文件再改名」的兜底。
+    final SettingsLoadResult result = await store.load();
+    expect(result.settings.mpvPath, r'C:\keep\mpv.exe');
+    expect(result.recoveredFromBackup, isFalse);
+    expect(result.recoveredFromTemp, isFalse, reason: '主文件还在，轮不到临时文件');
+    expect(store.resolveTempFile().existsSync(), isTrue);
+  });
+
+  test('主文件与备份都损坏时，从临时文件恢复最后一次保存', () async {
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\old\mpv.exe'));
+    await store.save(const AppSettings().copyWith(mpvPath: r'C:\keep\mpv.exe'));
+    // 模拟「写到一半被打断」：主文件与备份都坏了，临时文件里是新写的那份。
+    store.resolveFile().writeAsStringSync('garbage');
+    store.resolveBackupFile().writeAsStringSync('also garbage');
+    store.resolveTempFile().writeAsStringSync(
+      jsonEncode(
+        const AppSettings().copyWith(mpvPath: r'C:\new\mpv.exe').toJson(),
+      ),
+    );
+
+    final SettingsLoadResult result = await store.load();
+    expect(result.recoveredFromTemp, isTrue);
+    expect(result.settings.mpvPath, r'C:\new\mpv.exe');
+    expect(result.hasNotice, isTrue);
+    expect(result.notice, contains('config.json.tmp'));
   });
 
   test('主文件损坏但备份完好时，从备份恢复并明确告知', () async {

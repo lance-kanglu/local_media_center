@@ -328,9 +328,14 @@ class SyncStore {
   /// 换云端位置时把基准清掉 (留一个新文件，不删旧的，省得碰到半写状态)。
   Future<void> clearState() => saveState(const SyncState());
 
+  /// 读一个文件：主文件 → 备份 → 临时文件。
+  ///
+  /// 临时文件排在最后：写盘走到一半时它才有内容，主文件与备份都读不出时它往往
+  /// 就是最后一次保存的那份。
   Future<Map<String, dynamic>?> _read(File file) async {
     final File backup = File('${file.path}.bak');
-    for (final File candidate in <File>[file, backup]) {
+    final File temp = File('${file.path}.tmp');
+    for (final File candidate in <File>[file, backup, temp]) {
       try {
         if (!await candidate.exists()) {
           continue;
@@ -350,42 +355,43 @@ class SyncStore {
     return null;
   }
 
+  /// 原子写：临时文件 → 旧文件改名进备份位 → 临时文件顶上主文件。
+  ///
+  /// 顺序与 [SettingsStore.save] 一致，理由也一致：先删旧备份再挪主文件的话，
+  /// 中间任何一步失败都可能让主文件与备份尽失，而「删主文件再改名」的兜底
+  /// 再失手就把最后一次保存丢在 .tmp 里没人认领。
   Future<void> _write(File file, Map<String, dynamic> json) async {
-    await file.parent.create(recursive: true);
     final File backup = File('${file.path}.bak');
     final File temp = File('${file.path}.tmp');
 
     try {
+      await file.parent.create(recursive: true);
       await temp.writeAsString(
         const JsonEncoder.withIndent('  ').convert(json),
         flush: true,
       );
-    } on FileSystemException catch (error) {
+    } on Object catch (error) {
       AppLog.log('写入 ${temp.path} 失败：$error');
       return;
     }
 
     if (await file.exists()) {
       try {
-        if (await backup.exists()) {
-          await backup.delete();
-        }
         await file.rename(backup.path);
-      } on FileSystemException {
-        // 备份失败不阻塞保存，主文件保持原样。
+      } on Object catch (error) {
+        AppLog.log('保存 ${file.path} 失败 (旧文件挪不进备份位)：$error');
+        return;
       }
     }
 
     try {
       await temp.rename(file.path);
-    } on FileSystemException {
+    } on Object catch (error) {
+      AppLog.log('保存 ${file.path} 失败：$error');
       try {
-        if (await file.exists()) {
-          await file.delete();
-        }
-        await temp.rename(file.path);
-      } on Object catch (error) {
-        AppLog.log('保存 ${file.path} 失败：$error');
+        await backup.rename(file.path);
+      } on Object {
+        // 备份仍在原处，读取端照样能从它恢复。
       }
     }
   }
