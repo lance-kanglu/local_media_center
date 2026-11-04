@@ -89,6 +89,12 @@ class EpisodeNameParser {
   /// 裸四位：没有月 / 日分隔的年份写法，只能靠位置与集数区分。
   static final RegExp _bareYearRe = RegExp(r'^\d{4}$');
 
+  /// 路径分隔符：正反斜杠都认 (扫描器给的路径来自两个平台)。
+  ///
+  /// 与 `library_scanner.dart` 文件末尾那三条同一口径：解析是扫描热路径，每个文件
+  /// 走一次，逐次 `RegExp(...)` 是全量扫数千文件时上万次白付的编译。
+  static final RegExp _pathSeparatorRe = RegExp(r'[\\/]');
+
   /// 这个方括号能不能当首播日期。
   ///
   /// 判据是「形态 × 位置」两条，不猜哪些数字像分辨率：
@@ -126,7 +132,7 @@ class EpisodeNameParser {
   /// 那一段就是作品名本身，剩下的那一段才是单集名称。不传就无从区分两者
   /// (单集名称留空)，集数照常解析。
   MediaEpisode? parse(String path, {String? seriesTitle}) {
-    final String fileName = path.split(RegExp(r'[\\/]')).last;
+    final String fileName = path.split(_pathSeparatorRe).last;
     final int dot = fileName.lastIndexOf('.');
     if (dot <= 0) {
       return null;

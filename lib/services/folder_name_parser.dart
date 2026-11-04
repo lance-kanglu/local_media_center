@@ -44,6 +44,12 @@ class FolderNameParser {
   /// 判据表：哪些方括号算首播日期 / 规格 / 语言，全由它说了算。
   final NamingRules rules;
 
+  /// 语言标签里分隔多个代号的部分：`zh-Hans & ja`、`GB, BIG5` 都要拆开。
+  ///
+  /// 与 `library_scanner.dart` 末尾那几条同一口径：解析是扫描热路径，标签逐个
+  /// 判断，逐次 `RegExp(...)` 是白付的编译开销。
+  static final RegExp _languageSeparatorRe = RegExp(r'\s*[&,+/]\s*');
+
   /// 形如 `1995` / `1995.10` / `1995-10-04` / `1995.10.04` 的前导日期。
   late final RegExp _premiereRe = NamingRules.compile(
     rules.premierePattern,
@@ -176,7 +182,7 @@ class FolderNameParser {
   /// 否则 `AAC` 之类的规格片段也可能被误判。
   bool _isLanguage(String text) {
     final List<String> parts = text
-        .split(RegExp(r'\s*[&,+/]\s*'))
+        .split(_languageSeparatorRe)
         .map((String part) => part.trim())
         .where((String part) => part.isNotEmpty)
         .toList();

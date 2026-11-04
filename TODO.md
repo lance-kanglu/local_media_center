@@ -27,7 +27,7 @@
 11. [x] **favorites / watched 读取去重是 O(n²)** (`settings_store.dart:363`、`:381`)：`contains` / `any` 逐条线性查重，同文件 `recent` 用的是 `Set`；已看完按集累积无上限，数千条时冷启动可感知。修：换 Set。
 12. [x] **watch_later 路径归一化一律 `toLowerCase`** (`watch_later_store.dart:11`)：大小写敏感卷 (Android) 上 `EP1.mkv` 与 `ep1.mkv` 撞 key，续播点指错集。修：Windows 之外保留大小写。
 13. [x] **XML 数字实体解码截断非 BMP 码点** (`dav_xml.dart:361`、`:365`)：`String.fromCharCode` 只取 16 位，`&#x1F600;` 这类被截坏；应为 `String.fromCharCodes([code])`。
-14. **扫描热路径逐次编译 RegExp** (`episode_name_parser.dart:129`、`folder_name_parser.dart:178`)：与 `library_scanner.dart:721` 注释里「热路径正则提成顶层 final」的约定相悖，全量扫数千文件是上万次白付的编译。
+14. [x] **扫描热路径逐次编译 RegExp** (`episode_name_parser.dart:129`、`folder_name_parser.dart:178`)：与 `library_scanner.dart:721` 注释里「热路径正则提成顶层 final」的约定相悖，全量扫数千文件是上万次白付的编译。
 15. **超过 `maxDepth` 的子树静默丢弃** (`library_scanner.dart:822`)：既不进 `skippedVideoDirCount` 也不进 `unreadableDirs`，用户只看到墙少了作品且无提示。修：计入一类「过深未扫」诊断。
 16. **弹弹 play 路径解析与执行源** (`dandanplay_launcher.dart:164`、`:173`)：`parseExecutable` 按第一个 `.exe` 截断，目录名含 `.exe` 时解析错、静默退到单文件模式 (「播放全部」只播一集)；HKCR 合并了用户可写的 `HKCU\Software\Classes`，注册值可被同用户进程改指任意 exe。前者改解析，后者至少在设置页展示将要执行的路径。
 17. [x] **同步错误文案可能带出 URL 里的凭据** (`sync_engine.dart:375`)：用户把 `https://user:pass@host/` 填进地址栏时 `normalizeBaseUrl` 不剥 userinfo，错误行把它显示到同步状态上 (进而被截图外传)。修：显示前剥掉 userinfo。
