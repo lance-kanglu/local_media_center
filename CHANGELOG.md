@@ -2,6 +2,18 @@
 
 各版本的完整改动记录，倒序排列 (最新在上)。[README](README.md) 的「更新说明」只留各版本结论；这里每条是「一句结论 + 一两个关键数字 + 一段以内 root cause」，更细的踩坑判据在对应测试的文件注释与 [AGENTS.md](AGENTS.md) 里。
 
+### v1.58
+
+**Android 播放器扩到四档、日志落盘，同步与解析的几处静默失败改成明说**：
+
+- **Android 播放器四档**：新增「MX 播放器专业版」(`com.mxtech.videoplayer.pro`) 与「VLC」(`org.videolan.vlc`)，和「弹弹 play 概念版」一样用 `ACTION_VIEW` 指定包名、一次只起播一集。三个包名播放器收进 `android_player_launcher.dart` 的一份配置表，不为第三个播放器再抄一遍实现；包名同时写进 Manifest 的 `<queries>`，否则 Android 11+ 的包可见性会把它误报成「没装」。实测 MX 1.93.4 (iPlay60 mini Turbo) 与 VLC 3.7.1 (TB371FC) 收到 `content://` 后都能正常解码播放，退回应用时「继续观看」也记下了这一集。
+- **日志落盘**：release 版是 GUI 子系统、没有控制台，14 处 `debugPrint` 以前全打在虚空里，扫描不到 / 同步不上时作者拿不到任何现场。新增 `AppLog`：UTF-8 行日志写 `<数据目录>/logs/app.log`，单条按 UTF-8 字节截到 4 KB，整份超过 256 KB 滚一份 `app.1.log`；启动记一行版本 / 平台 / 数据目录；「关于」对话框加「打开日志目录」。日志默认不落盘 (由 `main` 打开)，测试不打开就不会往真实 `%APPDATA%` 写文件；账号、密码、`Authorization` 头与 `sync.json` 内容不进日志，有一条红线用例 (真 WebDAV 客户端跑一轮同步) 守着。
+- **数据目录收口**：`resolveAppDataDirectory` 从 `settings_store` 挪到 `AppPaths` —— 桌面端的 `AppPaths.dataDirectory` 原来只知道临时目录，按 TODO 的字面实现日志会落到 Temp。现在配置、扫描缓存、同步状态与日志从同一个入口派生。
+- **同步**：PROPFIND 应答截断、`response` 没闭合或缺 `href` 时不再把攒下的半份列表交出去 (半份列表参与三路合并，云端文件看着就像凭空消失)，改为抛 `DavFormatException`，文案带「已解析 N 条 + 报文前 200 字符」；同步失败的提示补上「原因 · HTTP 状态 · 路径」，异常自己没带地址时退回配置里的服务器地址。
+- **解析判据**：方括号噪音判据里的短词 (`bd` / `sc` / `tc` / `gb` / `v2` / `v3`) 补上词边界 —— 解析器拿它做子串匹配，以前 `[Scans]`、`[Escape]` 都会被 `sc` 吞掉。`bdrip` / `bdremux` / `bdmv` / `webrip` 等组合词显式留在噪音里，`[BDRip]` 的行为不变。默认判据自此随版本演进 (不再与 v1.19 逐字绑定)，已存配置要点一次「恢复默认」才会用上新默认值。
+- **续播按钮**：单集名称没有集数时可能是整整一条标题，会把「续播」按钮撑到详情页文字栏的整宽、把同排另外四个按钮挤到下一行；改为按常态文案「续播 第 N 集」的 2 倍宽封顶并收省略号，宽度按按钮自己的文字样式现量，不写死像素。
+- **工程**：`README` 首行的「当前版本」纳入 `app_info_test` 对账 (v1.57 的 tag 上它还写着 v1.56)；README 的 Android 播放器说明补成四档；删掉从来没生效过的 `dart_test.yaml` (`flutter test` 不读它的 `concurrency`)。
+
 ### v1.57
 
 **新增 WebDAV 同步：四类配置与记录跨设备收敛，云端留 64 个版本**：
