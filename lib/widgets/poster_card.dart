@@ -56,6 +56,10 @@ class PosterCard extends StatelessWidget {
     return FocusableCard(
       onActivate: onTap,
       onSpace: onPlay,
+      // 长按即播：播放按钮只在悬停 / 键盘聚焦时出现，触摸端两条都不成立，墙上
+      // 就没有直达播放的入口了。与「继续观看」的长按删除、选集卡片的长按标记
+      // 同一个做法 —— 触摸端的次要操作一律走长按。
+      onLongPress: onPlay,
       builder: (BuildContext context, bool hovered, bool focused) {
         final bool highlighted = hovered || focused;
         return Column(

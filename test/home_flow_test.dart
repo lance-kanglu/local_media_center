@@ -275,6 +275,20 @@ void main() {
     expect((frame.decoration as BoxDecoration).border, isNull);
   });
 
+  testWidgets('触摸端没有悬停：长按海报直接播这一部', (WidgetTester tester) async {
+    final AppState state = await bootState(tester);
+    await pumpApp(tester, state);
+
+    // 播放按钮只在悬停 / 键盘聚焦时出现，触摸端两条都不成立 —— 长按是墙上直达
+    // 播放的唯一入口。`tester.longPress` 用的是触摸指针，正好是真机那一档。
+    await tester.longPress(find.byType(PosterCard));
+    await tester.pumpAndSettle();
+
+    expect(playLog, hasLength(1));
+    expect(playLog.single.episodes, isNotEmpty);
+    expect(find.byType(DetailScreen), findsNothing, reason: '长按是播放这一部，不是进详情页');
+  });
+
   testWidgets('详情页那张大海报不画描边，免得圆角缝里透出一圈细线', (WidgetTester tester) async {
     final AppState state = await bootState(tester);
     await pumpApp(tester, state);
