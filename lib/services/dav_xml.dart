@@ -358,12 +358,28 @@ String _unescape(String value) {
     }
     if (entity.startsWith('#x') || entity.startsWith('#X')) {
       final int? code = int.tryParse(entity.substring(2), radix: 16);
-      return code == null ? match.group(0)! : String.fromCharCode(code);
+      return _codePointToString(code) ?? match.group(0)!;
     }
     if (entity.startsWith('#')) {
       final int? code = int.tryParse(entity.substring(1));
-      return code == null ? match.group(0)! : String.fromCharCode(code);
+      return _codePointToString(code) ?? match.group(0)!;
     }
     return match.group(0)!;
   });
+}
+
+/// 数字字符引用 → 字符；不是一个能编码的码点时返回 null (调用方保留原样)。
+///
+/// 走 `String.fromCharCodes` 而不是 `String.fromCharCode`：后者只收 16 位，非 BMP
+/// 的码点 (`&#x1F600;` 这类表情) 会被截成半个代理对，文件名里出现几个方块或乱码。
+/// 代理区单独出现的码点与超过 U+10FFFF 的值都不是合法字符，留给调用方原样返回 ——
+/// 服务器写坏了不该让整条应答解析失败，但也不该拼出一个非法字符串。
+String? _codePointToString(int? code) {
+  if (code == null || code < 0 || code > 0x10FFFF) {
+    return null;
+  }
+  if (code >= 0xD800 && code <= 0xDFFF) {
+    return null;
+  }
+  return String.fromCharCodes(<int>[code]);
 }

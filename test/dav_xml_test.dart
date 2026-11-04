@@ -102,6 +102,35 @@ void main() {
       );
     });
 
+    test('数字字符引用能解出非 BMP 码点，不被截成半个代理对', () {
+      // 只看 16 位的 String.fromCharCode 会把 &#x1F600; 截坏，文件名成乱码。
+      const String xml =
+          '<d:multistatus xmlns:d="DAV:"><d:response>'
+          '<d:href>/LMC/%F0%9F%98%80.json</d:href>'
+          '<d:propstat><d:prop>'
+          '<d:getetag>&#x1F600;&#128512;</d:getetag>'
+          '</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>'
+          '</d:response></d:multistatus>';
+
+      final DavEntry entry = parseMultiStatus(xml).single;
+      expect(entry.name, '😀.json');
+      // 十六进制与十进制两种写法都要还原成同一个码点，实际是两个字素。
+      expect(entry.etag!.runes.toList(), <int>[0x1F600, 0x1F600]);
+    });
+
+    test('写坏的字符引用原样保留，不拼出非法字符串', () {
+      // 超出 U+10FFFF 与裸代理区都不是合法码点：保留原文，别让整条应答解析失败。
+      const String xml =
+          '<d:multistatus xmlns:d="DAV:"><d:response>'
+          '<d:href>/LMC/a.json</d:href>'
+          '<d:propstat><d:prop>'
+          '<d:getetag>&#x110000;&#xD800;</d:getetag>'
+          '</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>'
+          '</d:response></d:multistatus>';
+
+      expect(parseMultiStatus(xml).single.etag, '&#x110000;&#xD800;');
+    });
+
     test('没有命名空间前缀的裸标签也能解析', () {
       const String xml =
           '<multistatus xmlns="DAV:"><response><href>/LMC/</href>'
