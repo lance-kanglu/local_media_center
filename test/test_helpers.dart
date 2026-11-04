@@ -196,7 +196,7 @@ Directory projectRoot() {
 
 /// 取输入框 / 下拉真正**画出来**的高度。
 ///
-/// `InputDecorator` 自己的盒子只能看出「被外层撑成了多少」(36 也是外层撑的)，
+/// `InputDecorator` 自己的盒子只能看出「被外层撑成了多少」 (36 也是外层撑的)，
 /// 画底色与边框的是它内部那个 `CustomPaint`，高度按内容算。四个套件以前各抄一份，
 /// 口径稍有出入就是「同一个控件在 A 套件量 36、在 B 套件量 28」。
 double paintedFieldHeight(WidgetTester tester, Finder field) {
