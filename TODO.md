@@ -19,7 +19,7 @@
 6. [x] **`onActivityResult` 裸调 `result.success/error`** (`MainActivity.kt:247`)：跨 Activity 重建后拿到的是旧引擎的 Result，直接回复会抛 `IllegalStateException` (同文件 `replyPending` 自己都包了 try/catch)。修：统一走 `replyPending`。顺带 `pending*Result` 静态持有整个引擎引用 (`:453`)，无兜底过期清理。
 7. [x] **命名规则表单与配置双源，会被反向覆盖** (`settings_naming.dart:32`、`:117`)：六个 `TextEditingController` 只在首帧 `_fill` 一次，而 `namingRules` 是同步类别 (`sync_snapshot.dart:19`) —— 后台同步写入后打开着的表单仍是旧文本，点「应用」把旧判据写回、顶掉另一台设备刚同步来的规则，还触发重扫 + 上传。修：照同文件 `TagKnowledgeSection` 每次 build 对齐，或检测外部变化时重新 `_fill`。
 8. [x] **`rescan` 的通知缺 `_disposed` 守卫** (`library_controller.dart:198`、`:209`，`sync_controller.dart:406` 的 `onApplied` 同款)：同文件其余通知点都刻意加了守卫，这三处裸调；经同步合并后的 `unawaited(library.rescan())` (`app_state.dart:252`) 可在销毁窗口触发 debug 断言。修：补同款守卫。
-9. **`file_paths.xml` 的 `<root-path path="." />` 映射整个文件系统** (`android/app/src/main/res/xml/file_paths.xml:5`)：任意进程可读路径都能拿到 `content://` (含应用私有目录下的 `config.json` / `sync.json`)，`exported=false` + 一次性读权限只是缓解。修：映射收窄到各存储卷根。
+9. [x] **`file_paths.xml` 的 `<root-path path="." />` 映射整个文件系统** (`android/app/src/main/res/xml/file_paths.xml:5`)：任意进程可读路径都能拿到 `content://` (含应用私有目录下的 `config.json` / `sync.json`)，`exported=false` + 一次性读权限只是缓解。修：映射收窄到各存储卷根。
 
 **低**
 

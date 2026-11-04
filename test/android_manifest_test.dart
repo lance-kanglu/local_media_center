@@ -15,6 +15,8 @@ void main() {
   final String providerFile = File(
     'android/app/src/main/kotlin/com/lmc/localmediacenter/VideoFileProvider.kt',
   ).readAsStringSync();
+  final String filePaths = File('android/app/src/main/res/xml/file_paths.xml')
+      .readAsStringSync();
 
   group('Android 网络权限', () {
     test('release 的 Manifest 带 INTERNET', () {
@@ -62,6 +64,26 @@ void main() {
       // 名称与大小仍按 FileProvider 认的两列回填。
       expect(providerFile, contains('OpenableColumns.DISPLAY_NAME'));
       expect(providerFile, contains('OpenableColumns.SIZE'));
+    });
+
+    test('映射范围收窄到存储卷，不再把整个文件系统交出去', () {
+      // <root-path path="." /> 能把任意路径换成 content://，包含应用私有目录下的
+      // config.json / sync.json；exported=false 与一次性读权限只是缓解。
+      // 注释里写着这一条 (说明为什么不再那么写)，断言前先把注释剔掉。
+      final String declared = filePaths.replaceAll(
+        RegExp(r'<!--[\s\S]*?-->'),
+        '',
+      );
+      expect(
+        declared,
+        isNot(contains('path="."')),
+        reason: '根路径映射等于把整个文件系统都交出去',
+      );
+      // 内部存储 (/storage/emulated/0) 与 SD 卡 / U 盘两种挂载点都要覆盖，
+      // 少一条就是「媒体在 U 盘上时点播放没有任何反应」。
+      expect(filePaths, contains('path="storage/"'));
+      expect(filePaths, contains('path="mnt/media_rw/"'));
+      expect(filePaths, contains('<root-path'));
     });
 
     test('包可见性里留着三个按包名调起的播放器', () {

@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 媒体库可能在内部存储，也可能在 SD 卡，统一按根路径映射；授权只随单次
-     ACTION_VIEW 的 FLAG_GRANT_READ_URI_PERMISSION 下发，不对外暴露目录列表。 -->
+<!-- 只映射「用户能放媒体库的地方」：内部存储 (也就是 /storage/emulated/0) 与各
+     外置卷 —— SD 卡 / U 盘在部分 ROM 上挂在 /storage/<卷 id>，在这台机上是
+     /mnt/media_rw/<卷 id>，两个父目录都要映射到。
+
+     此前是 <root-path path="." />：整个文件系统都能换成 content://，包含应用
+     私有目录下的 config.json / sync.json。exported=false 与「读权限只随单次
+     ACTION_VIEW 下发」只是缓解，不该靠它们兜住映射范围。
+
+     授权模型不变：只随单次 Intent 的 FLAG_GRANT_READ_URI_PERMISSION 下发。 -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <root-path name="root" path="." />
+    <root-path name="storage" path="storage/" />
+    <root-path name="removable" path="mnt/media_rw/" />
 </paths>
