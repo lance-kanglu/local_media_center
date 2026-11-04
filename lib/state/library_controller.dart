@@ -106,6 +106,20 @@ class LibraryController extends ChangeNotifier {
     return 0;
   }
 
+  /// 某个媒体库因嵌套过深而没继续下探的目录数 (0 表示没有)。
+  int tooDeepDirCountOf(String libraryPath) {
+    final ScanReport? report = _report;
+    if (report == null) {
+      return 0;
+    }
+    for (final LibraryScanResult result in report.libraries) {
+      if (result.library.path == libraryPath) {
+        return result.tooDeepDirCount;
+      }
+    }
+    return 0;
+  }
+
   /// 某个媒体库「含视频但没有 Thumbs」的目录样本 (供设置页弹窗列出)。
   List<String> skippedVideoDirsOf(String libraryPath) {
     final ScanReport? report = _report;
@@ -248,9 +262,12 @@ class LibraryController extends ChangeNotifier {
           failures.add('${result.library.displayName}：${result.error}');
           continue;
         }
-        final String? unreadable = _unreadableSummary(result);
-        if (unreadable != null) {
-          failures.add('${result.library.displayName}：$unreadable');
+        final List<String> notes = <String>[
+          if (_unreadableSummary(result) case final String summary) summary,
+          if (_tooDeepSummary(result) case final String summary) summary,
+        ];
+        if (notes.isNotEmpty) {
+          failures.add('${result.library.displayName}：${notes.join('；')}');
         }
       }
       _scanError = failures.isEmpty ? null : failures.join('；');
@@ -473,6 +490,23 @@ class LibraryController extends ChangeNotifier {
     _tagIndexReport = report;
     _tagIndexCache = result;
     return result;
+  }
+
+  /// 「嵌套超过深度上限」的说明：数量 + 一个样本路径。
+  ///
+  /// 这不是错误：扫描最多下探 [LibraryScanner.maxDepth] 层，入口埋得更深时这一轮
+  /// 就是收不到。以前这种子树静默丢弃，用户只看到墙上少了作品 —— 现在说出来，
+  /// 并给出是哪些目录，让人能自己决定把入口挪上来还是接受漏收。
+  static String? _tooDeepSummary(LibraryScanResult result) {
+    if (result.tooDeepDirCount == 0) {
+      return null;
+    }
+    final String sample = result.tooDeepDirs.isEmpty
+        ? ''
+        : '，例如 ${result.tooDeepDirs.first}';
+    return '有 ${result.tooDeepDirCount} 个目录嵌套超过 '
+        '${LibraryScanner.maxDepth} 层没有继续下探'
+        '$sample';
   }
 
   /// 「有目录读不了」的说明：类别 + 数量 + 一个样本路径。

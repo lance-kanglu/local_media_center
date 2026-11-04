@@ -225,6 +225,8 @@ class LibraryScanResult {
     this.skippedVideoDirs = const <String>[],
     this.unreadableDirCount = 0,
     this.unreadableDirs = const <ScanIssue>[],
+    this.tooDeepDirCount = 0,
+    this.tooDeepDirs = const <String>[],
     this.entryFingerprints = const <String, String>{},
     this.reusedEntryCount = 0,
   });
@@ -255,6 +257,16 @@ class LibraryScanResult {
   /// 上述目录的样本 (含类别)，封顶 [LibraryScanner.maxUnreadableDirSamples] 个。
   final List<ScanIssue> unreadableDirs;
 
+  /// 嵌套超过深度上限、这一轮没有下探的目录数。
+  ///
+  /// 它们不是错误：扫描最多下探 [LibraryScanner.maxDepth] 层，用户如果把海报入口
+  /// 埋在更深的目录里，这一轮就是收不到。以前这种子树**静默丢弃** —— 墙上少了作品，
+  /// 界面上找不到任何线索。现在计入诊断，设置页与扫描失败行一起说出来。
+  final int tooDeepDirCount;
+
+  /// 上述目录的样本，封顶 [LibraryScanner.maxTooDeepDirSamples] 个。
+  final List<String> tooDeepDirs;
+
   /// 每个入口的指纹 (入口目录路径 → 指纹)，随结果落缓存：下次扫描指纹没变的
   /// 入口直接复用旧解析结果，见 `LibraryScanner.fingerprintOf`。
   final Map<String, String> entryFingerprints;
@@ -277,6 +289,8 @@ class LibraryScanResult {
     'unreadableDirs': <Map<String, dynamic>>[
       for (final ScanIssue issue in unreadableDirs) issue.toJson(),
     ],
+    'tooDeepDirCount': tooDeepDirCount,
+    'tooDeepDirs': List<String>.from(tooDeepDirs),
     'entryFingerprints': Map<String, String>.from(entryFingerprints),
     'reusedEntryCount': reusedEntryCount,
   };
@@ -323,6 +337,11 @@ class LibraryScanResult {
       unreadableDirs: <ScanIssue>[
         for (final Object? item in readList(json, 'unreadableDirs'))
           if (ScanIssue.fromJson(item) case final ScanIssue issue) issue,
+      ],
+      tooDeepDirCount: readInt(json, 'tooDeepDirCount', 0),
+      tooDeepDirs: <String>[
+        for (final Object? item in readList(json, 'tooDeepDirs'))
+          if (item is String) item,
       ],
       entryFingerprints: fingerprints,
       reusedEntryCount: readInt(json, 'reusedEntryCount', 0),

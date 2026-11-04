@@ -427,6 +427,48 @@ void main() {
     });
   });
 
+  group('深度上限诊断', () {
+    Future<LibraryScanResult> scanDeep() async {
+      final ScanReport report = await LibraryScanner.scan(<LibraryConfig>[
+        LibraryConfig(path: '${root.path}${Platform.pathSeparator}深库'),
+      ]);
+      return report.libraries.single;
+    }
+
+    test('超过深度上限的子树不再下探，但会计入「过深未扫」', () async {
+      // 入口埋在比 maxDepth 更深的一层：这一轮收不到，但界面上要能看见原因。
+      final StringBuffer deep = StringBuffer('深库');
+      for (int i = 0; i <= LibraryScanner.maxDepth; i++) {
+        deep.write('${Platform.pathSeparator}层 $i');
+      }
+      writeFile('$deep/Thumbs/Cover.jpg');
+      writeFile('$deep/深作 [01].mp4');
+      // 正常深度的入口不受影响。
+      writeFile('深库/浅层入口/Thumbs/Cover.jpg');
+      writeFile('深库/浅层入口/浅作 [01].mp4');
+
+      final LibraryScanResult result = await scanDeep();
+
+      expect(result.entries.length, 1, reason: '只有浅层那个入口收得到');
+      expect(result.entries.single.folderName, '浅层入口');
+      expect(result.tooDeepDirCount, 1);
+      expect(
+        result.tooDeepDirs.single,
+        endsWith('层 ${LibraryScanner.maxDepth}'),
+      );
+    });
+
+    test('没有过深的目录时计数为 0，不误报', () async {
+      writeFile('深库/正常入口/Thumbs/Cover.jpg');
+      writeFile('深库/正常入口/正常 [01].mp4');
+
+      final LibraryScanResult result = await scanDeep();
+
+      expect(result.tooDeepDirCount, 0);
+      expect(result.tooDeepDirs, isEmpty);
+    });
+  });
+
   group('系统目录跳过', () {
     /// 把整个内部存储当媒体库时，根下的系统目录不该被扫进去：`Android/data`、
     /// `Android/obb` 在 Android 11+ 对第三方应用一律不可读 (进去只会拿到

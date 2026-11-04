@@ -236,6 +236,45 @@ void main() {
     expect(state.library.unreadableDirCountOf('D:/media'), 2);
   });
 
+  test('有子树因嵌套过深没扫时，scanError 说出来而不是静默少作品', () async {
+    // 以前超过 maxDepth 的子树直接丢弃：墙上少了作品，界面上没有任何线索。
+    final AppState state = testAppState(
+      settings: const AppSettings(
+        libraries: <LibraryConfig>[LibraryConfig(path: 'D:/media')],
+        hasCompletedFirstRun: true,
+      ),
+      scanHandler:
+          (
+            List<LibraryConfig> libraries, {
+            void Function(int index, LibraryScanResult result)? onProgress,
+            TagKnowledge? knowledge,
+            NamingRules? rules,
+            ScanReport? previous,
+          }) async => const ScanReport(
+            libraries: <LibraryScanResult>[
+              LibraryScanResult(
+                library: LibraryConfig(path: 'D:/media'),
+                entries: <MediaEntry>[],
+                scannedDirectories: 9,
+                tooDeepDirCount: 3,
+                tooDeepDirs: <String>['D:/media/a/b/c'],
+              ),
+            ],
+            elapsed: Duration.zero,
+          ),
+    );
+
+    await state.config.load();
+    await state.library.rescan();
+
+    final String? error = state.library.scanError;
+    expect(error, isNotNull);
+    expect(error!, contains('3 个目录嵌套超过'));
+    expect(error, contains('没有继续下探'));
+    expect(error, contains('D:/media/a/b/c'), reason: '要给出一个能照着找的样本');
+    expect(state.library.tooDeepDirCountOf('D:/media'), 3);
+  });
+
   test('没拿到「所有文件访问」时不扫描，授权后回来补扫', () async {
     // 未授权时扫一轮只会把每个库都记成「权限不足」，还会用一份 0 入口的结果
     // 覆盖扫描缓存 —— 等用户在系统设置里开完回来再扫。

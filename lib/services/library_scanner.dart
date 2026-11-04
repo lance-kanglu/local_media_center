@@ -27,6 +27,8 @@ class _LibraryScanPayload {
     this.skippedVideoDirs = const <String>[],
     this.unreadableDirCount = 0,
     this.unreadableDirs = const <ScanIssue>[],
+    this.tooDeepDirCount = 0,
+    this.tooDeepDirs = const <String>[],
     this.entryFingerprints = const <String, String>{},
     this.reusedKeys = const <String>[],
   });
@@ -44,6 +46,11 @@ class _LibraryScanPayload {
   /// [LibraryScanner.maxUnreadableDirSamples] 个)，见 [LibraryScanResult]。
   final int unreadableDirCount;
   final List<ScanIssue> unreadableDirs;
+
+  /// 超过 [LibraryScanner.maxDepth] 被放弃的子树：总数与样本，见
+  /// [LibraryScanResult.tooDeepDirs]。
+  final int tooDeepDirCount;
+  final List<String> tooDeepDirs;
 
   /// 每个入口的指纹 (目录路径 → 指纹)，见 [LibraryScanResult.entryFingerprints]。
   final Map<String, String> entryFingerprints;
@@ -117,6 +124,12 @@ class LibraryScanner {
 
   /// 「读不了的目录」最多留几个样本，理由同上。
   static const int maxUnreadableDirSamples = 200;
+
+  /// 「超过 [maxDepth] 没继续下探」的目录最多留几个样本，理由同上。
+  ///
+  /// 这一类比「读不了」更少见，也更容易是用户自己的目录树太绕；留样本是为了
+  /// 让人能自己去看那一层到底有什么，而不是只看到一个数字。
+  static const int maxTooDeepDirSamples = 100;
 
   /// 目录列举的底层入口 (原始实体，链接仍是 `Link`)。
   ///
@@ -515,6 +528,8 @@ class LibraryScanner {
       skippedVideoDirs: List<String>.unmodifiable(raw.skippedVideoDirs),
       unreadableDirCount: raw.unreadableDirCount,
       unreadableDirs: List<ScanIssue>.unmodifiable(raw.unreadableDirs),
+      tooDeepDirCount: raw.tooDeepDirCount,
+      tooDeepDirs: List<String>.unmodifiable(raw.tooDeepDirs),
       entryFingerprints: Map<String, String>.unmodifiable(
         raw.entryFingerprints,
       ),
@@ -637,6 +652,8 @@ class LibraryScanner {
       skippedVideoDirs: context.skippedVideoDirs,
       unreadableDirCount: context.unreadableDirCount,
       unreadableDirs: context.unreadableDirs,
+      tooDeepDirCount: context.tooDeepDirCount,
+      tooDeepDirs: context.tooDeepDirs,
       entryFingerprints: context.entryFingerprints,
       reusedKeys: context.reusedKeys,
     );
@@ -765,6 +782,13 @@ class _ScanContext {
   int unreadableDirCount = 0;
   final List<ScanIssue> unreadableDirs = <ScanIssue>[];
 
+  /// 超过 [LibraryScanner.maxDepth] 没继续下探的目录：数量给全，样本封顶。
+  ///
+  /// 这些子树里的海报入口这一轮扫不到 (用户会看到墙上少了作品)，所以要能说出来；
+  /// 目录树深过 8 层是用户自己的排布，不是错误，文案上按「未扫描」而不是「失败」。
+  int tooDeepDirCount = 0;
+  final List<String> tooDeepDirs = <String>[];
+
   /// 库根目录自己读不了时的那一条 (walk 的 `depth == 0` 抛异常)；null 表示
   /// 根目录读得动。整库都没扫到与「扫完了但有几个子目录进不去」是两码事。
   ScanIssue? rootIssue;
@@ -820,6 +844,12 @@ class _ScanContext {
   /// 递归遍历目录，命中海报入口即收集并停止深入。
   void walk(Directory dir, int depth, List<MediaEntry> out) {
     if (depth > LibraryScanner.maxDepth) {
+      // 太深就不再往下：以前这里静默 return，用户只看到墙上少了作品、没有任何
+      // 提示。现在计入「过深未扫」诊断，由设置页与扫描失败行说出来。
+      tooDeepDirCount++;
+      if (tooDeepDirs.length < LibraryScanner.maxTooDeepDirSamples) {
+        tooDeepDirs.add(dir.path);
+      }
       return;
     }
     // 链接指回正在下探的祖先时，这条分支已经没有新东西可扫了 —— 直接放弃，

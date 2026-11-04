@@ -75,6 +75,8 @@ void main() {
             kind: ScanIssueKind.permissionDenied,
           ),
         ],
+        tooDeepDirCount: 2,
+        tooDeepDirs: const <String>[r'D:\media\太深的\一层\二层'],
         reusedEntryCount: 1,
       ),
       const LibraryScanResult(
@@ -119,6 +121,9 @@ void main() {
       expect(loaded.libraries.first.unreadableDirCount, 1);
       // 复用数漏了往返的话，冷启动期间「新增入口」会虚报成入口总数。
       expect(loaded.libraries.first.reusedEntryCount, 1);
+      // 「过深未扫」也是诊断的一部分：漏了往返，重启后那句提示就消失了。
+      expect(loaded.libraries.first.tooDeepDirCount, 2);
+      expect(loaded.libraries.first.tooDeepDirs.single, endsWith('二层'));
       expect(loaded.reusedEntryCount, 1);
       expect(loaded.newEntryCount, 0);
       expect(

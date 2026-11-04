@@ -51,6 +51,9 @@ class LibrariesSection extends StatelessWidget {
                 unreadableDirCount: state.library.unreadableDirCountOf(
                   libraries[i].path,
                 ),
+                tooDeepDirCount: state.library.tooDeepDirCountOf(
+                  libraries[i].path,
+                ),
                 skippedVideoDirs: state.library.skippedVideoDirsOf(
                   libraries[i].path,
                 ),
@@ -69,6 +72,7 @@ class _LibraryRow extends StatelessWidget {
     required this.skippedVideoDirCount,
     required this.skippedVideoDirs,
     required this.unreadableDirCount,
+    required this.tooDeepDirCount,
   });
 
   final LibraryConfig library;
@@ -84,6 +88,10 @@ class _LibraryRow extends StatelessWidget {
   /// 扫描途中读不了的目录数：结果可能不完整，在这行里顺带说一句
   /// (完整说明在首页的状态条里，见 `LibraryController.scanError`)。
   final int unreadableDirCount;
+
+  /// 嵌套超过扫描深度上限、这一轮没下探的目录数：也是「墙上少了作品」的一种，
+  /// 与「读不了」分开说 —— 它不是错误，是入口埋得太深。
+  final int tooDeepDirCount;
 
   @override
   Widget build(BuildContext context) {
@@ -168,10 +176,14 @@ class _LibraryRow extends StatelessWidget {
 
   /// 「N 个海报入口」；读不了的目录数顺带在后缀里说一句。
   String _countText() {
-    if (unreadableDirCount == 0) {
-      return '$entryCount 个海报入口';
+    final List<String> parts = <String>['$entryCount 个海报入口'];
+    if (unreadableDirCount > 0) {
+      parts.add('$unreadableDirCount 个目录读不了');
     }
-    return '$entryCount 个海报入口 · $unreadableDirCount 个目录读不了';
+    if (tooDeepDirCount > 0) {
+      parts.add('$tooDeepDirCount 个目录嵌套过深未扫');
+    }
+    return parts.join(' · ');
   }
 
   static String? _errorOf(AppState state, String path) {
