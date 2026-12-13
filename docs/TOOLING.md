@@ -2,9 +2,39 @@
 
 [AGENTS.md](../AGENTS.md) 是「改代码前要读的宪法」，这里放它的工程细节版：测量台怎么跑、怎么读报告、C++ 壳冒烟与 Windows 打包分发的口径。开发与测试的硬约束仍在 AGENTS.md。
 
-## 打包分发 (Windows，utils 三脚本)
+## 打包分发 (Windows)
 
-`utils\` 下三个 PowerShell 脚本串起 **编译 → 打包 → 安装** 链路：
+两条路线共用同一份 `dist\`：**NSIS 安装包** (`nsis\`，标准安装向导，能进「程序和功能」、带卸载程序) 与**简易安装脚本** (`utils\` 的 `Setup.ps1` + `Setup.cmd`)。
+
+### 编译 (两条路线共用)
+
+`utils\build.ps1` 跑 `flutter build windows --release`，并把产物归拢到 `dist\` (exe + `data\` + 运行库)。`drop.ps1` 要一个稳定的定位点、项目名也从这个目录反推，所以别直接拿 `build\windows\x64\runner\Release\`。
+
+### NSIS 安装包 (nsis\)
+
+| 文件 | 职责 |
+| --- | --- |
+| `nsis\installer.nsi` | 安装 / 卸载脚本本体。参数块在最上面：显示名、exe 名、注册表键、配置目录名、发布者、版权 |
+| `nsis\build.ps1` | 生成入口：从 `pubspec.yaml` 读版本、校验 `dist\`、按需生成许可页 RTF 与图标、定位 makensis、编译 |
+| `nsis\make-icons.py` | 从 `windows\runner\resources\app_icon.ico` 合成安装 / 卸载图标 (右下角绿 / 红徽标)，产物提交进仓库 |
+| `nsis\icons\` | `installer.ico` / `uninstaller.ico`，只在换了程序图标后才重画 |
+
+```powershell
+pwsh -File utils\build.ps1      # 先出 dist\
+pwsh -File nsis\build.ps1       # 再出 dist\local_media_center-<版本>-Setup.exe
+```
+
+- **安装范围是当前用户**：装进 `%LOCALAPPDATA%\Programs\local_media_center`，不弹 UAC；卸载信息写 `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\local_media_center`，控制面板里可见 (`DisplayIcon` 取程序 exe 自身)；
+- **开始菜单快捷方式必建，桌面快捷方式默认勾选、可取消**：既有的 `Setup.cmd` 路线每次安装都会在桌面留一个「本地媒体中心」，README 的安装步骤也这么写，两条路线保持一致；
+- **覆盖安装**先按注册表的 `InstallLocation` 静默卸载旧版 (用户改了安装目录也清得掉)，配置数据保留；旧 exe 还在运行则中止并保留旧卸载程序，现场不留半套；
+- **卸载**先删 exe 判占用，再问「是否删除配置数据」(`%APPDATA%\local_media_center`，默认保留)，然后删快捷方式、已知文件与 `RMDir` 空目录；`data\` 整目录递归删 (全是安装时放进去的运行库)，**安装目录本身不递归**，用户放进去的东西不会被连带清掉；
+- 本工程**不分发 LICENSE**，`dist\` 里没有许可文件时向导不含许可页 (字体许可随 `data\flutter_assets\assets\fonts\` 一起分发)；往 `dist\` 放一个 `LICENSE` 就会自动多出许可页；
+- 版本号从 `pubspec.yaml` 的 `version: 1.59.0+57` 读：前三段进安装包，`+57` 是 VS_VERSIONINFO 的第四段。exe 的 ProductVersion 与它对不上直接报错 —— 那是 `dist\` 还是旧编译的信号；
+- **`.nsi` 与 `nsis\build.ps1` 必须存成 UTF-8 带 BOM**：makensis 与 Windows PowerShell 5.1 都只按 BOM 认 UTF-8；
+- 外部程序只需要 NSIS 3 (`makensis.exe`，按 PATH → 注册表 → 常见安装路径找) 与 `python` + Pillow (只在需要重画图标时)；
+- 安装包**也落在 `dist\`** 里，和 `utils\` 那条路线共用一个目录：`installer.nsi` 的 `File /r /x "*-Setup.exe"` 不会把它装进程序目录，`drop.ps1` 打包前也会先清掉它，两条路线可以随便先后跑。
+
+### 简易安装脚本 (utils\ 三脚本)
 
 | 脚本 | 职责 | 产物 |
 | --- | --- | --- |
@@ -17,7 +47,7 @@ pwsh -File utils\build.ps1      # 只编译 (产物进 dist\)
 pwsh -File utils\install.ps1    # 编译 + 打包并安装 (一键链路)
 ```
 
-打包还需要两个只在分发时用到的外部程序：`7za.exe` (7-Zip ≥26) 与 `Gen-InstallScript3.exe` (≥3.3，需在 `Path`)。
+这条路线还需要两个只在分发时用到的外部程序：`7za.exe` (7-Zip ≥26) 与 `Gen-InstallScript3.exe` (≥3.3，需在 `Path`)。
 
 > **注意：** 三个脚本是 `.ps1` 而不是 `.cmd` —— 桌面快捷方式名是中文，`.cmd` 的参数要过系统 ANSI 代码页，中文会被写坏。含中文的 `.ps1` 必须存成 UTF-8 带 BOM，否则 Windows PowerShell 5.1 按 ANSI 解码会乱码。
 > **注意：** 三个脚本**跑完即退、不停下来等按键** (`.ps1` 不可能被双击、总是从终端调用，等按键只会在被 `install.ps1` 串联或无人值守时干等)：成功 `exit 0`，失败打中文原因后 `exit 1`。`drop.ps1` 成功时仍会自动打开桌面的产物文件夹。这条是通用规范 `windows-build-drop-install` 对 .ps1 母版的要求 (`.cmd` 母版才 `PAUSE`)。

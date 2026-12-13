@@ -81,8 +81,12 @@ if (-not $TargetDir.StartsWith($DesktopDir, [StringComparison]::OrdinalIgnoreCas
 
 # 上一轮失败可能把 Setup 产物留在 dist 里：压进新包会让「三件产物」守卫拿旧产物
 # 蒙混过关，旧的 Setup.7z 还会被 7za 当成待更新的归档接着改。打包前先清掉。
-Get-ChildItem -LiteralPath $DistDir -Filter 'Setup.*' -File -ErrorAction SilentlyContinue |
-    Remove-Item -Force
+# `*-Setup.exe` 是 nsis\build.ps1 的产物 (同样落在 dist 里)，不清就会被打进 Setup.7z
+# 一并装进程序目录。
+foreach ($pattern in 'Setup.*', '*-Setup.exe') {
+    Get-ChildItem -LiteralPath $DistDir -Filter $pattern -File -ErrorAction SilentlyContinue |
+        Remove-Item -Force
+}
 
 Push-Location -LiteralPath $DistDir
 try {

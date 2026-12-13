@@ -113,6 +113,8 @@ utils/                       # build / drop / install / smoke_shell 是 PowerShe
                              #   (编译打包与 C++ 壳冒烟)；build-droid.cmd / .sh 是
                              #   Android 分 ABI 打包；test.py 是 Python —— 测试包装
                              #   脚本，理由见「测试稳定性」
+nsis/                        # NSIS 安装包：installer.nsi + build.ps1 + make-icons.py
+                             #   + icons/ (安装 / 卸载图标)；.nsi 与 .ps1 必须 UTF-8 带 BOM
 android/                     # Android 壳：Manifest / 图标 / MainActivity 里的平台通道
                              #   (filesDir、全盘访问、SAF 选目录、VideoFileProvider + ACTION_VIEW)
 assets/fonts/                # 随包字体 HarmonyOS Sans SC + 许可；原样保留，不许子集化
@@ -172,7 +174,7 @@ windows/runner_tests/        # C++ 壳冒烟：独立 CMake 工程，断言式�
 
 ## 工具与分发
 
-性能测量台 (转场 / 滚动)、C++ 壳冒烟、应用图标生成与 Windows 打包分发的口径 (`utils\` 三脚本、`.ps1` 编码与守卫) 见 [docs/TOOLING.md](docs/TOOLING.md)。
+性能测量台 (转场 / 滚动)、C++ 壳冒烟、应用图标生成与 Windows 打包分发的口径 (`utils\` 三脚本与 `nsis\` 安装包、`.ps1` / `.nsi` 编码与守卫) 见 [docs/TOOLING.md](docs/TOOLING.md)。
 
 ## 性能不变量 (有测试守着)
 

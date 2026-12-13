@@ -97,9 +97,30 @@ flutter run -d <设备序列号>
 
 > **注意：** 许可是「不改字体」的：不要子集化、不要改 `wght` 轴、不要把字重拆成单独文件。要换字体时替换整个文件，并同时更新许可与「关于」里的声明。
 
-### 打包分发 (Windows，utils 三脚本)
+### 打包分发 (Windows)
 
-`utils\` 下三个 PowerShell 脚本串起一条 **编译 → 打包 → 安装** 链路，把整个 Release 目录做成可双击安装的安装包：
+两条路线共用同一份 `dist\`，都先编译：
+
+```powershell
+pwsh -File utils\build.ps1      # flutter build windows --release，产物归拢到 dist\
+```
+
+#### NSIS 安装包 (推荐)
+
+`nsis\` 下是标准 Windows 安装向导的脚本，产出单个 `Setup.exe`：
+
+```powershell
+pwsh -File nsis\build.ps1       # 出 dist\local_media_center-<版本>-Setup.exe
+```
+
+双击 `Setup.exe` 就是一路「下一步」：装进 `%LocalAppData%\Programs\local_media_center\`，**当前用户安装、不需要管理员权限**，开始菜单与桌面都会创建名为 **「本地媒体中心」** 的快捷方式 (桌面那个可以取消勾选)，并出现在控制面板的「程序和功能」里。安装过的旧版本会在安装新版本时先被静默卸掉，配置与播放记录保留。
+
+> **注意：** 卸载走「设置 → 应用 → 安装的应用 → 本地媒体中心 → 卸载」(或安装目录下的 `Uninstall.exe`)，卸载时会问要不要一并删除配置数据，默认保留。
+> **注意：** 生成安装包需要 NSIS 3 (`makensis.exe`)，只在重画图标时需要额外的 `python` + Pillow；安装包图标由程序图标加右下角徽标生成，与程序图标不同但一眼能看出是同一个程序。
+
+#### 简易安装脚本 (utils 三脚本)
+
+`utils\` 下三个 PowerShell 脚本串起 **编译 → 打包 → 安装** 链路，把整个 Release 目录做成一个压缩包加一份安装脚本：
 
 | 脚本 | 职责 | 产物 |
 | --- | --- | --- |
@@ -108,9 +129,6 @@ flutter run -d <设备序列号>
 | `utils\install.ps1` | 依次跑 build → drop，再新窗口启动桌面上的 `Setup.cmd` | — |
 
 ```powershell
-# 只编译 (产物进 dist\)
-pwsh -File utils\build.ps1
-
 # 编译 + 打包并安装 (一键链路)
 pwsh -File utils\install.ps1
 ```
@@ -286,7 +304,7 @@ D:\资源\[03] 兴趣\动画\                        <- 媒体库根目录
 - **恢复历史版本后为什么另一台设备也变了**：恢复是作为一个新版本上传，所有已同步的设备都会收敛到那一版；这是有意的，也写在了确认框里。想留一个「只在本机回退」的副本，先导出标签知识再改。
 - **同步密码存在哪**：`%APPDATA%\local_media_center\sync.json` (Android 在应用私有目录) 里的明文，不进 `config.json`，也不进同步载荷 —— 分享配置文件或贴日志时不会带出去。
 - **换新版本时提示「应用未安装」或要先卸载**：只有**同一个签名**的 APK 才能覆盖升级并保留数据。作者打的分发包用固定的自有密钥签名，所以别人机器上重新打的包 (或旧版 debug 包) 签名不同，只能卸载后再装；卸载会带走媒体库配置、收藏与观看记录。同一来源的后续版本可以直接覆盖安装。
-- **怎么卸载**：安装器只负责装，不带卸载 —— 删掉安装目录 `%LocalAppData%\Programs\local_media_center\` 与桌面上的「本地媒体中心」快捷方式即可。媒体库配置与播放记录在 `%APPDATA%\local_media_center\config.json`，要一并清干净就删这个文件夹。Android 上直接卸载应用即可，配置随应用私有目录一起清掉。
+- **怎么卸载**：用 `Setup.exe` (NSIS 安装包) 装的，到「设置 → 应用 → 安装的应用」里找「本地媒体中心」卸载，或运行安装目录下的 `Uninstall.exe`；卸载时会问要不要一并删除配置数据，默认保留。用 `Setup.cmd` 装的那种只解压文件、不带卸载程序，删掉安装目录 `%LocalAppData%\Programs\local_media_center\` 与桌面上的「本地媒体中心」快捷方式即可。媒体库配置与播放记录在 `%APPDATA%\local_media_center\config.json`，要一并清干净就删这个文件夹。Android 上直接卸载应用即可，配置随应用私有目录一起清掉。
 - **启动参数里的路径没有生效**：路径含空格或方括号时必须用双引号包住，否则会被拆成多个参数，程序只会拿到其中的第一段。
 - **界面里的汉字字形是日文字形，或想换字体**：双端统一使用随包的 `HarmonyOS Sans SC` (见上面「字体与许可」)；字体族与回退链在 `lib/theme/app_theme.dart` 的 `AppTheme.fontFamily` / `AppTheme.fontFamilyFallback` 里。换字体时替换 `assets/fonts/HarmonyOS_Sans_SC.ttf` 整个文件，并保留许可与「关于」声明，不要子集化或改字重轴。
 - **窗口拖不小了**：窗口模式下最小尺寸限制为 960 × 600 逻辑像素，低于此宽度海报墙排不出可用的列数；全屏模式不受这条限制。
