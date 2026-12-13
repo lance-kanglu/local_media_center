@@ -4,6 +4,14 @@
 
 > 当前版本：**v1.59** (版本号以 `pubspec.yaml` 为准)
 
+![](./docs/scrshot_01.webp)
+
+![](./docs/scrshot_02.webp)
+
+![](./docs/scrshot_03.webp)
+
+![](./docs/scrshot_04.webp)
+
 ## 部署流程
 
 ### 依赖说明
